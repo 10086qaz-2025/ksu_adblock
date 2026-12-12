@@ -89,19 +89,79 @@ header{padding:24px 0 6px;display:flex;align-items:center;justify-content:space-
 
 /* 渲染出来的产品界面 */
 .shots{display:flex;justify-content:center;gap:16px;flex-wrap:wrap;padding:8px 0 4px}
+/* 手机外框永远是深色（模拟真机），不跟主题翻转 ——
+   之前用 var(--brand)，浅色主题下外框是黑的、深色主题下变成白的，看着很割裂 */
 .phone{
-  width:236px;flex:none;border-radius:26px;padding:8px;
-  background:var(--brand);box-shadow:var(--shadow);position:relative;
+  width:252px;flex:none;border-radius:28px;padding:9px;position:relative;
+  background:linear-gradient(160deg,#26272c,#141518 62%);
+  border:1px solid rgba(128,132,142,.22);
+  box-shadow:0 22px 55px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.07);
+}
+@media (prefers-color-scheme:dark){
+  .phone{box-shadow:0 22px 55px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.06)}
 }
 .phone:before{
   content:"";position:absolute;top:14px;left:50%;transform:translateX(-50%);
   width:52px;height:5px;border-radius:3px;background:rgba(255,255,255,.22);
 }
+.shotbox{position:relative;border-radius:20px;overflow:hidden;background:#0d1117;height:418px}
 .screen{
-  border-radius:19px;overflow:hidden;background:#0d1117;
-  padding:22px 11px 12px;min-height:392px;
+  position:absolute;inset:0;padding:24px 11px 12px;
   display:flex;flex-direction:column;gap:7px;
+  opacity:0;transform:translateY(6px) scale(.994);
+  transition:opacity .42s ease,transform .42s ease;
+  pointer-events:none;
 }
+.screen.on{opacity:1;transform:none;pointer-events:auto}
+.sdots{display:flex;gap:6px;justify-content:center;margin-top:13px}
+.sdots b{
+  width:7px;height:7px;border-radius:50%;background:var(--line);display:block;
+  cursor:pointer;transition:background .2s,transform .2s;
+}
+.sdots b.on{background:var(--accent);transform:scale(1.25)}
+
+/* 模拟点击：一个小圆点移到按钮上、按下、泛出涟漪，循环播放 */
+@keyframes tapmove{
+  0%,8%{opacity:0;transform:translate(64px,116px) scale(.6)}
+  16%{opacity:1;transform:translate(0,0) scale(1)}
+  40%{opacity:1;transform:translate(0,0) scale(1)}
+  46%{opacity:1;transform:translate(0,0) scale(.82)}
+  52%{opacity:1;transform:translate(0,0) scale(1)}
+  74%{opacity:1;transform:translate(0,0) scale(1)}
+  84%,100%{opacity:0;transform:translate(0,0) scale(1)}
+}
+@keyframes rippler{
+  0%,44%{opacity:0;transform:scale(.3)}
+  50%{opacity:.55;transform:scale(.55)}
+  72%{opacity:0;transform:scale(1.9)}
+  100%{opacity:0;transform:scale(1.9)}
+}
+@keyframes press{
+  0%,44%{filter:brightness(1);transform:translateY(0)}
+  48%{filter:brightness(1.35);transform:translateY(1px)}
+  56%,100%{filter:brightness(1);transform:translateY(0)}
+}
+.tapwrap{position:relative}
+.tapdot{
+  position:absolute;left:50%;top:50%;width:17px;height:17px;margin:-8.5px 0 0 -8.5px;
+  border-radius:50%;background:rgba(255,255,255,.55);
+  border:1.5px solid rgba(255,255,255,.9);
+  box-shadow:0 0 0 3px rgba(255,255,255,.14);
+  animation:tapmove 6s cubic-bezier(.4,0,.3,1) infinite;pointer-events:none;z-index:3;
+}
+.tapdot:after{
+  content:"";position:absolute;inset:-9px;border-radius:50%;
+  border:1.5px solid rgba(140,190,255,.7);
+  animation:rippler 6s cubic-bezier(.4,0,.3,1) infinite;
+}
+.tappress{animation:press 6s ease-in-out infinite}
+
+/* 统计柱：进入视口时从 0 长到目标高度 */
+.sbar i{transform-origin:bottom;transform:scaleY(0);transition:transform .75s cubic-bezier(.2,.8,.3,1)}
+.sbar.grow i{transform:scaleY(1)}
+
+/* 数字滚动 */
+.num b{font-variant-numeric:tabular-nums}
 .scr-title{display:flex;align-items:center;justify-content:space-between;padding:0 2px 3px}
 .scr-title b{color:#eef2ff;font-size:12.5px;font-weight:700;letter-spacing:.01em}
 .scr-title i{
@@ -166,7 +226,7 @@ h2+.lead{color:var(--muted);margin:0 0 26px;font-size:15px;line-height:1.7}
 .step:before{
   counter-increment:s;content:counter(s);flex:none;width:29px;height:29px;border-radius:9px;
   display:grid;place-items:center;font-weight:750;font-size:13.5px;
-  background:var(--brand);color:var(--on);
+  background:var(--soft);color:var(--ink);border:1px solid var(--line);
 }
 .step div{flex:1;min-width:0}
 .step b{display:block;margin-bottom:2px;font-size:15px}
@@ -266,50 +326,74 @@ footer a{color:var(--muted);text-decoration:underline}
 </div>
 
 <div class="shots rise d3">
-  <div class="phone"><div class="screen">
-    <div class="scr-title"><b>净网 · 去广告</b><i>已生效</i></div>
-    <div class="scard"><div class="t">今日拦截</div><div class="v">1,284</div><div class="s">累计 38,420</div>
-      <div class="sbar"><i style="height:40%"></i><i style="height:62%"></i><i style="height:35%"></i><i style="height:88%"></i><i style="height:55%"></i><i style="height:100%"></i><i style="height:72%"></i></div>
-    </div>
-    <div class="scard"><div class="t">规则组合</div>
-      <div class="slist"><b>轻量</b><b class="act">均衡</b><b>强力</b></div>
-      <div class="slist" style="margin-top:4px"><b class="act">系统广告</b><b>恢复默认</b></div>
-    </div>
-    <div class="scard"><div class="t">规则来源</div>
-      <div class="srow"><span>builtin 基础规则</span><span class="sw on"></span></div>
-      <div class="srow"><span>AdRules</span><span class="sw on"></span></div>
-      <div class="srow"><span>Hagezi Light</span><span class="sw on"></span></div>
-    </div>
-    <div class="sbtn">下载最新规则</div>
-  </div></div>
+  <div>
+    <div class="phone"><div class="shotbox">
 
-  <div class="phone"><div class="screen">
-    <div class="scr-title"><b>应用</b><i>12 项</i></div>
-    <div class="scard"><div class="t">开屏广告自动跳过</div>
-      <div class="srow"><span>微信</span><span class="sw on"></span></div>
-      <div class="srow"><span>淘宝</span><span class="sw on"></span></div>
-      <div class="srow"><span>QQ 浏览器</span><span class="sw"></span></div>
-    </div>
-    <div class="scard"><div class="t">广告缓存锁定</div>
-      <div class="srow"><span>已锁定目录</span><span style="color:#5ee6a0;font-size:9.5px">3,558</span></div>
-      <div class="srow"><span>通配规则</span><span style="color:#5ee6a0;font-size:9.5px">38</span></div>
-    </div>
-    <div class="scard"><div class="t">系统广告与隐私组件</div>
-      <div class="srow"><span>系统广告开关</span><span class="sw on"></span></div>
-      <div class="srow"><span>统计组件</span><span class="sw on"></span></div>
-      <div class="srow"><span>XSOF 采集</span><span class="sw on"></span></div>
-    </div>
-    <div class="sbtn g">重新生成规则</div>
-  </div></div>
+      <!-- 屏 1：首页 -->
+      <div class="screen on">
+        <div class="scr-title"><b>净网 · 去广告</b><i>已生效</i></div>
+        <div class="scard"><div class="t">今日拦截</div><div class="v">1,284</div><div class="s">累计 38,420</div>
+          <div class="sbar" data-bars="40,62,35,88,55,100,72">
+            <i style="height:40%"></i><i style="height:62%"></i><i style="height:35%"></i>
+            <i style="height:88%"></i><i style="height:55%"></i><i style="height:100%"></i><i style="height:72%"></i>
+          </div>
+        </div>
+        <div class="scard"><div class="t">规则组合</div>
+          <div class="slist"><b>轻量</b><b class="act">均衡</b><b>强力</b></div>
+          <div class="slist" style="margin-top:4px"><b class="act">系统广告</b><b>恢复默认</b></div>
+        </div>
+        <div class="tapwrap"><div class="tapdot"></div>
+          <div class="sbtn tappress">下载最新规则</div>
+        </div>
+      </div>
+
+      <!-- 屏 2：应用 -->
+      <div class="screen">
+        <div class="scr-title"><b>应用</b><i>12 项</i></div>
+        <div class="scard"><div class="t">开屏广告自动跳过</div>
+          <div class="srow"><span>微信</span><span class="sw on"></span></div>
+          <div class="srow"><span>淘宝</span><span class="sw on"></span></div>
+          <div class="srow"><span>QQ 浏览器</span><span class="sw"></span></div>
+        </div>
+        <div class="scard"><div class="t">广告缓存锁定</div>
+          <div class="srow"><span>已锁定目录</span><span style="color:#5ee6a0;font-size:9.5px">3,558</span></div>
+          <div class="srow"><span>通配规则</span><span style="color:#5ee6a0;font-size:9.5px">38</span></div>
+        </div>
+        <div class="scard"><div class="t">系统广告与隐私组件</div>
+          <div class="srow"><span>系统广告开关</span><span class="sw on"></span></div>
+          <div class="srow"><span>统计组件</span><span class="sw on"></span></div>
+        </div>
+      </div>
+
+      <!-- 屏 3：规则源 -->
+      <div class="screen">
+        <div class="scr-title"><b>规则来源</b><i>28 个</i></div>
+        <div class="scard"><div class="t">已启用</div>
+          <div class="srow"><span>builtin 基础规则</span><span class="sw on"></span></div>
+          <div class="srow"><span>anti-AD</span><span class="sw on"></span></div>
+          <div class="srow"><span>AdRules</span><span class="sw on"></span></div>
+          <div class="srow"><span>Hagezi Light</span><span class="sw on"></span></div>
+          <div class="srow"><span>微信公众号广告</span><span class="sw"></span></div>
+        </div>
+        <div class="scard"><div class="t">白名单（永不拦截）</div>
+          <div class="srow"><span>默认层</span><span style="color:#8fb4ff;font-size:9.5px">205 条</span></div>
+          <div class="srow"><span>手动层</span><span style="color:#8fb4ff;font-size:9.5px">0 条</span></div>
+        </div>
+        <div class="sbtn g">重新生成规则</div>
+      </div>
+
+    </div></div>
+    <div class="sdots"><b class="on"></b><b></b><b></b></div>
+  </div>
 </div>
 <p class="cap rise d4">界面示意 · 实际 WebUI 在 KernelSU 模块页打开</p>
 
 <section>
   <div class="nums">
-    <div class="num"><b>76,761</b><span>内置基线规则</span></div>
-    <div class="num"><b>28</b><span>可选规则源</span></div>
-    <div class="num"><b>3,558</b><span>广告缓存路径</span></div>
-    <div class="num"><b>0</b><span>第三方二进制</span></div>
+    <div class="num"><b data-count="76761">76,761</b><span>内置基线规则</span></div>
+    <div class="num"><b data-count="28">28</b><span>可选规则源</span></div>
+    <div class="num"><b data-count="3558">3,558</b><span>广告缓存路径</span></div>
+    <div class="num"><b data-count="0">0</b><span>第三方二进制</span></div>
   </div>
 </section>
 
@@ -545,6 +629,91 @@ const VERSIONS=[
     el.style.opacity = '0';
     el.style.animationDelay = (i % 6) * 0.04 + 's';
     io.observe(el);
+  });
+})();
+
+/* ===== 界面示意轮播：三屏轮换，点圆点可切，鼠标悬停暂停 ===== */
+(function(){
+  var scr = Array.prototype.slice.call(document.querySelectorAll('.shotbox .screen'));
+  var dots = Array.prototype.slice.call(document.querySelectorAll('.sdots b'));
+  if (scr.length < 2) return;
+  var i = 0, timer = null, paused = false;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function show(n){
+    i = (n + scr.length) % scr.length;
+    scr.forEach(function(el, k){ el.classList.toggle('on', k === i); });
+    dots.forEach(function(el, k){ el.classList.toggle('on', k === i); });
+  }
+  function start(){
+    if (reduce || paused || timer) return;
+    timer = setInterval(function(){ show(i + 1); }, 3800);
+  }
+  function stop(){ if (timer) { clearInterval(timer); timer = null; } }
+
+  dots.forEach(function(d, k){
+    d.addEventListener('click', function(){ show(k); stop(); start(); });
+  });
+  var box = document.querySelector('.phone');
+  if (box) {
+    box.addEventListener('mouseenter', function(){ paused = true; stop(); });
+    box.addEventListener('mouseleave', function(){ paused = false; start(); });
+  }
+  // 页面不可见时停掉，别在后台空转
+  document.addEventListener('visibilitychange', function(){
+    if (document.hidden) stop(); else start();
+  });
+  show(0); start();
+})();
+
+/* ===== 数字滚动：第一次进入视口时从 0 涨到目标值 ===== */
+(function(){
+  var nums = Array.prototype.slice.call(document.querySelectorAll('[data-count]'));
+  if (!nums.length) return;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function fmt(n){ return n.toLocaleString('en-US'); }
+  function run(el){
+    var target = parseInt(el.getAttribute('data-count'), 10) || 0;
+    if (!target) { el.textContent = '0'; return; }
+    if (reduce) { el.textContent = fmt(target); return; }
+    var dur = 1150, t0 = null;
+    function step(ts){
+      if (!t0) t0 = ts;
+      var k = Math.min(1, (ts - t0) / dur);
+      var e = 1 - Math.pow(1 - k, 3);          // easeOutCubic
+      el.textContent = fmt(Math.round(target * e));
+      if (k < 1) requestAnimationFrame(step);
+      else el.textContent = fmt(target);
+    }
+    requestAnimationFrame(step);
+  }
+
+  if (!('IntersectionObserver' in window)) { nums.forEach(run); return; }
+  var io = new IntersectionObserver(function(es){
+    es.forEach(function(e){
+      if (e.isIntersecting) { run(e.target); io.unobserve(e.target); }
+    });
+  }, { threshold: 0.35 });
+  nums.forEach(function(el){ el.textContent = '0'; io.observe(el); });
+})();
+
+/* ===== 统计柱：进入视口时从 0 长高 ===== */
+(function(){
+  var bars = Array.prototype.slice.call(document.querySelectorAll('.sbar'));
+  if (!bars.length) return;
+  if (!('IntersectionObserver' in window)) { bars.forEach(function(b){ b.classList.add('grow'); }); return; }
+  var io = new IntersectionObserver(function(es){
+    es.forEach(function(e){
+      if (e.isIntersecting) { e.target.classList.add('grow'); io.unobserve(e.target); }
+    });
+  }, { threshold: 0.3 });
+  bars.forEach(function(b){
+    // 错开一点，看起来像在长
+    Array.prototype.forEach.call(b.children, function(c, k){
+      c.style.transitionDelay = (k * 55) + 'ms';
+    });
+    io.observe(b);
   });
 })();
 </script>
