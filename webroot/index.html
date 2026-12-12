@@ -201,7 +201,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;font-size:15px;font-weight:700}
 #suspendNote{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.86</div>
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.87</div>
 <h1 id="ttl">首页</h1>
 <div id="bad"></div>
 <section class="tab active" id="tab-home">
@@ -355,11 +355,17 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
   <div class="btns"><button id="sKR">保存规则</button><button class="sec" id="bKLog">查看最近记录</button></div>
   <div class="btns"><button class="sec" data-nc="1" id="bJtj">导入李跳跳规则</button></div>
   <div id="jtjBox" hidden style="margin-top:8px">
-    <div class="mut" style="margin-bottom:6px;line-height:1.7">
+    <div class="mut" style="margin-bottom:6px;line-height:1.75">
+      <b style="color:#ff9a9a">⚠ 能力边界先说清楚：这里只能跳过「开屏广告」和「App 启动瞬间的弹窗」，<br>
+      不是所有弹窗都能跳过。</b><br><br>
+      原因：本模块不用无障碍服务，只在应用切到前台时读界面（最多 5 次、不超过 8 秒）。
+      用了几分钟后才弹的广告、游戏内广告、二级页面弹窗，都捕获不到 —— 那些需要常驻无障碍的
+      工具（GKD、李跳跳本体）才能做到。<br>
+      好消息是本模块不占无障碍服务，能和它们同时用，不抢。<br><br>
       粘贴李跳跳导出的规则（形如 <code>[{"-34617839":"{...popup_rules...}"}]</code>），
-      点转换后会按已安装应用把 uid 换成包名，并把 id / action 提成关键词。
-      <br><b>注意：</b>李跳跳的「找到A再点B」是成对语义，这里会退化成「任一关键词命中就点」，
-      可能误点。<b>转换结果只写进下面的文本框</b>，你确认无误后再点「保存规则」。
+      点转换后会按已安装应用把 uid 换成包名，并把 id / action 提成关键词。<br>
+      <b>另外：</b>李跳跳的「找到 A 再点 B」是成对语义，这里会退化成「任一关键词命中就点」，
+      有误点可能。<b>转换结果只写进下面的文本框</b>，你确认无误后再点「保存规则」。
     </div>
     <textarea id="jtjIn" placeholder="在这里粘贴李跳跳的 JSON 规则"></textarea>
     <div class="btns"><button id="jtjDo">转换</button><button class="sec" data-nc="1" id="jtjCancel">取消</button></div>
@@ -1743,7 +1749,8 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
   box.textContent='转换结果（'+out.length+' 条，已去重）\n'+
     (skipped.length?('⚠ 以下 uid 在本机找不到对应包名，已跳过：'+skipped.join(', ')+'\n\n'):'')+
     out.join('\n')+'\n\n'+
-    '⚠ 以上是「关键词」匹配，不是李跳跳的成对规则，可能误点。确认后再保存。';
+    '⚠ 以上是「关键词」匹配，不是李跳跳的成对规则，可能误点。\n'+
+    '⚠ 只在开屏和 App 启动瞬间生效，App 内后续弹窗拦不到。确认后再保存。';
   // 自动追加到规则文本框（不覆盖已有内容）
   const ta=$('#krules');
   if(ta){
