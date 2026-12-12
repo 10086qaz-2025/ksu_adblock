@@ -10,6 +10,9 @@ MODDIR=${SELF%/scripts/*}
 DATA=${ADB_DATA:-/data/adb/ksu_adblock}
 PKG=io.ksuadblock.skip
 APK=$MODDIR/bin/skip/ksu-skip.apk
+# 包内 APK 的版本号。每次替换 APK 必须 +1，install 靠它判断要不要重装。
+# 1.1 = 2（加了「只在切前台 8 秒内动手」的时间窗）
+APKVER=2
 RULES=$DATA/skip_rules.txt
 # 走真实挂载点：/sdcard 与 /storage/emulated/0 是 FUSE 视图，
 # root 在个别 ROM 上写 FUSE 会失败或权限异常；/data/media/0 是底层真实路径
@@ -113,17 +116,32 @@ sync() {
 
 case "$1" in
   install)
-    if is_installed; then echo already; exit 0; fi
     [ -f "$APK" ] || { echo "noapk"; exit 1; }
+    _old=$(cat "$DATA/skipapk.ver" 2>/dev/null); _old=${_old:-0}
+    if is_installed && [ "$_old" = "$APKVER" ]; then echo already; exit 0; fi
+
     _r=$(pm install -r -d "$APK" 2>&1)
     case "$_r" in
-      *Success*) echo installed ;;
+      *Success*) echo "$APKVER" > "$DATA/skipapk.ver" 2>/dev/null; echo installed; exit 0 ;;
+    esac
+    # 签名不一致（换过密钥）时 pm 会报 UPDATE_INCOMPATIBLE，只能先卸再装。
+    # 代价：无障碍授权会掉，用户需要重新开一次 —— 必须明确告诉他，不能静默丢权限。
+    case "$_r" in
+      *INCOMPATIBLE*|*signatures*|*Signature*)
+        pm uninstall "$PKG" >/dev/null 2>&1
+        _r2=$(pm install -r -d "$APK" 2>&1)
+        case "$_r2" in
+          *Success*) echo "$APKVER" > "$DATA/skipapk.ver" 2>/dev/null
+                     echo "reinstalled（签名变了，已重装；无障碍需要重新开启）" ;;
+          *) echo "fail:$_r2" ;;
+        esac ;;
       *) echo "fail:$_r" ;;
     esac ;;
 
   remove)
     is_installed || { echo gone; exit 0; }
     disable >/dev/null 2>&1
+    rm -f "$DATA/skipapk.ver" 2>/dev/null
     _r=$(pm uninstall $PKG 2>&1)
     case "$_r" in *Success*) echo removed ;; *) echo "fail:$_r" ;; esac ;;
 
@@ -172,7 +190,11 @@ case "$1" in
     [ -f "$EXT/skip_off" ] && echo moduleoff=1 || echo moduleoff=0
     # 包内清单是二进制的，unzip -p 读出来也是 aapt 压缩过的，这里不再瞎猜版本，
     # 只报「包里有没有 APK」和文件大小，够定位问题
-    if [ -f "$APK" ]; then echo apk=1; echo apksize=$(stat -c %s "$APK" 2>/dev/null); else echo apk=0; fi ;;
+    if [ -f "$APK" ]; then echo apk=1; echo apksize=$(stat -c %s "$APK" 2>/dev/null); else echo apk=0; fi
+    echo apkver=$(cat "$DATA/skipapk.ver" 2>/dev/null || echo 0) ;;
+
+  apkver)
+    echo "$APKVER" ;;
 
   *) echo "usage: skipapk.sh install|remove|enable|disable|sync|detect|status" ;;
 esac

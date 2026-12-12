@@ -201,7 +201,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;font-size:15px;font-weight:700}
 #suspendNote{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.92</div>
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.93</div>
 <h1 id="ttl">首页</h1>
 <div id="bad"></div>
 <section class="tab active" id="tab-home">
@@ -1903,12 +1903,18 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
   const out=[], skipped=[], dup=new Set();
   const add=(pkg,kw)=>{
     if(!pkg||!kw)return;
-    // 关键词清洗：去掉纯数字/md5 样式、去掉冒号等特殊字符
     let k=String(kw).trim();
     if(!k)return;
-    if(/^[0-9a-f]{16,}$/i.test(k))return;      // 纯哈希，无法匹配
-    if(/^\d+$/.test(k))return;                  // 纯数字（坐标/ID），跳过
-    if(k.length>24)k=k.slice(0,24);
+    // 李跳跳的规则支持操作符前缀：+xxx（包含）、=xxx（文字相等）等。
+    // 那个符号是它的语法，不是文字的一部分 —— 必须剥掉，否则拿去匹配永远不中。
+    k=k.replace(/^[+=\-<>!*~]+/,'').trim();
+    if(!k)return;
+    if(/^\d+$/.test(k))return;                       // 纯数字（坐标/控件序号）
+    if(/^[0-9a-f]{8,}$/i.test(k))return;              // 纯十六进制（哈希/资源编号）
+    if(k.length>20&&/^[A-Za-z0-9+/=]+$/.test(k))return; // base64 图片数据混进来的
+    if(/[|\\]/.test(k))return;                       // 正则/多选语法碎片
+    if(k.length>32)k=k.slice(0,32);                    // 超长资源 ID 取前缀（我们用的是「包含」匹配）
+    if(k.length<2)return;
     const line=pkg+'|'+k;
     if(dup.has(line))return;
     dup.add(line);out.push(line);
@@ -1963,7 +1969,13 @@ async function apkRefresh(){
 }
 $('#apkInstall')&&($('#apkInstall').onclick=e=>busy(e.currentTarget,async()=>{
   const r=(await exec(`${APK} install`,90000)).trim();
-  if(r.indexOf('install')>=0){toast('已安装，接着点「开启无障碍」','ok');try{await exec(`${APK} sync`)}catch(x){}}
+  if(r.indexOf('reinstalled')>=0){
+    // 签名换过，系统只能先卸再装，无障碍授权跟着掉了
+    toast('已重装（签名有变）。无障碍需要重新开启一次','warn');
+    try{await exec(`${APK} sync`)}catch(x){}
+  }else if(r.indexOf('install')>=0){
+    toast('已安装，接着点「开启无障碍」','ok');try{await exec(`${APK} sync`)}catch(x){}
+  }
   else toast('安装失败：'+r,'bad');
   await apkRefresh();
 }));
