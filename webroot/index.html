@@ -201,7 +201,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;font-size:15px;font-weight:700}
 #suspendNote{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.84</div>
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.85</div>
 <h1 id="ttl">首页</h1>
 <div id="bad"></div>
 <section class="tab active" id="tab-home">
@@ -1069,8 +1069,10 @@ async function suspendStatus(){
     if(left<=0)when='即将自动恢复';
     else if(left<60)when=left+' 秒后自动恢复';
     else when=Math.ceil(left/60)+' 分钟后自动恢复';
-    n.textContent='拦截已临时暂停，'+when+'（也可点按钮立即恢复）';
-    $('#bSuspend').textContent='立即恢复拦截';
+    n.textContent='拦截已临时暂停，'+when+'（暂停期间按钮锁定，到期自动恢复）';
+    $('#bSuspend').textContent='暂停中（到时间自动恢复）';
+    // 用户明确要求：暂停必须跑到时间，不能被点一下强行结束（避免误触解除了正要用的暂停）
+    $('#bSuspend').disabled=true;$('#bSuspend').classList.add('dim');
     // 暂停期间锁住会重挂 hosts 的操作（自检/重新生成/下载/立即生效），
     // 否则用户点一下就把暂停破坏了，但界面还显示"已暂停"
     for(const id of ['#bUpd','#bReb','#bVerify','#bMount','#bRoll']){
@@ -1082,6 +1084,7 @@ async function suspendStatus(){
   }else{
     n.hidden=true;n.textContent='';
     $('#bSuspend').textContent='开始暂停';
+    $('#bSuspend').disabled=false;$('#bSuspend').classList.remove('dim');
     for(const id of ['#bUpd','#bReb','#bVerify','#bMount','#bRoll']){
       const el=$(id);if(el){el.disabled=false;el.classList.remove('dim')}
     }
@@ -1132,8 +1135,11 @@ function suspSetUI(){
   menu.addEventListener('click',ev=>{
     const b=ev.target.closest('button[data-m]');
     if(!b||b.classList.contains('dim'))return;
+    // 下拉选项 = 往输入框里填值，不再单独记一份 SUSP_MIN。
+    // 以前下拉和输入框是两个独立时间源，输入框有值时下拉被忽略
+    //（选 15 分钟却按输入框的 0.1 暂停），用户没法表达「我要 15 分钟」。
     SUSP_MIN=Number(b.dataset.m);
-    if(inp)inp.value='';                 // 选预设 = 清掉自定义值
+    if(inp)inp.value=(SUSP_MIN%1?SUSP_MIN.toFixed(1):String(SUSP_MIN));
     try{localStorage.setItem(SUSP_KEY,String(SUSP_MIN))}catch(e){}
     suspSetUI();dd.classList.remove('open');
   });

@@ -10,7 +10,7 @@ BL=$DATA/blacklist.txt
 # 规则生成逻辑的版本号：改了 build 的过滤规则就跟着版本号一起加。
 # 升级安装时 customize.sh 发现和手机上记录的不一致，会离线重新生成一次 ——
 # 旧版生成的规则副本不会自己变（例如强制拦截被旧白名单逻辑放行），不重建要等下次更新才换
-BUILDREV=115
+BUILDREV=116
 
 BB=
 for p in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/*/bin/busybox; do
@@ -397,7 +397,10 @@ build() {
   t=$DATA/build
   printf '# ksu_adblock\n127.0.0.1 localhost\n::1 localhost ip6-localhost\n' > $t.hosts
   if [ ! -f $DATA/disabled ]; then
-    : > $t.all
+    # 护栏要比较「这次 build 之前」的源开关数 vs 现在。
+    # 必须先读到变量再更新记录文件 —— 之前先覆盖再读，比较的永远是同一份，护栏形同虚设。
+    _SRCN_BEFORE=$(grep -c '|1|' "$DATA/.srcs.prev" 2>/dev/null); _SRCN_BEFORE=${_SRCN_BEFORE:-0}
+    grep '|1|' "$CONF" 2>/dev/null > "$DATA/.srcs.prev"
     : > "$WL.mid.raw"
     CAP=$(cat $DATA/cap 2>/dev/null); case "$CAP" in ''|*[!0-9]*) CAP=200000 ;; esac
     # 先把所有启用的源拼起来，统一去重后再按上限截断。
@@ -466,24 +469,36 @@ build() {
       [ -s "$t.s.$id" ] && printf '%s\n' "$id" >> $t.srcs
       # 两条独立数据流，不能混（v3.9.71/72 就是混在 $t.all 里来回顶）：
       #   $t.all ← except 过滤后的域名表（喂最终 $t.dom，让 10007 差集真正生效）
-      cat "$t.s.$id" >> $t.all
+      # （$t.all 已不再作为中间汇总，直接由 $t.srcs + $t.s.* 组装，省一次 17 万条写盘）
       # @@||domain^ 例外：就地从这个源抽出来，不再把整个源文件再 cat 一遍。
       # 以前每个源都要写两遍（$t.all + $t.raw），17 万条就是多写 4MB，
       # 真机 f2fs 上这一步要几百毫秒。
       $AWK '{ if (match($0,/^[ \t]*@@\|\|([A-Za-z0-9._-]+)\^/)) { d = substr($0, RSTART+4); sub(/\^.*/,"",d); print tolower(d) } }' "$f" 2>/dev/null >> "$WL.mid.raw"
     done < "$CONF"
-    cat "$BL" >> $t.all
-    [ -f "$DATA/learned.txt" ] && cat "$DATA/learned.txt" >> $t.all
+    # 用户级文件在下面组装 $t.dom 时单独读取，不再重复写入 $t.all
     for f in "$DATA"/local/*.txt /sdcard/AdBlock/*.txt; do
       [ -f "$f" ] || continue
-      cat "$f" >> $t.all
       # 用户本地文件里的 @@ 也生效（量小，直接抽）
       $AWK '{ if (match($0,/^[ \t]*@@\|\|([A-Za-z0-9._-]+)\^/)) { d = substr($0, RSTART+4); sub(/\^.*/,"",d); print tolower(d) } }' "$f" 2>/dev/null >> "$WL.mid.raw"
     done
     # Adblock 语法的 @@||domain^ 例外：当作白名单，优先级高于拦截。
     # 以前是全量扫 $t.raw（把 17 万行重读一遍），现在拼源时已经就地抽好，这里只合并。
     sort -u "$WL.mid.raw" > "$WL.mid" 2>/dev/null || : > "$WL.mid"
-    norm < $t.all | sort -u > $t.dom
+    # $t.all 里「源」的部分已经是 norm+sort 过的纯域名（见上面每源 $t.s.$id），
+    # 只有用户级文件是原始 hosts 格式。以前对整体再 norm 一次 = 17 万条再扫一遍 tr+awk。
+    # 现在只把用户级文件单独 norm 后合并。
+    {
+      # 源部分：已是纯域名，只需去重
+      if [ -s $t.srcs ]; then
+        while IFS= read -r _sid; do
+          [ -f "$t.s.$_sid" ] && cat "$t.s.$_sid"
+        done < $t.srcs
+      fi
+      # 用户级部分：原始格式，需要 norm
+      { cat "$BL" 2>/dev/null; cat "$DATA/learned.txt" 2>/dev/null;
+        for _f in "$DATA"/local/*.txt /sdcard/AdBlock/*.txt; do [ -f "$_f" ] && cat "$_f" 2>/dev/null; done
+      } | norm 2>/dev/null
+    } | sort -u > $t.dom
     # 去重后按上限截断：按源轮流取（round-robin），每个源都能分到份额
     _total=$(wc -l < $t.dom | tr -d ' ')
     if [ "${_total:-0}" -gt "$CAP" ]; then
@@ -626,13 +641,48 @@ build() {
     !($2 in crit)' $t.hosts > $t.hosts.clean2 2>/dev/null && mv $t.hosts.clean2 $t.hosts
   printf '127.0.0.1 localhost\n::1 localhost ip6-localhost\n' > $DATA/hosts.clean
   chmod 644 $DATA/hosts.clean
+  # ⚠ disabled 状态：上面整段规则生成被跳过，$t.hosts 只有 3 行模板。
+  # 这时绝不能把它当成「新规则」覆盖 hosts.full —— 会把十几万条规则冲成 3 行，
+  # 用户再打开拦截就变成 0 条（v3.9.84 实机复现：关一次拦截，规则全没）。
+  if [ -f "$DATA/disabled" ]; then
+    # 只把 clean 模板写进生效文件（关闭状态本来就该是干净的），
+    # hosts.full 保持上次的完整规则不动，build.rev 也不动（逻辑没变）
+    write_hosts $DATA.hosts.clean
+    rm -f $t.all $t.dom $t.wl $t.fin $t.hosts
+    flush_dns
+    build_unlock
+    return 0
+  fi
+  # 全局规则骤降护栏（思路来自 nora-adblock 的 RULE_DROP_GUARD）：
+  # 单源护栏 valid_list 只能挡住「某个源返回垃圾」，挡不住「多个源同时异常」
+  # 或「用户误操作把所有源关掉」——那种情况总条数会暴跌，用户会以为模块坏了，
+  # 而且旧规则已经被覆盖就找不回来。
+  # 这里比对「新规则 vs 现有 hosts.full」：新比旧少 30% 以上且差额超 1000 条就拒绝覆盖。
+  _new_n=$(grep -c '^0\.0\.0\.0' $t.hosts 2>/dev/null); _new_n=${_new_n:-0}
+  _old_n=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _old_n=${_old_n:-0}
+  if [ "$_old_n" -gt 1000 ] && [ "$_new_n" -lt "$_old_n" ]; then
+    _diff=$((_old_n - _new_n))
+    if [ "$_diff" -gt 1000 ] && [ $((_new_n * 10)) -lt $((_old_n * 7)) ]; then
+      # 用户明确关掉了很多源时会触发，所以只在「源数量没变」时判定为异常
+      _src_before=${_SRCN_BEFORE:-0}
+      _src_now=$(grep -c '|1|' "$CONF" 2>/dev/null); _src_now=${_src_now:-0}
+      if [ "$_src_before" -eq "$_src_now" ] && [ "$_src_now" -gt 0 ]; then
+        echo "⚠ 新规则 $_new_n 条，比现有 $_old_n 条少 $_diff 条（超 30% 且 >1000）" >&2
+        echo "  已拒绝覆盖，保留现有规则。确实要应用请在「规则来源」里确认源都正常后再点「重新生成」。" >&2
+        echo "guard_blocked=1" >&2
+        rm -f $t.all $t.dom $t.wl $t.fin $t.hosts
+        build_unlock
+        return 0
+      fi
+    fi
+  fi
   # 保存完整规则副本（暂停/恢复时直接切换，不必重建；思路来自 v2.5）
   cp -f $t.hosts $DATA/hosts.full 2>/dev/null
   # 记下这份规则是哪一版生成逻辑产出的（升级安装时 customize.sh 据此决定要不要离线重建）
   echo "$BUILDREV" > $DATA/build.rev
   # 暂停状态下不覆盖实际生效的 hosts（保持干净版本），只更新 full 副本
-  if [ -f "$DATA/paused" ] && [ ! -f "$DATA/disabled" ]; then
-    write_hosts $DATA/hosts.clean
+  if [ -f "$DATA/paused" ]; then
+    write_hosts $DATA.hosts.clean
   else
     write_hosts $t.hosts
   fi
@@ -695,7 +745,11 @@ case "$1" in
     echo ok ;;
   status)
     [ -f $DATA/disabled ] && echo enabled=0 || echo enabled=1
-    echo rules=$(count_rules)
+    # rules = 规则总数（hosts.full），不是「当前生效条数」。
+    # 关闭拦截时生效文件是干净的 3 行，但规则副本里还是 17 万条 ——
+    # 以前这里读生效文件，界面就显示「已拦截域名数 0」，看着像规则全丢了。
+    _rfull=$(cnt '^0\.0\.0\.0 ' "$DATA/hosts.full" 2>/dev/null); _rfull=${_rfull:-0}
+    if [ "$_rfull" -ge 10 ]; then echo rules=$_rfull; else echo rules=$(count_rules); fi
     echo live=$(cnt '^0\.0\.0\.0 ' /etc/hosts)
     if head -n1 /system/etc/hosts 2>/dev/null | grep -q '^# ksu_adblock'; then echo active=1; else echo active=0; fi
     if grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then echo mounted=1; else echo mounted=0; fi
@@ -1017,7 +1071,8 @@ case "$1" in
     # 管理器执行 WebUI 命令是串行的，首屏发 4 条要排队 4 次，实测合计约 0.5 秒（真机更久），
     # 数值就是「慢慢弹出来」。合成一条后只剩 1 次往返。
     [ -f $DATA/disabled ] && echo enabled=0 || echo enabled=1
-    echo rules=$(count_rules)
+    _rfull=$(cnt '^0\.0\.0\.0 ' "$DATA/hosts.full" 2>/dev/null); _rfull=${_rfull:-0}
+    if [ "$_rfull" -ge 10 ]; then echo rules=$_rfull; else echo rules=$(count_rules); fi
     echo live=$(cnt '^0\.0\.0\.0 ' /etc/hosts)
     if head -n1 /system/etc/hosts 2>/dev/null | grep -q '^# ksu_adblock'; then echo active=1; else echo active=0; fi
     if grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then echo mounted=1; else echo mounted=0; fi
@@ -1101,7 +1156,13 @@ case "$1" in
     _n=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _n=${_n:-0}
     if [ "$_n" -lt 10 ]; then
       _probe=$((_probe+1))
-      ADB_NO_MOUNT=1 rebuild >/dev/null 2>&1
+      # disabled 状态下 rebuild 按设计不生成规则（避免关着拦截还占资源），
+      # 但 repair 的目的就是把规则救回来 —— 先临时解除禁用，重建完再恢复原状。
+      _was_disabled=0
+      [ -f "$DATA/disabled" ] && { _was_disabled=1; rm -f "$DATA/disabled"; }
+      # rebuild 是 case 子命令，不是函数：必须通过 $SELF 调用
+      ADB_NO_MOUNT=1 sh "$SELF" rebuild >/dev/null 2>&1
+      [ "$_was_disabled" = 1 ] && touch "$DATA/disabled"
       _n=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _n=${_n:-0}
       if [ "$_n" -ge 10 ]; then echo "fixed=rebuild($_n)"; _fixed=$((_fixed+1)); else echo "fail=rebuild"; _fail=$((_fail+1)); fi
     fi
