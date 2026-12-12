@@ -5,10 +5,10 @@ _ILOG=/data/adb/ksu_adblock/install.log
 mkdir -p /data/adb/ksu_adblock 2>/dev/null
 : > "$_ILOG" 2>/dev/null
 ilog() { echo "[$(date '+%F %T')] $*" >> "$_ILOG" 2>/dev/null; }
-ilog "=== 开始安装 v3.9.87 ==="
+ilog "=== 开始安装 v3.9.88 ==="
 ilog "MODPATH=$MODPATH KSU=$KSU APATCH=$APATCH MAGISK=$MAGISK_VER"
 ui_print "========================================"
-ui_print " 净网 · 去广告  v3.9.87"
+ui_print " 净网 · 去广告  v3.9.88"
 ui_print " 一站式：域名拦截 + 开屏跳过 + 缓存锁定"
 ui_print "        + 系统监控屏蔽 + 组件上传拦截"
 ui_print ""
@@ -131,11 +131,28 @@ ui_print ""
 ui_print " 常用功能："
 ui_print "  · 临时暂停：银行/游戏检测挂载时用，到点自动恢复"
 ui_print "  · 应用监控：翻安装包找广告域名，可批量拦截"
-ui_print "  · 开屏跳过/缓存锁定：拦不住的开屏广告用这两层兜底"
+  ui_print "  · 开屏跳过/缓存锁定：拦不住的开屏广告用这两层兜底"
+ui_print "  · 无障碍跳过（可选）：想覆盖更久，去「应用」页手动开启，会先问一次"
 ui_print "  · 遇到问题：首页「生成并分享」把报告发给作者"
 ui_print ""
 ui_print " 注意：规则总量建议 15 万条内，太多会拖慢解析"
 ui_print "========================================"
+# 无障碍跳过 APK：只「装上」，不自动开无障碍。
+# 无障碍是 Android 最重的权限（能读屏幕所有文字、能替你点击），必须用户自己在 WebUI 里确认开启，
+# 脚本偷偷打开是越权。APK 只有 17KB，失败也不影响模块本身。
+if [ -f "$MODPATH/bin/skip/ksu-skip.apk" ]; then
+  _ai=$(pm list packages 2>/dev/null | grep -qx 'package:io.ksuadblock.skip' && echo 1 || echo 0)
+  if [ "$_ai" = 0 ]; then
+    _ar=$(pm install -r -d "$MODPATH/bin/skip/ksu-skip.apk" 2>&1)
+    case "$_ar" in
+      *Success*) ilog "无障碍跳过 APK 已安装（未开启无障碍，需在 WebUI 里自己确认）" ;;
+      *) ilog "无障碍跳过 APK 安装失败：$_ar" ;;
+    esac
+  else
+    ilog "无障碍跳过 APK 已存在，跳过"
+  fi
+fi
+
 ilog "=== 安装结束（成功）==="
 # 显式成功退出：脚本中间任何一条命令返回非 0 都不该让管理器判定安装失败
 exit 0

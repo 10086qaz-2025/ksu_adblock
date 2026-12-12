@@ -201,7 +201,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;font-size:15px;font-weight:700}
 #suspendNote{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.87</div>
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.88</div>
 <h1 id="ttl">首页</h1>
 <div id="bad"></div>
 <section class="tab active" id="tab-home">
@@ -350,6 +350,25 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
   <div class="apps" id="kapps"><div class="mut" style="padding:8px 0">展开后加载</div></div>
   <div class="btns"><button id="sSkip">保存</button></div>
   <details class="note"><summary>ⓘ 说明</summary><div class="mut">拦不住的开屏广告用「自动点跳过」兜底：选中的 App 打开后 9 秒内，自动找到「跳过」按钮点掉。<br>⚠ 点的那一瞬间，其他无障碍服务（李跳跳、读屏软件）可能被暂停，也有小概率误点，只给真需要的 App 开。</div></details>
+
+  <h2 style="margin-top:16px">无障碍跳过（可选，能力更强）</h2>
+  <div class="mut" style="line-height:1.8;margin-bottom:8px">
+    上面那个兜底只在 App 切前台时看 8 秒。想覆盖更久、更多弹窗，就得用<b>无障碍服务</b>——
+    这也是 GKD / 李跳跳 的做法。<br><br>
+    <b style="color:#ffc760">⚠ 开启前必读：</b><br>
+    · 无障碍是 Android 最重的权限，能读取屏幕上的所有文字、能替你点击任何位置。<br>
+    · 本 APK 只做一件事：匹配到「跳过」类按钮就点掉。<b>不联网、不上传、不读输入框</b>。<br>
+    · 检测到你已经装了 <b>GKD / 李跳跳</b> 时，<b>不建议再开这个</b>——两个都开会让同一个按钮被点两次。<br>
+    · 当前只点了「跳过 / skip」和你在规则里写的关键词，且内置了
+      <code>支付/购买/删除/卸载/注销/确定</code> 等危险词黑名单，命中绝不点击。
+  </div>
+  <div id="apkStat" class="mut" style="margin-bottom:8px">正在读取状态…</div>
+  <div class="btns">
+    <button class="sec" data-nc="1" id="apkInstall">安装</button>
+    <button class="sec" data-nc="1" id="apkOn">开启无障碍</button>
+    <button class="sec" data-nc="1" id="apkOff">关闭无障碍</button>
+    <button class="sec" data-nc="1" id="apkSync">同步规则</button>
+  </div>
   <h2 style="margin-top:16px">自定义规则</h2>
   <textarea id="krules" placeholder="每行一条，例如：&#10;com.example.app|skip_btn&#10;com.example.app|@0.90,0.06"></textarea>
   <div class="btns"><button id="sKR">保存规则</button><button class="sec" id="bKLog">查看最近记录</button></div>
@@ -1759,7 +1778,58 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
     toast('已追加 '+out.length+' 条到规则框，请检查后保存','ok');
   }
 });
-$('#sKR').onclick=e=>busy(e.currentTarget,async()=>{await exec(`echo '${b64($('#krules').value)}' | base64 -d > ${DATA}/skip_rules.txt`);toast('规则已保存')});
+// ---- 无障碍跳过 APK ----
+const APK=`sh ${MOD}/scripts/skipapk.sh`;
+async function apkRefresh(){
+  const el=$('#apkStat'); if(!el)return;
+  let k={};
+  try{k=kv(await exec(`${APK} status`,25000))}catch(x){ el.textContent='读取状态失败'; return }
+  const on=k.installed==='1', en=k.enabled==='1', cf=k.conflict==='1';
+  let t = on?'已安装':'未安装';
+  t += ' · ' + (en?'无障碍已开启':'无障碍未开启');
+  t += ' · 规则 '+(k.rules||0)+' 条';
+  if(k.moduleoff==='1') t += ' · 模块已暂停，APK 同时停手';
+  if(cf) t += '\n⚠ 检测到同类无障碍应用（GKD/李跳跳），建议只保留一个';
+  el.textContent=t;
+  el.style.color = cf?'#ffc760':(en?'#5ee6a0':'');
+}
+$('#apkInstall')&&($('#apkInstall').onclick=e=>busy(e.currentTarget,async()=>{
+  const r=(await exec(`${APK} install`,90000)).trim();
+  if(r.indexOf('install')>=0){toast('已安装，接着点「开启无障碍」','ok');try{await exec(`${APK} sync`)}catch(x){}}
+  else toast('安装失败：'+r,'bad');
+  await apkRefresh();
+}));
+$('#apkOn')&&($('#apkOn').onclick=e=>busy(e.currentTarget,async()=>{
+  const d=kv(await exec(`${APK} detect`,20000));
+  if(d.conflict==='1'){
+    if(!await ask('检测到你已经装了同类无障碍应用（GKD 或李跳跳）。\n\n两个都开启的话，同一个「跳过」按钮可能被点两次，反而点错位置。\n\n建议：保持那个开着，这个只用来做开屏兜底，不要开无障碍。\n\n仍然要开启吗？')){return}
+  }else{
+    if(!await ask('开启无障碍服务？\n\n授权后，这个 APK 能读取屏幕上的文字、并替你点击。\n它只做一件事：匹配到「跳过」类按钮就点掉。不联网、不上传、不读输入框。\n\n系统会跳到无障碍设置页，请自己确认开启（模块不会偷偷打开）。')){return}
+  }
+  const r=(await exec(`${APK} enable`,30000)).trim();
+  if(r.indexOf('enabled')>=0)toast('已开启无障碍','ok');
+  else if(r==='already')toast('已经是开启状态');
+  else toast('开启失败：'+r+'（可能需要在系统设置里手动确认）','warn');
+  await apkRefresh();
+}));
+$('#apkOff')&&($('#apkOff').onclick=e=>busy(e.currentTarget,async()=>{
+  const r=(await exec(`${APK} disable`,30000)).trim();
+  toast(r.indexOf('disabled')>=0?'已关闭无障碍':'本来就是关闭状态',r.indexOf('disabled')>=0?'ok':'warn');
+  await apkRefresh();
+}));
+$('#apkSync')&&($('#apkSync').onclick=e=>busy(e.currentTarget,async()=>{
+  const r=(await exec(`${APK} sync`,30000)).trim();
+  toast(r.indexOf('ok')>=0?'规则已同步给 APK':'同步失败（APK 可能还没装或还没启动过一次）',r.indexOf('ok')>=0?'ok':'warn');
+  await apkRefresh();
+}));
+if($('#apkStat'))setTimeout(apkRefresh,300);
+
+$('#sKR').onclick=e=>busy(e.currentTarget,async()=>{
+  await exec(`echo '${b64($('#krules').value)}' | base64 -d > ${DATA}/skip_rules.txt`);
+  // 装了无障碍 APK 的话把规则同步过去，否则它读不到新规则
+  try{await exec(`sh ${MOD}/scripts/skipapk.sh sync`)}catch(x){}
+  toast('规则已保存')
+});
 $('#bKLog').onclick=e=>busy(e.currentTarget,async()=>{const t=(await exec(`${KS} log`)).trim();const p=$('#klog');p.hidden=false;p.textContent=t||'暂无记录'});
 // ---- 开屏广告缓存锁定 ----
 async function splashStatus(){
