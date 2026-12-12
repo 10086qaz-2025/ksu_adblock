@@ -315,15 +315,15 @@ footer a{color:var(--muted);text-decoration:underline}
   <h1 class="rise d1">装好就拦，随时可关</h1>
   <p class="sub rise d2">纯 hosts 方案的去广告模块。不装 VPN、不占 53 端口、不跑常驻服务，改的只是系统里那个 hosts 文件。</p>
   <div class="badges rise d2">
-    <span class="badge">v3.9.89</span>
+    <span class="badge">v3.9.90</span>
     <span class="badge">零常驻服务</span>
     <span class="badge">离线可用</span>
     <span class="badge">3 MB</span>
     <span class="badge">76,761 条内置规则</span>
   </div>
   <div class="cta rise d3">
-    <a class="btn primary" href="./ksu_adblock-v3.9.89.zip">直接下载安装包（3 MB）</a>
-    <a class="btn ghost" href="https://gcore.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.89.zip">备用下载</a>
+    <a class="btn primary" href="./ksu_adblock-v3.9.90.zip">直接下载安装包（3 MB）</a>
+    <a class="btn ghost" href="https://gcore.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.90.zip">备用下载</a>
     <a class="btn ghost" href="#changes">更新说明</a>
     <a class="btn ghost" href="#history">历史版本</a>
   </div>
@@ -476,10 +476,10 @@ footer a{color:var(--muted);text-decoration:underline}
   <p class="lead">新版有问题想退回旧版时用。只保留最近 4 个，完整历史在 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。</p>
   <table>
     <tr><th>版本</th><th>说明</th><th>下载</th></tr>
-    <tr><td><b>v3.9.89</b> <span class="tag">最新</span></td><td>李跳跳规则改用 hashCode 解析（修导入失败）+ 界面拆成独立卡片</td><td><a href="./ksu_adblock-v3.9.89.zip">下载</a> · <a href="./ksu_adblock-v3.9.89.zip.sha256">校验</a></td></tr>
-    <tr><td><b>v3.9.88</b></td><td>新增无障碍跳过（可选）+ 冲突检测 + 官网 5 屏轮播</td><td><a href="./ksu_adblock-v3.9.89.zip">下载</a> · <a href="./ksu_adblock-v3.9.89.zip.sha256">校验</a></td></tr>
+    <tr><td><b>v3.9.90</b> <span class="tag">最新</span></td><td>修冲突误判与卸载残留；支持导入 GKD 规则（含 json5）；界面回到两卡结构</td><td><a href="./ksu_adblock-v3.9.90.zip">下载</a> · <a href="./ksu_adblock-v3.9.90.zip.sha256">校验</a></td></tr>
+    <tr><td><b>v3.9.89</b></td><td>李跳跳规则改用 hashCode 解析（修导入失败）+ 界面拆成独立卡片</td><td><a href="./ksu_adblock-v3.9.90.zip">下载</a> · <a href="./ksu_adblock-v3.9.90.zip.sha256">校验</a></td></tr>
+    <tr><td><b>v3.9.88</b></td><td>新增无障碍跳过（可选）+ 冲突检测 + 官网 5 屏轮播</td><td><a href="./ksu_adblock-v3.9.90.zip">下载</a> · <a href="./ksu_adblock-v3.9.90.zip.sha256">校验</a></td></tr>
     <tr><td><b>v3.9.87</b></td><td>官网重做、李跳跳导入能力边界说明</td><td><a href="./history/ksu_adblock-v3.9.87.zip">下载</a> · <a href="./history/ksu_adblock-v3.9.87.zip.sha256">校验</a></td></tr>
-    <tr><td><b>v3.9.85</b></td><td>修 4 个 bug（关闭清空规则 / 修复失效 / 暂停冲突 / 状态显示）+ 全局护栏</td><td><a href="./history/ksu_adblock-v3.9.85.zip">下载</a> · <a href="./history/ksu_adblock-v3.9.85.zip.sha256">校验</a></td></tr>
   </table>
   <p class="note" style="margin-top:18px">
     下载后建议核对 <code>.sha256</code> 校验值。主下载按钮走 jsDelivr Gcore 节点，域名不含 github.com，
@@ -546,7 +546,7 @@ footer a{color:var(--muted);text-decoration:underline}
   <p>唯一的副作用：如果 VPN 自己接管了 DNS（TUN 模式的某些实现），解析结果不经过 hosts，拦截会失效——这是「VPN 让拦截失效」，不是两个模块打架。</p></details>
 
   <details><summary>怎么核对下载的包没被改？</summary>
-  <p>每个版本附一个 <code>.sha256</code> 文件。下载后计算哈希比对：<code>sha256sum ksu_adblock-v3.9.89.zip</code>，和 <code>.sha256</code> 里的字符串一致即可。</p></details>
+  <p>每个版本附一个 <code>.sha256</code> 文件。下载后计算哈希比对：<code>sha256sum ksu_adblock-v3.9.90.zip</code>，和 <code>.sha256</code> 里的字符串一致即可。</p></details>
 </section>
 
 <section>
@@ -569,6 +569,38 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <script>
 const VERSIONS=[
+{v:`v3.9.90`,h:`<h4>🔴 修：冲突检测把 KernelSU 管理器当成李跳跳</h4>
+<p><code>skipapk.sh</code> 的 <code>KNOWN_APPS</code> 里写了 <code>me.weishu.kernelsu.manager</code> —— 那是 KernelSU</p>
+<p>管理器自己的包名，不是跳过类应用。结果是**所有 KernelSU 用户**（就是这个模块的主要用户）</p>
+<p>永远被判 <code>conflict=1</code>，WebUI 一直弹「检测到已装同类无障碍应用」，点开启还多弹一个误导确认框。</p>
+<p>现在改成两层判断：</p>
+<ul><li>**扫 <code>enabled_accessibility_services</code>**（最准：真在跑的服务才会抢点击），排除自己</li>
+<li>只保留能确认的包名 <code>li.songe.gkd</code>（GKD）；<code>com.ma.account</code> 等查不到可靠来源的一并删掉</li>
+</ul><p>实测：装 KernelSU 管理器不再误报；装了第三方无障碍服务或 GKD 才报。</p>
+<h4>🔴 修：卸载模块不卸 APK</h4>
+<p><code>uninstall.sh</code> 原来只清防火墙、路径锁、开屏锁和 <code>$DATA</code>，**没卸 <code>io.ksuadblock.skip</code>**。</p>
+<p>用户卸载模块后 APK 残留，开过无障碍的话设置里还留一条死服务。</p>
+<p>现在在 <code>rm -rf /data/adb/ksu_adblock</code> 之前调 <code>skipapk.sh remove</code>（它内部先 disable 再 uninstall，</p>
+<p>顺序不能反，否则设置里会留下指向已删应用的条目）。</p>
+<h4>修：外部目录改用真实路径</h4>
+<p><code>/storage/emulated/0/...</code> 是 FUSE 视图，root 在个别 ROM 上写入会失败。</p>
+<p>改用 <code>/data/media/0/Android/data/$PKG/files</code>（<code>splash.sh</code> 的 <code>@sdcard:</code> 早就这么处理了）。</p>
+<h4>清理：<code>status</code> 里的死代码</h4>
+<p><code>apkver=$(unzip -p ... | head -c 0; echo 1.0)</code> 永远输出 <code>1.0</code>，<code>head -c 0</code> 什么都没读。</p>
+<p>改成报「包内有没有 APK + 文件大小」，真能用于定位问题。</p>
+<h4>新增：支持导入 GKD 规则</h4>
+<p><code>导入 GKD</code> 按钮。GKD 的规则是**高级选择器**，我们做两件事：</p>
+<ul><li>**json5 容错解析**：GKD 订阅是 <code>{id:0,name:&#x27;默认订阅&#x27;}</code> 这种无引号键 + 单引号字符串，</li>
+</ul><p><code>JSON.parse</code> 直接报错。写了一个字符级重写器，顺带处理 <code>\&#x27;</code> 这类「非法 JSON 转义」</p>
+<p>（不处理就会报 <code>Bad escaped character</code>）。</p>
+<ul><li>**只提取文字/资源 ID 当关键词**：把 <code>[text=&quot;跳过&quot;]</code>、<code>[desc=&quot;关闭&quot;]</code>、<code>[id=&quot;.../iv_close&quot;]</code></li>
+</ul><p>里的值抽出来，忽略结构判断（层级、childCount、clickable）。</p>
+<p>实测真实订阅（514 KB，610 个应用、1371 个规则组）：**提取出 1336 条关键词，覆盖 433 个应用**，</p>
+<p>解析耗时 43 ms。</p>
+<p>⚠ 折损必须知道：GKD 的结构判断全部丢失，只剩关键词匹配，可能误点。危险词黑名单仍然生效。</p>
+<h4>界面：回到两张卡</h4>
+<p>上一版把「自定义规则」和「李跳跳导入」单独拆成卡片，结果卡片变多、更乱。现在：</p>
+<p>说明文字也压缩了：原来无障碍那段有 6 行必读，现在一句话讲清，细节收进「限制」折叠。</p>`},
 {v:`v3.9.89`,h:`<h4>🔴 修复：李跳跳规则导入失败</h4>
 <p>之前按 **Android uid** 反查包名，但李跳跳的键其实是**包名的 Java <code>String.hashCode()</code>**：</p>
 <p>[{&quot;-2145732654&quot;:&quot;{\&quot;popup_rules\&quot;:[...]}&quot;}]</p>
@@ -618,27 +650,7 @@ const VERSIONS=[
 <h4>FAQ 补充两条</h4>
 <ul><li>「开屏跳过能处理 App 内所有弹窗吗」→ 明确说不能，指出需要常驻无障碍</li>
 <li>「导入的李跳跳规则是完整能力吗」→ 说明成对语义退化成单关键词 + 时间窗口限制</li>
-<li>「和 VPN 会冲突吗」→ 不改路由/DNS、不占 53、iptables 全带 <code>--uid-owner</code>，不抢</li></ul>`},
-{v:`v3.9.86`,h:`<h4>修复：暂停中可以主动恢复了</h4>
-<p>v3.9.85 误把「暂停期间不允许强行结束」做成禁用按钮，用户明确要求的是**要能主动恢复**。</p>
-<p>已改回可点击，按钮文字「立即恢复拦截」，提示写「也可点按钮立即恢复」。</p>
-<h4>改进：暂停时间彻底统一</h4>
-<p>保留下拉预设与手动输入两个入口，但**只有一个状态源**：</p>
-<ul><li>输入 0.1 → 下拉按钮文字同步变「0.1 分钟」，菜单里仍是 15/30/1h/2h/8h</li>
-<li>下拉选 15 → 输入框自动变 15</li>
-<li>只有当次改动才更新，之后保持记忆</li>
-</ul><h4>新增：李跳跳规则导入</h4>
-<p>「应用 → 开屏自动跳过 → 自定义规则」新增「导入李跳跳规则」按钮：</p>
-<ul><li>粘贴李跳跳导出的 JSON</li>
-<li>自动用 <code>pm list packages -U</code> 把 uid 换成包名</li>
-<li>提取 id / action 作为关键词</li>
-<li>**转换结果只写进规则文本框**，你确认后再点「保存规则」</li>
-</ul><p>⚠ 李跳跳的「找到 A 再点 B」是成对语义，本模块是单关键词匹配，会退化成「任一关键词命中就点」，</p>
-<p>可能误点。纯数字/哈希类关键词会被自动跳过。</p>
-<h4>官网</h4>
-<ul><li>顶部加 GitHub 入口按钮</li>
-<li>历史版本只保留最近 4 个（完整历史在 GitHub Releases）</li>
-<li>移动端历史版本表格改为卡片式，不再被挤成三行</li></ul>`}
+<li>「和 VPN 会冲突吗」→ 不改路由/DNS、不占 53、iptables 全带 <code>--uid-owner</code>，不抢</li></ul>`}
 ];
 (function(){
   var box = document.getElementById('verlist');

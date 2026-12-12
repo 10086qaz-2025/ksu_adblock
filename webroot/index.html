@@ -201,7 +201,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;font-size:15px;font-weight:700}
 #suspendNote{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.89</div>
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.90</div>
 <h1 id="ttl">首页</h1>
 <div id="bad"></div>
 <section class="tab active" id="tab-home">
@@ -351,72 +351,49 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
   <div class="btns"><button id="sSkip">保存</button></div>
   <details class="note"><summary>ⓘ 说明</summary><div class="mut">拦不住的开屏广告用「自动点跳过」兜底：选中的 App 打开后 9 秒内，自动找到「跳过」按钮点掉。<br>⚠ 点的那一瞬间，其他无障碍服务（李跳跳、读屏软件）可能被暂停，也有小概率误点，只给真需要的 App 开。</div></details>
 
+  <h2 style="margin-top:16px">自定义规则</h2>
+  <textarea id="krules" placeholder="每行一条，例如：&#10;com.example.app|skip_btn&#10;com.example.app|@0.90,0.06"></textarea>
+  <div class="btns"><button id="sKR">保存规则</button><button class="sec" id="bKLog">查看最近记录</button></div>
+  <details class="note"><summary>ⓘ 规则写法</summary><div class="mut">「包名|关键词」：按文字、描述或资源 ID 匹配（不分大小写）。「包名|@0.90,0.06」：找不到按钮时，约 2 秒后按屏幕宽、高的比例点击一次。默认已匹配文字含「跳过」/ skip，或资源 ID 含 skip 的小控件。</div></details>
+  <pre id="klog" hidden></pre>
   </div>
 </div>
 
 <div class="card" id="apkSkipCard"><h2>无障碍跳过（能力更强，可选）</h2>
-  <div class="mut" style="line-height:1.75;margin-bottom:6px">
-    兜底只在 App 切前台时看 8 秒；想覆盖更久就得用<b>无障碍服务</b>（GKD / 李跳跳 走的就是这条路）。
-    模块自带一个 17 KB 的 APK 做这件事，开了只多一层，关掉随时可退。
-  </div>
-  <div class="btns"><button class="sec" data-nc="1" id="apkToggle">展开设置与说明</button></div>
+  <div class="mut" id="apkStat" style="margin-bottom:6px">正在读取状态…</div>
+  <div class="btns"><button class="sec" data-nc="1" id="apkToggle">展开设置</button></div>
   <div id="apkBody" hidden>
-  <div class="mut" style="line-height:1.8;margin-bottom:8px">
-    上面那个兜底只在 App 切前台时看 8 秒。想覆盖更久、更多弹窗，就得用<b>无障碍服务</b>——
-    这也是 GKD / 李跳跳 的做法。<br><br>
-    <b style="color:#ffc760">⚠ 开启前必读：</b><br>
-    · 无障碍是 Android 最重的权限，能读取屏幕上的所有文字、能替你点击任何位置。<br>
-    · 本 APK 只做一件事：匹配到「跳过」类按钮就点掉。<b>不联网、不上传、不读输入框</b>。<br>
-    · 检测到你已经装了 <b>GKD / 李跳跳</b> 时，<b>不建议再开这个</b>——两个都开会让同一个按钮被点两次。<br>
-    · 当前只点了「跳过 / skip」和你在规则里写的关键词，且内置了
-      <code>支付/购买/删除/卸载/注销/确定</code> 等危险词黑名单，命中绝不点击。
+  <div class="mut" style="line-height:1.75;margin-bottom:8px">
+    用无障碍服务常驻监听，比上面的兜底覆盖更久。<b>需要单独授权，也支持导入第三方规则。</b>
   </div>
-  <div id="apkStat" class="mut" style="margin-bottom:8px">正在读取状态…</div>
   <div class="btns">
     <button class="sec" data-nc="1" id="apkInstall">安装</button>
     <button class="sec" data-nc="1" id="apkOn">开启无障碍</button>
     <button class="sec" data-nc="1" id="apkOff">关闭无障碍</button>
     <button class="sec" data-nc="1" id="apkSync">同步规则</button>
   </div>
-  </div>
-</div>
 
-<div class="card" id="ruleCard"><h2>自定义规则</h2>
-  <div class="btns"><button class="sec" data-nc="1" id="ruleToggle">展开规则编辑</button></div>
-  <div id="ruleBody" hidden>
-  <div class="mut" style="line-height:1.75;margin-bottom:6px">
-    每行一条。<code>包名|关键词</code> 按文字/描述/资源 ID 匹配；<code>包名|@0.90,0.06</code> 是按屏幕比例点坐标。
-    这两处规则<b>同时给「开屏兜底」和「无障碍 APK」用</b>，保存后会自动同步过去。
+  <h2 style="margin-top:16px">导入第三方规则</h2>
+  <div class="mut" style="line-height:1.7;margin-bottom:6px">
+    支持<b>李跳跳</b>和 <b>GKD</b> 导出的规则。只提取其中的文字关键词，点按钮更快更准。
   </div>
-  <textarea id="krules" placeholder="每行一条，例如：&#10;com.example.app|skip_btn&#10;com.example.app|@0.90,0.06"></textarea>
-  <div class="btns"><button id="sKR">保存规则</button><button class="sec" id="bKLog">查看最近记录</button></div>
-  <pre id="klog" hidden></pre>
-</div>
-</div>
-
-<div class="card" id="jtjCard"><h2>导入李跳跳规则</h2>
-  <div class="mut" style="line-height:1.75;margin-bottom:8px">
-    可以把李跳跳导出的 JSON 规则转成这里的格式。<b>先说清能力边界：</b><br>
-    <b style="color:#ff9a9a">只能覆盖「开屏广告」和 App 启动瞬间的弹窗，不是所有弹窗都能跳过。</b>
+  <div class="btns">
+    <button class="sec" data-nc="1" id="bJtj">导入李跳跳</button>
+    <button class="sec" data-nc="1" id="bGkd">导入 GKD</button>
   </div>
-  <div class="btns"><button class="sec" data-nc="1" id="bJtj">展开导入</button></div>
   <div id="jtjBox" hidden style="margin-top:8px">
-    <div class="mut" style="margin-bottom:6px;line-height:1.75">
-      粘贴李跳跳导出的 JSON（形如 <code>[{"-2145732654":"{...popup_rules...}"}]</code>）。
-      李跳跳的键是<b>包名的 hashCode</b> 或包名本身，转换时用已安装应用列表反查，
-      再把 id / action 提成关键词。<br>
-      <b>已知折损：</b>它「找到 A 再点 B」是成对语义，这里退化成「任一关键词命中就点」，有误点可能。
-      结果只追加到「自定义规则」的文本框，<b>不会自动生效</b>。
+    <div class="mut" style="margin-bottom:6px;line-height:1.7">
+      粘贴 JSON 后点转换。结果会追加到上面的「自定义规则」里，<b>需要你去保存才生效</b>。
     </div>
-    <textarea id="jtjIn" placeholder="在这里粘贴李跳跳的 JSON 规则"></textarea>
+    <textarea id="jtjIn" placeholder="在这里粘贴规则 JSON"></textarea>
     <div class="btns"><button id="jtjDo">转换</button><button class="sec" data-nc="1" id="jtjCancel">取消</button></div>
     <pre id="jtjOut" hidden></pre>
   </div>
-  <details class="note"><summary>ⓘ 格式说明</summary><div class="mut">
-    李跳跳的键有两种：包名（<code>com.coolapk.market</code>）或包名的 hashCode（<code>-2145732654</code>）。
-    转换时会用「已安装应用列表」反查，两种都能认。转换结果只追加到「自定义规则」的文本框，
-    <b>不会自动生效</b>，检查无误后再去那一栏点保存。
+  <details class="note"><summary>ⓘ 限制</summary><div class="mut">
+    只能跳过「开屏广告」和 App 启动瞬间的弹窗。第三方规则原本是「找到 A 再点 B」的成对判断，
+    这里简化成「关键词命中就点」，会有误点可能。内置危险词黑名单（支付/购买/删除等）不会点。
   </div></details>
+  </div>
 </div>
 
 <div class="card" id="spCard"><h2>开屏广告缓存锁定</h2>
@@ -1742,11 +1719,156 @@ $('#bJtj').onclick=()=>{
   if(!box.hidden){$('#jtjIn').value='';$('#jtjOut').hidden=true;$('#jtjIn').focus()}
 };
 $('#jtjCancel').onclick=()=>{$('#jtjBox').hidden=true};
+// GKD 导入：它的规则是「高级选择器」，我们只从中提取文字/资源 ID 当关键词。
+// 格式：{categories:[{apps:[{id:'com.xxx', groups:[{rules:[{matches:'[text="跳过"]'}]}]}]}]}
+$('#bGkd')&&($('#bGkd').onclick=()=>{
+  const b=$('#jtjBox');
+  if(b.hidden){b.hidden=false;b.dataset.mode='gkd';$('#jtjIn').value='';$('#jtjOut').hidden=true;
+    $('#jtjIn').placeholder='在这里粘贴 GKD 订阅 JSON（含 categories/apps/groups 的那份）';$('#jtjIn').focus();
+  }else if(b.dataset.mode==='gkd'){b.hidden=true}
+  else{b.dataset.mode='gkd';$('#jtjIn').value='';$('#jtjOut').hidden=true}
+});
+$('#bJtj')&&($('#bJtj').onclick=()=>{
+  const b=$('#jtjBox');
+  if(b.hidden){b.hidden=false;b.dataset.mode='jtj';$('#jtjIn').value='';$('#jtjOut').hidden=true;
+    $('#jtjIn').placeholder='在这里粘贴李跳跳导出的 JSON';$('#jtjIn').focus();
+  }else{b.dataset.mode='jtj';}
+});
+// GKD 订阅是 json5（键没引号、字符串用单引号/反引号），JSON.parse 会直接失败。
+// 这里做一次字符级重写：字符串统一成双引号并转义，裸标识符键补引号，顺手跳掉注释。
+function json5ish(src){
+  const out=[]; let i=0; const n=src.length;
+  const isIdStart=c=>/[A-Za-z_$]/.test(c);
+  const isId=c=>/[A-Za-z0-9_$]/.test(c);
+  while(i<n){
+    const c=src[i];
+    if(c==='/'&&src[i+1]==='/'){ while(i<n&&src[i]!=='\n')i++; continue; }
+    if(c==='/'&&src[i+1]==='*'){ i+=2; while(i<n&&!(src[i]==='*'&&src[i+1]==='/'))i++; i+=2; continue; }
+    if(c==='"'||c==="'"||c==='`'){
+      const q=c; i++; let buf='';
+      while(i<n){
+        const d=src[i];
+        if(d==='\\'){
+          // 转义处理要小心：json5 允许 \' 这种「非法 JSON 转义」，
+          // 原样搬过去会让 JSON.parse 报 Bad escaped character。
+          const nx=src[i+1]||'';
+          if(nx===q||nx==="'"){ buf+=nx; i+=2; continue }        // 引号转义：去掉反斜杠
+          if('"\\/bfnrt'.indexOf(nx)>=0){ buf+=d+nx; i+=2; continue }
+          if(nx==='u'&&/^[0-9a-fA-F]{4}$/.test(src.substr(i+2,4))){ buf+=d+nx+src.substr(i+2,4); i+=6; continue }
+          buf+='\\\\'+nx; i+=2; continue                    // 其他：把反斜杠本身转义
+        }
+        if(d===q){ i++; break; }
+        if(d==='"'){ buf+='\\"'; i++; continue; }
+        if(d==='\n'){ buf+='\\n'; i++; continue; }
+        buf+=d; i++;
+      }
+      out.push('"'+buf+'"'); continue;
+    }
+    if(isIdStart(c)){
+      let j=i; while(j<n&&isId(src[j]))j++;
+      const word=src.slice(i,j);
+      let k=j; while(k<n&&/\s/.test(src[k]))k++;
+      if(src[k]===':'){ out.push('"'+word+'"'); }
+      else { out.push(word); }                 // true/false/null 原样留
+      i=j; continue;
+    }
+    out.push(c); i++;
+  }
+  return out.join('');
+}
+// 先按标准 JSON 试，不行再走 json5 重写
+function parseLoose(raw){
+  try{return JSON.parse(raw)}catch(e){}
+  try{return JSON.parse(json5ish(raw))}catch(e){}
+  return null;
+}
+// 从 GKD 选择器里抠出可当关键词的文字
+function gkdKeywords(sel){
+  const out=[];
+  if(!sel)return out;
+  const arr=Array.isArray(sel)?sel:[sel];
+  arr.forEach(one=>{
+    const str=String(one||'');
+    // text="..." / text^="..." / text$="..." / text*="..."，引号可以是 " 或 ` 或 '
+    const re=/\[(text|desc|vid|id)\s*[\^$*]?=\s*[\"`']([^\"`']{2,24})[\"`']\s*\]/g;
+    let m;
+    while((m=re.exec(str))!==null){
+      let v=m[2].trim();
+      if(!v)continue;
+      if(m[1]==='id'||m[1]==='vid'){
+        // 资源 id 只取 / : 之后的部分，前面包名前缀没意义
+        const cut=Math.max(v.lastIndexOf('/'),v.lastIndexOf(':'));
+        if(cut>=0)v=v.slice(cut+1);
+      }
+      if(v.length<2)continue;
+      if(/^[0-9\s.\-_/]+$/.test(v))continue;      // 纯数字/符号，没意义
+      if(/^(android|view|framelayout|linearlayout|imageview|textview|viewgroup|relativelayout|imagebutton|button)$/i.test(v))continue;
+      out.push(v);
+    }
+  });
+  return out;
+}
 $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
   const raw=String($('#jtjIn').value||'').trim();
   if(!raw){toast('先粘贴李跳跳规则','warn');return}
-  let arr;
-  try{arr=JSON.parse(raw)}catch(x){toast('JSON 格式不对，请检查是否复制完整','bad');return}
+  let arr=parseLoose(raw);
+  if(arr===null){toast('JSON 格式不对，请检查是否复制完整（GKD 的 json5 也支持）','bad');return}
+  const mode=($('#jtjBox')&&$('#jtjBox').dataset.mode)||'jtj';
+  const box=$('#jtjOut');box.hidden=false;
+
+  // ---------- GKD ----------
+  if(mode==='gkd'){
+    if(Array.isArray(arr)||!arr||typeof arr!=='object'){box.textContent='这不是 GKD 订阅格式（需要含 categories/apps/groups 的对象）';toast('格式不对','bad');return}
+    const out=[],dup=new Set();
+    const add=(pkg,kw)=>{
+      if(!pkg||!kw)return;
+      let k=String(kw).trim();
+      if(k.length<2||k.length>24)return;
+      const line=pkg+'|'+k;
+      if(dup.has(line))return;
+      dup.add(line);out.push(line);
+    };
+    let apps=0,groups=0;
+    // GKD 订阅的真实结构是顶层 apps[]（实测 610 个应用）；
+    // categories[].apps[] 是另一种可能的组织方式，两个都兼容。
+    let appList=[];
+    if(Array.isArray(arr.apps)) appList=appList.concat(arr.apps);
+    (arr.categories||[]).forEach(c=>{ if(Array.isArray(c.apps)) appList=appList.concat(c.apps) });
+    {
+      appList.forEach(a=>{
+        const pkg=a&&a.id;
+        if(!pkg||!/^[A-Za-z][\w.]*$/.test(pkg))return;
+        apps++;
+        (a.groups||[]).forEach(g=>{
+          groups++;
+          const rules=g&&g.rules;
+          if(!rules)return;
+          const list=Array.isArray(rules)?rules:[rules];
+          list.forEach(r=>{
+            if(!r)return;
+            if(typeof r==='string'){gkdKeywords(r).forEach(k=>add(pkg,k));return}
+            gkdKeywords(r.matches).forEach(k=>add(pkg,k));
+          });
+        });
+      });
+    }
+    // globalGroups 是跨应用通用规则，没有固定包名，这里不导入（说明里写清）
+    if(!out.length){
+      box.textContent='没有提取出可用关键词。\n扫描到 '+apps+' 个应用、'+groups+' 个规则组，'+
+        '但其中的选择器都是结构判断（如 childCount/clickable），没有文字可提取。';
+      toast('没有可用规则','warn');return;
+    }
+    box.textContent='GKD 转换结果（'+apps+' 个应用、'+groups+' 个规则组 → '+out.length+' 条关键词）\n'+
+      out.slice(0,120).join('\n')+(out.length>120?'\n…（共 '+out.length+' 条，全部已追加到规则框）':'')+
+      '\n\n⚠ 只提取了文字/资源 ID，GKD 的结构判断（层级、childCount、可点击性）全部丢失。\n'+
+      '⚠ 同样只在开屏和 App 启动瞬间生效。';
+    const ta=$('#krules');
+    if(ta){const cur=(ta.value||'').trimEnd();ta.value=(cur?cur+'\n':'')+out.join('\n');}
+    toast('已追加 '+out.length+' 条到规则框，请检查后保存','ok');
+    return;
+  }
+
+  // ---------- 李跳跳 ----------
   if(!Array.isArray(arr)){arr=[arr]}
   // 建映射。李跳跳的键有两种：
   //   ① 包名（如 com.coolapk.market）—— 直接用
@@ -1799,7 +1921,6 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
       });
     });
   });
-  const box=$('#jtjOut');box.hidden=false;
   if(!out.length){
     box.textContent='没有转换出可用规则。\n未匹配到包名的 uid：'+(skipped.length?skipped.join(', '):'无');
     toast('没有可用规则','warn');return;

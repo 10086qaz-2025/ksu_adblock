@@ -78,4 +78,13 @@ fi
 # 停止观察进程
 [ -f "$MODDIR/scripts/observe.sh" ] && sh "$MODDIR/scripts/observe.sh" stop >/dev/null 2>&1
 
+# 无障碍跳过 APK：模块卸载要把它一起撤掉，否则会残留。
+# 顺序很重要：先关无障碍（否则设置里会留一条指向已删应用的死服务），再 uninstall。
+# 用 skipapk.sh remove 而不是直接 pm uninstall：它内部会先 disable 再卸载。
+if [ -f "$MODDIR/scripts/skipapk.sh" ]; then
+  sh "$MODDIR/scripts/skipapk.sh" remove >/dev/null 2>&1
+else
+  pm uninstall io.ksuadblock.skip >/dev/null 2>&1
+fi
+
 rm -rf /data/adb/ksu_adblock

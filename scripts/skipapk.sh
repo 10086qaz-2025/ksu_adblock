@@ -11,11 +11,18 @@ DATA=${ADB_DATA:-/data/adb/ksu_adblock}
 PKG=io.ksuadblock.skip
 APK=$MODDIR/bin/skip/ksu-skip.apk
 RULES=$DATA/skip_rules.txt
-EXT=/storage/emulated/0/Android/data/$PKG/files
+# 走真实挂载点：/sdcard 与 /storage/emulated/0 是 FUSE 视图，
+# root 在个别 ROM 上写 FUSE 会失败或权限异常；/data/media/0 是底层真实路径
+# （splash.sh 的 @sdcard: 已按同样方式处理）。
+EXT=/data/media/0/Android/data/$PKG/files
 mkdir -p "$DATA"
 
-# 已知会抢「跳过」的第三方无障碍应用
-KNOWN_APPS="li.songe.gkd com.ma.account com.byyoung.setting me.weishu.kernelsu.manager com.gkd"
+# 已知会抢「跳过」的第三方无障碍应用。
+# 只放「能确认包名」的：li.songe.gkd = GKD（官网/uptodown 均可核）。
+# ⚠ 以前这里还写了 me.weishu.kernelsu.manager（KernelSU 管理器自己的包名）——
+#   那不是跳过类应用，导致所有 KernelSU 用户永远被判 conflict=1（审计指出）。
+#   另 com.ma.account / com.byyoung.setting / com.gkd 查不到可靠来源，一并删掉。
+KNOWN_APPS="li.songe.gkd"
 
 service_name() { echo "$PKG/io.ksuadblock.skip.SkipService"; }
 
@@ -33,13 +40,29 @@ app_uid() {
   echo "$_u"
 }
 
-# 检测已装的同类无障碍应用，输出包名（每行一个）
+# 检测会不会和别的无障碍服务抢点击。
+# 两个来源，任一命中就提示：
+#   ① 已启用的无障碍服务里有别人的（这个最准：真的在跑才会抢点击）
+#   ② 装了已知包名的（GKD）
 detect() {
+  _me="$PKG/"
+  _cur=$(settings get secure enabled_accessibility_services 2>/dev/null)
+  case "$_cur" in
+    ''|null) ;;
+    *)
+      echo "$_cur" | tr ':' '\n' | while IFS= read -r _x; do
+        [ -n "$_x" ] || continue
+        case "$_x" in
+          "$_me"*) ;;                                  # 自己，跳过
+          *) echo "${_x%%/*}" ;;                        # 输出包名
+        esac
+      done
+      ;;
+  esac
+  # 装了但没启用的已知应用也算（用户可能随时打开）
   for p in $KNOWN_APPS; do
     pm list packages 2>/dev/null | grep -qx "package:$p" && echo "$p"
   done
-  # 李跳跳包名不止一个变体，按关键词兜一层
-  pm list packages 2>/dev/null | sed 's/^package://' | grep -iE 'litiaotiao|jumpjump|ltskip' | head -3
 }
 
 # 把模块规则同步到 APK 能读的位置（应用自己的外部目录）
@@ -122,7 +145,9 @@ case "$1" in
     _d=$(detect)
     if [ -n "$_d" ]; then echo conflict=1; else echo conflict=0; fi
     [ -f "$EXT/skip_off" ] && echo moduleoff=1 || echo moduleoff=0
-    echo apkver=$(unzip -p "$APK" AndroidManifest.xml 2>/dev/null | head -c 0; echo 1.0) ;;
+    # 包内清单是二进制的，unzip -p 读出来也是 aapt 压缩过的，这里不再瞎猜版本，
+    # 只报「包里有没有 APK」和文件大小，够定位问题
+    if [ -f "$APK" ]; then echo apk=1; echo apksize=$(stat -c %s "$APK" 2>/dev/null); else echo apk=0; fi ;;
 
   *) echo "usage: skipapk.sh install|remove|enable|disable|sync|detect|status" ;;
 esac
