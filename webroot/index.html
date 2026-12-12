@@ -201,7 +201,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;font-size:15px;font-weight:700}
 #suspendNote{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.94</div>
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.95</div>
 <h1 id="ttl">首页</h1>
 <div id="bad"></div>
 <section class="tab active" id="tab-home">
@@ -342,60 +342,58 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
   </div></div>
 
 
-<div class="card" id="skipCard"><h2>开屏广告自动跳过（兜底）</h2>
-  <div class="mut" id="kstat" style="margin-bottom:6px">加载中…</div>
-  <div class="btns"><button class="sec" data-nc="1" id="kToggle">展开应用选择与规则</button></div>
+<div class="card" id="skipCard"><h2>开屏广告跳过</h2>
+  <div class="mut" id="kstat" style="margin-bottom:4px">加载中…</div>
+  <div class="mut" id="apkStat" style="margin-bottom:8px">正在读取状态…</div>
+  <div class="btns"><button class="sec" data-nc="1" id="kToggle">开始设置</button></div>
   <div id="kBody" hidden>
-  <input type="text" id="kq" placeholder="搜索要自动跳过的应用…" autocapitalize="none" autocomplete="off" spellcheck="false">
-  <div class="apps" id="kapps"><div class="mut" style="padding:8px 0">展开后加载</div></div>
-  <div class="btns"><button id="sSkip">保存</button></div>
-  <details class="note"><summary>ⓘ 说明</summary><div class="mut">拦不住的开屏广告用「自动点跳过」兜底：选中的 App 打开后 9 秒内，自动找到「跳过」按钮点掉。<br>⚠ 点的那一瞬间，其他无障碍服务（李跳跳、读屏软件）可能被暂停，也有小概率误点，只给真需要的 App 开。</div></details>
 
-  <h2 style="margin-top:16px">自定义规则</h2>
-  <textarea id="krules" placeholder="每行一条，例如：&#10;com.example.app|skip_btn&#10;com.example.app|@0.90,0.06"></textarea>
-  <div class="btns"><button id="sKR">保存规则</button><button class="sec" id="bKLog">查看最近记录</button></div>
-  <details class="note"><summary>ⓘ 规则写法</summary><div class="mut">「包名|关键词」：按文字、描述或资源 ID 匹配（不分大小写）。「包名|@0.90,0.06」：找不到按钮时，约 2 秒后按屏幕宽、高的比例点击一次。默认已匹配文字含「跳过」/ skip，或资源 ID 含 skip 的小控件。</div></details>
-  <pre id="klog" hidden></pre>
-  </div>
-</div>
+    <!-- ① 应用 -->
+    <div class="sh"><b>①</b><span>要跳过哪些应用</span></div>
+    <input type="text" id="kq" placeholder="搜索应用…" autocapitalize="none" autocomplete="off" spellcheck="false">
+    <div class="apps" id="kapps"><div class="mut" style="padding:8px 0">展开后加载</div></div>
+    <div class="btns"><button id="sSkip">保存应用</button></div>
 
-<div class="card" id="apkSkipCard"><h2>无障碍跳过（能力更强，可选）</h2>
-  <div class="mut" id="apkStat" style="margin-bottom:6px">正在读取状态…</div>
-  <div class="mut" style="margin-bottom:8px;color:var(--warn)">
-    ⚠ 和上面的「开屏兜底」别对同一个应用同时开，否则会各点一次、点偏。
-  </div>
-  <div class="btns"><button class="sec" data-nc="1" id="apkToggle">展开设置</button></div>
-  <div id="apkBody" hidden>
-  <div class="mut" style="line-height:1.75;margin-bottom:8px">
-    用无障碍服务常驻监听，比上面的兜底覆盖更久。<b>需要单独授权，也支持导入第三方规则。</b>
-  </div>
-  <div class="btns">
-    <button class="sec" data-nc="1" id="apkInstall">安装</button>
-    <button class="sec" data-nc="1" id="apkOn">开启无障碍</button>
-    <button class="sec" data-nc="1" id="apkOff">关闭无障碍</button>
-    <button class="sec" data-nc="1" id="apkSync">同步规则</button>
-  </div>
-
-  <h2 style="margin-top:16px">导入第三方规则</h2>
-  <div class="mut" style="line-height:1.7;margin-bottom:6px">
-    支持<b>李跳跳</b>和 <b>GKD</b> 导出的规则。只提取其中的文字关键词，点按钮更快更准。
-  </div>
-  <div class="btns">
-    <button class="sec" data-nc="1" id="bJtj">导入李跳跳</button>
-    <button class="sec" data-nc="1" id="bGkd">导入 GKD</button>
-  </div>
-  <div id="jtjBox" hidden style="margin-top:8px">
-    <div class="mut" style="margin-bottom:6px;line-height:1.7">
-      粘贴 JSON 后点转换。结果会追加到上面的「自定义规则」里，<b>需要你去保存才生效</b>。
+    <!-- ② 规则 -->
+    <div class="sh"><b>②</b><span>用什么规则（可留空，默认只认「跳过 / skip」）</span></div>
+    <textarea id="krules" placeholder="每行一条，例如：&#10;com.example.app|skip_btn&#10;com.example.app|@0.90,0.06"></textarea>
+    <div class="btns">
+      <button id="sKR">保存规则</button>
+      <button class="sec" id="bKLog">最近记录</button>
+      <button class="sec" data-nc="1" id="bJtj">导入李跳跳</button>
+      <button class="sec" data-nc="1" id="bGkd">导入 GKD</button>
     </div>
-    <textarea id="jtjIn" placeholder="在这里粘贴规则 JSON"></textarea>
-    <div class="btns"><button id="jtjDo">转换</button><button class="sec" data-nc="1" id="jtjCancel">取消</button></div>
-    <pre id="jtjOut" hidden></pre>
-  </div>
-  <details class="note"><summary>ⓘ 限制</summary><div class="mut">
-    只能跳过「开屏广告」和 App 启动瞬间的弹窗。第三方规则原本是「找到 A 再点 B」的成对判断，
-    这里简化成「关键词命中就点」，会有误点可能。内置危险词黑名单（支付/购买/删除等）不会点。
-  </div></details>
+    <div id="jtjBox" hidden style="margin-top:8px">
+      <div class="mut" style="margin-bottom:6px;line-height:1.7">
+        粘贴导出的 JSON，点转换后结果会<b>追加到上面的规则框</b>，检查无误再点「保存规则」。
+      </div>
+      <textarea id="jtjIn" placeholder="在这里粘贴规则 JSON"></textarea>
+      <div class="btns"><button id="jtjDo">转换</button><button class="sec" data-nc="1" id="jtjCancel">取消</button></div>
+      <pre id="jtjOut" hidden></pre>
+    </div>
+    <details class="note"><summary>ⓘ 规则写法与限制</summary><div class="mut">
+      「包名|关键词」按文字、描述或资源 ID 匹配（不分大小写）；「包名|@0.90,0.06」是按屏幕比例点坐标。<br>
+      导入的第三方规则（李跳跳/GKD）只提取文字关键词，原本「找到 A 再点 B」的成对判断会退化成
+      「命中就点」，有误点可能；内置危险词黑名单（支付/购买/删除/卸载等）不会点。
+    </div></details>
+    <pre id="klog" hidden></pre>
+
+    <!-- ③ 点击方式 -->
+    <div class="sh"><b>③</b><span>谁来点（两种方式可选，别对同一个应用同时开）</span></div>
+    <div class="mut" style="line-height:1.7;margin-bottom:8px">
+      <b>兜底</b>：不用授权，应用切前台后 8 秒内用系统手势点一次。<br>
+      <b>无障碍</b>：要单独授权，能力更强、能覆盖更多弹窗。装了 GKD/李跳跳 的不建议再开。
+    </div>
+    <div class="btns">
+      <button class="sec" data-nc="1" id="apkInstall">安装无障碍组件</button>
+      <button class="sec" data-nc="1" id="apkOn">开启无障碍</button>
+      <button class="sec" data-nc="1" id="apkOff">关闭无障碍</button>
+      <button class="sec" data-nc="1" id="apkSync">同步规则</button>
+    </div>
+    <div class="mut" style="margin-top:8px;line-height:1.7">
+      改了应用或规则后如果状态里的「规则 N 条」没变，点一次「同步规则」。
+    </div>
+
   </div>
 </div>
 
@@ -1876,6 +1874,7 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
     const ta=$('#krules');
     if(ta){const cur=(ta.value||'').trimEnd();ta.value=(cur?cur+'\n':'')+out.join('\n');}
     toast('已追加 '+out.length+' 条到规则框，请检查后保存','ok');
+    focusRules();
     return;
   }
 
@@ -1953,8 +1952,19 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
     const cur=(ta.value||'').trimEnd();
     ta.value=(cur?cur+'\n':'')+out.join('\n');
     toast('已追加 '+out.length+' 条到规则框，请检查后保存','ok');
+    focusRules();
   }
 });
+// 导入转换完把规则框滚进视野并闪一下，省得用户到处找
+function focusRules(){
+  const ta=$('#krules'); if(!ta)return;
+  try{ ta.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){ try{ta.scrollIntoView()}catch(x){} }
+  const old=ta.style.boxShadow;
+  ta.style.transition='box-shadow .3s';
+  ta.style.boxShadow='0 0 0 2px var(--accent)';
+  setTimeout(()=>{ ta.style.boxShadow=old||'' },1400);
+}
+
 // ---- 无障碍跳过 APK ----
 const APK=`sh ${MOD}/scripts/skipapk.sh`;
 async function apkRefresh(){
@@ -2089,8 +2099,8 @@ $('#bProbe').onclick=e=>busy(e.currentTarget,async()=>{
 });
 bindFold('#exToggle','#exBody',()=>{loadApps()});
 bindFold('#mToggle','#mBody',()=>{renderCands()});
-bindFold('#kToggle','#kBody',()=>{loadSkipRules()});
-bindFold('#apkToggle','#apkBody',()=>{apkRefresh();});
+bindFold('#kToggle','#kBody',()=>{loadSkipRules();apkRefresh();});
+
 bindFold('#ruleToggle','#ruleBody',()=>{});
 bindFold('#plToggle','#plBody',()=>{loadPathlock()});
 // 开屏列表默认不渲染（48 条 + 说明很重），点「展开」才加载
