@@ -1,0 +1,85 @@
+#!/system/bin/sh
+# 开机脚本
+# 架构（移植自 v2.5）：常驻守护统一交给 guard.sh 管理——按需启动、挂掉自动拉起、
+# 顺带执行每日自动更新；本脚本只做一次性的开机动作，不再自己起一堆 while 循环。
+MODDIR=${0%/*}
+DATA=/data/adb/ksu_adblock
+until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 5; done
+echo 0 > $DATA/boot_count
+# 上一轮开机留下的 pid 文件全部作废：重启后 pid 从头分配，旧 pid 很可能正被别的进程占着，
+# 守护会误以为「自己已经在跑」而不再启动（各脚本里还会再核对一次命令行，这里是第一道保险）。
+# 这个时候本轮的守护都还没启动，删掉的一定是旧文件
+for _n in guard fgwatch learn stats skip appwatch observe; do rm -f $DATA/$_n.pid; done
+
+# 上次开机若停在「应用排除暂停」状态（paused 且没有 suspended），恢复完整规则。
+# 用户主动的定时暂停必须跨重启保持到期：此时不能 resume，也不能在下面重新 mount。
+if [ -f "$DATA/paused" ] && [ ! -f "$DATA/suspended" ]; then
+  sh "$MODDIR/scripts/adblock.sh" resume >/dev/null 2>&1
+fi
+
+# 挂载 hosts（内部含 bind → overlay 两级兜底）
+# 注意：挂载会让 /proc/mounts 出现 /system/etc/hosts 的一条 bind，部分 App（银行/游戏反作弊/
+# 环境检测）看到就拒绝启动或报「检测到挂载」。这是 hosts 类模块的固有代价，不是本模块的故障；
+# 遇到这类 App，先在首页关掉「启用拦截」（现在会真正卸载），用完再打开。
+if [ ! -f "$DATA/disabled" ] && [ ! -f "$DATA/suspended" ]; then
+  sh "$MODDIR/scripts/adblock.sh" mount >/dev/null 2>&1
+fi
+# ---- 安装期排入的后台重建（BUILDREV 变更 / 规则副本缺失）----
+# 安装时不再做几十秒的重建（会把安装界面卡住），改到这里后台跑完再挂载。
+# 必须在 mount 之前完成，否则挂上去的是旧规则。
+if [ -f "$DATA/rebuild.pending" ]; then
+  (
+    _want=$(cat "$DATA/rebuild.pending" 2>/dev/null)
+    ADB_NO_MOUNT=1 sh "$MODDIR/scripts/adblock.sh" rebuild >/dev/null 2>&1
+    # 只在真的生成出规则后才清标记，失败留着下次开机再试
+    _now=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _now=${_now:-0}
+    if [ "$_now" -ge 10 ]; then
+      rm -f "$DATA/rebuild.pending"
+      # 重建完重挂，让新规则马上生效 —— 但用户主动暂停/禁用时不能挂
+      if [ ! -f "$DATA/suspended" ] && [ ! -f "$DATA/disabled" ] && [ ! -f "$DATA/paused" ]; then
+        sh "$MODDIR/scripts/adblock.sh" mount >/dev/null 2>&1
+      fi
+      sh "$MODDIR/scripts/adblock.sh" status-desc >/dev/null 2>&1
+    fi
+  ) </dev/null >/dev/null 2>&1 &
+fi
+
+# 把运行状态写回 module.prop，管理器模块页能直接看到「已生效 · 规则 N 条」
+sh $MODDIR/scripts/adblock.sh status-desc >/dev/null 2>&1
+
+# ---- 一次性开机动作（都跑完就退出，不常驻）----
+# 实时域名观察：用户开过才启动
+if [ -f $DATA/observe.enable ]; then
+  ( sleep 20; sh $MODDIR/scripts/observe.sh start >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
+fi
+# 组件上传拦截（移植自隐私护盾）：用户开过才启动
+if [ -f $DATA/firewall.enable ]; then
+  ( sleep 30; sh $MODDIR/scripts/firewall.sh guard ) </dev/null >/dev/null 2>&1 &
+fi
+# 本地广告路径锁定：先按清单锁固定路径，再按通配模式扫常用 App 目录
+if [ -f $DATA/pathlock.enable ]; then
+  (
+    sleep 90
+    sh $MODDIR/scripts/pathlock.sh applyall >/dev/null 2>&1
+  ) </dev/null >/dev/null 2>&1 &
+fi
+# 系统广告开关 / XSOF 组件：用户开过才重跑（pm disable 持久，appops/设置会丢）；两组各按各的记录
+if [ -s $DATA/system_applied.txt ]; then
+  ( sleep 45; sh $MODDIR/scripts/system.sh reapply >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
+fi
+# 开屏广告缓存锁定：用户开过才在开机时补锁（和「路径锁定」一致）
+# 以前这里只要模块没被禁用就无条件执行：装完什么都没点，开机一分钟后就清空并
+# chattr +i 了 48 个 App 的缓存目录。用户升级/重装 App 时写不进去、卸载残留变多，
+# 而且「卸载模块」不会自动解锁 —— 这属于未经用户同意的持久化改动，改成显式开启
+if [ -f $DATA/splash.enable ] && [ ! -f $DATA/disabled ]; then
+  ( sleep 60; sh $MODDIR/scripts/splash.sh apply >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
+fi
+
+# ---- 常驻守护：统一入口 ----
+# guard.sh 每 60 秒醒一次（纯 shell 内建判断），按需拉起：
+#   · fgwatch（logcat 事件驱动，替代轮询；排除/跳过列表都为空时不启动）
+#   · learn（应用监控列表非空时）
+#   · stats（拦截统计）
+#   · 每日自动更新（按 last_auto_ts 计时，不再用 sleep 86400 长循环）
+#   · hosts 挂载看门狗（规则启用却没挂上时自动重挂）
+sh $MODDIR/scripts/spawn.sh +$DATA/daemon.log sh $MODDIR/scripts/guard.sh daemon >/dev/null 2>&1

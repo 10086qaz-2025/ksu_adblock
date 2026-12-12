@@ -1,0 +1,139 @@
+#!/system/bin/sh
+# 守护管理：开机时由 service.sh 启动；WebUI 保存设置后调用 ensure。
+# 按需启动后台进程（没有用到的功能不运行任何进程），挂掉自动拉起，并执行每日自动更新。
+# 自身每 60 秒醒一次，检查全部使用 shell 内建命令，几乎不耗电。
+SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
+MODDIR=${SELF%/scripts/*}
+DATA=${ADB_DATA:-/data/adb/ksu_adblock}
+mkdir -p "$DATA"
+GLOG=$DATA/guard.log
+spawned=0
+
+glog() { echo "$(date '+%m-%d %H:%M:%S') $*" >> "$GLOG"; tail -n 60 "$GLOG" > "$GLOG.t" && cat "$GLOG.t" > "$GLOG"; rm -f "$GLOG.t"; }
+# 进程是否在跑：pid 文件 + 脚本名。纯内建读 /proc，不把僵尸当作存活；
+# 另外要求这个 pid 确实就是那个脚本 —— 手机重启后 pid 从头分配，上一轮留下的 pid 文件
+# 很容易正好被别的进程占着。只看「活着」会以为守护还在跑，于是不再启动
+#（统计、应用排除、开屏跳过、自动更新、挂载看门狗整轮开机都不工作），升级迁移时还可能对着它发信号。
+# 核实过的「脚本:pid」记在 _VFY 里：守护循环里同一个 pid 只查一次命令行，平时不起额外进程
+alive() { # pid 文件 脚本名（如 fgwatch.sh）
+  [ -f "$1" ] || return 1; read -r p < "$1" 2>/dev/null; [ -n "$p" ] || return 1
+  [ -r "/proc/$p/stat" ] || return 1; read -r st < "/proc/$p/stat" 2>/dev/null; st=${st##*) }; [ "${st%% *}" != Z ] || return 1
+  case "$_VFY" in *"|$2:$p|"*) return 0 ;; esac
+  grep -qa -- "/$2" "/proc/$p/cmdline" 2>/dev/null || return 1
+  _VFY="$_VFY|$2:$p|"
+}
+_VFY=
+gd_alive() { alive "$DATA/guard.pid" guard.sh; }
+fg_alive() { alive "$DATA/fgwatch.pid" fgwatch.sh; }
+lr_alive() { alive "$DATA/learn.pid" learn.sh; }
+st_alive() { alive "$DATA/stats.pid" stats.sh; }
+nonblank() { [ -s "$1" ] || return 1; while IFS= read -r l; do [ -n "$l" ] && return 0; done < "$1"; return 1; }
+spawn() { sh "$MODDIR/scripts/spawn.sh" "+$DATA/daemon.log" sh "$@" >/dev/null 2>&1; spawned=1; }
+kill_tree() { # 脚本名（如 fgwatch.sh）：整组结束（含 logcat 等子进程）
+  # 先核对命令行再发信号：pid 文件可能是上一轮开机留下的，那个 pid 现在是别的进程
+  f=$DATA/${1%.sh}.pid; [ -f "$f" ] || return 0; read -r p < "$f" 2>/dev/null
+  if [ -n "$p" ] && grep -qa -- "/$1" "/proc/$p/cmdline" 2>/dev/null; then
+    kill -TERM "-$p" 2>/dev/null; kill -TERM "$p" 2>/dev/null; pkill -P "$p" 2>/dev/null
+  fi
+  rm -f "$f"
+}
+
+cur_ver() { sed -n 's/^versionCode=//p' "$MODDIR/module.prop" 2>/dev/null | head -n 1; }
+migrate() { # 模块升级后，旧版本遗留的后台进程还在跑旧代码：先全部结束，再重新拉起
+  v=$(cur_ver); [ -n "$v" ] || return 0
+  [ "$(cat "$DATA/daemons.ver" 2>/dev/null)" = "$v" ] && return 0
+  glog "版本变化（$v），重启所有后台进程"
+  for n in appwatch fgwatch learn skip stats guard; do kill_tree "$n.sh"; done
+  # 升级后旧进程已结束，暂停状态没人会恢复它，这里解掉避免整机永久无拦截。
+  # 但仅当「fgwatch 确实没在跑」时才解；还在跑就交给它自己管。
+  if [ -f "$DATA/paused" ] && [ ! -f "$DATA/suspended" ] && ! fg_alive; then
+    sh "$MODDIR/scripts/adblock.sh" resume >/dev/null 2>&1
+  fi
+  echo "$v" > "$DATA/daemons.ver"; sleep 1
+}
+
+ensure_all() {
+  want=0; nonblank "$DATA/excluded_apps.txt" && want=1; nonblank "$DATA/skip_apps.txt" && want=1
+  if [ $want = 1 ]; then
+    fg_alive || { glog "启动：前台监听"; spawn "$MODDIR/scripts/fgwatch.sh"; }
+  elif fg_alive; then
+    glog "停止：前台监听（排除 / 跳过列表都为空）"; kill_tree fgwatch.sh
+  fi
+  # 监听没在运行时，不能让「应用排除」造成的暂停一直挂着。
+  # 但「临时暂停」（suspend）是用户主动要求停的，到期由下面的 suspend 检查负责恢复，
+  # 这里不能碰 —— 否则用户点「暂停 15 分钟」，60 秒后就被守护进程拉回拦截了（实机反馈就是这个）。
+  if [ -f "$DATA/paused" ] && [ ! -f "$DATA/suspended" ] && ! fg_alive; then
+    glog "监听未运行，恢复拦截"; sh "$MODDIR/scripts/adblock.sh" resume >/dev/null 2>&1
+  fi
+  if nonblank "$DATA/monitor_apps.txt"; then
+    lr_alive || { glog "启动：应用监控"; spawn "$MODDIR/scripts/learn.sh" daemon; }
+  elif lr_alive; then glog "停止：应用监控（列表为空）"; kill_tree learn.sh; fi
+  st_alive || { glog "启动：统计"; spawn "$MODDIR/scripts/stats.sh" daemon; }
+  # 临时暂停（银行/游戏检测挂载时用）到期自动恢复，用户不用记着手动打开
+  if [ -f "$DATA/suspended" ]; then
+    _u=$(cat "$DATA/suspend.until" 2>/dev/null); _now=$(date +%s)
+    case "${_u:-x}" in
+      ''|*[!0-9]*) rm -f "$DATA/suspended" "$DATA/suspend.until"; sh "$MODDIR/scripts/adblock.sh" unsuspend >/dev/null 2>&1 ;;
+      *) if [ "$_now" -ge "$_u" ]; then
+           glog "临时暂停到期，恢复拦截"
+           rm -f "$DATA/suspended" "$DATA/suspend.until"
+           sh "$MODDIR/scripts/adblock.sh" unsuspend >/dev/null 2>&1
+         fi ;;
+    esac
+  fi
+  # hosts 挂载看门狗：规则启用但没挂上（被别的模块抢挂 / 挂载丢失）就自动重挂
+  mount_watchdog
+}
+
+# 挂载健康检查：只在「未禁用、未暂停」时管，避免和禁用/排除状态打架
+mount_watchdog() {
+  [ -f "$DATA/disabled" ] && return 0
+  [ -f "$DATA/paused" ] && return 0
+  # getprop 在极简环境可能不存在，拿不到就当作已开机
+  _bc=$(command -v getprop >/dev/null 2>&1 && getprop sys.boot_completed 2>/dev/null)
+  [ -n "$_bc" ] && [ "$_bc" != "1" ] && return 0
+  _ok=1
+  head -n1 /system/etc/hosts 2>/dev/null | grep -q '^# ksu_adblock' || _ok=0
+  grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null || _ok=0
+  _cnt=$(grep -c '^0\.0\.0\.0' /system/etc/hosts 2>/dev/null)
+  [ "${_cnt:-0}" -lt 10 ] && _ok=0
+  if [ "$_ok" = 0 ]; then
+    glog "挂载异常（规则 ${_cnt:-0} 条），自动重挂"
+    sh "$MODDIR/scripts/adblock.sh" mount >/dev/null 2>&1
+  fi
+}
+
+auto_update() {
+  [ -f "$DATA/auto_update" ] || return 0
+  now=$(date +%s); last=$(cat "$DATA/last_auto_ts" 2>/dev/null)
+  if [ -z "$last" ]; then echo "$now" > "$DATA/last_auto_ts"; return 0; fi
+  if [ $((now - last)) -ge 86400 ]; then
+    echo "$now" > "$DATA/last_auto_ts"; glog "每日自动更新规则"
+    sh "$MODDIR/scripts/spawn.sh" "$DATA/update.log" sh "$MODDIR/scripts/adblock.sh" update >/dev/null 2>&1
+  fi
+}
+
+status_lines() {
+  g=0; gd_alive && g=1; echo guard=$g
+  fg=0; fg_alive && fg=1
+  a=0; [ $fg = 1 ] && nonblank "$DATA/excluded_apps.txt" && a=1; echo appwatch=$a
+  k=0; [ $fg = 1 ] && nonblank "$DATA/skip_apps.txt" && k=1; echo skip=$k
+  l=0; lr_alive && l=1; echo learn=$l
+  s=0; st_alive && s=1; echo stats=$s
+}
+
+case "$1" in
+  daemon)
+    # 已经有一个守护在跑就不重复启动（pid 文件里的进程必须确实是 guard.sh，见 alive）
+    if gd_alive; then read -r gp < "$DATA/guard.pid"; [ "$gp" != "$$" ] && exit 0; fi
+    migrate; echo $$ > "$DATA/guard.pid"; glog "守护进程启动"
+    while true; do ensure_all; auto_update; sleep 60; done ;;
+  ensure)
+    migrate; ensure_all
+    if ! gd_alive; then glog "启动：守护进程"; spawn "$MODDIR/scripts/guard.sh" daemon; fi
+    if [ $spawned = 1 ]; then i=0; while [ $i -lt 8 ]; do sleep 0.2 2>/dev/null || sleep 1; i=$((i+1)); fg_alive && break; nonblank "$DATA/excluded_apps.txt" || nonblank "$DATA/skip_apps.txt" || break; done; fi
+    status_lines ;;
+  status) status_lines ;;
+  log) tail -n 8 "$GLOG" 2>/dev/null; echo ---; tail -n 8 "$DATA/daemon.log" 2>/dev/null ;;
+  *) echo "usage: guard.sh daemon|ensure|status|log" ;;
+esac

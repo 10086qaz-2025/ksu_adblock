@@ -1,0 +1,22 @@
+# 政务/备案类官网（工信部、公安部及子站），整理自「去广告特别版」
+# 拦截会影响备案查询、政务办理、违法举报等正常用途，默认【关闭】
+app.mps.gov.cn
+beian.miit.gov.cn
+beian.mps.gov.cn
+cyberpolice.mps.gov.cn
+dbjb.mps.gov.cn
+ecidcwc.mps.gov.cn
+ecidewc.mps.gov.cn
+ispl.mps.gov.cn
+m.mps.gov.cn
+mail.mps.gov.cn
+miit.gov.cn
+mps.gov.cn
+ngo.mps.gov.cn
+www.mps.gov.cn
+ywtb.mps.gov.cn
+ywtbapi.mps.gov.cn
+zlbj.mps.gov.cn
+zwfw.mps.gov.cn
+api.installer.xiaomi.com
+app-installer-cn.heytapmobi.com

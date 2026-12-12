@@ -1,0 +1,2129 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-visual">
+<meta name="color-scheme" content="dark light">
+<title>净网 · 去广告</title>
+<style>
+:root{color-scheme:dark light;--tx:#f5f7ff;--mut:rgba(235,240,255,.68);--ac:#6fb1ff;--ok:#5ee6a0;--bad:#ff7a8a;
+--glass:rgba(255,255,255,.10);--glass2:rgba(255,255,255,.20);--edge:rgba(255,255,255,.26);--shadow:rgba(0,0,0,.40);
+--panel:#1b2242;--menu-bg:#1b2242;
+--bg1:#0a0f26;--bg2:#1a1352;--bg3:#0c3a5c;--b1:#3b82f6;--b2:#a855f7;--b3:#14b8a6}
+@media(prefers-color-scheme:light){
+#tabbar{background:linear-gradient(140deg,rgba(255,255,255,.94),rgba(248,250,255,.96)) !important}:root{--tx:#10162b;--mut:rgba(30,40,70,.64);--ac:#1d6bff;--ok:#0e9f5b;--bad:#e03352;
+--glass:rgba(255,255,255,.46);--glass2:rgba(255,255,255,.72);--edge:rgba(255,255,255,.95);--shadow:rgba(60,80,140,.28);
+--panel:#f7f9ff;--menu-bg:#ffffff;
+--bg1:#cfe2ff;--bg2:#e7dcff;--bg3:#d3f4ec}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:var(--bg1)}
+body{margin:0;min-height:100vh;color:var(--tx);font:15px/1.45 system-ui,-apple-system,"PingFang SC","Noto Sans SC",sans-serif;
+padding:calc(16px + env(safe-area-inset-top)) 14px calc(48px + env(safe-area-inset-bottom));-webkit-text-size-adjust:100%}
+/* 背景放在独立的固定图层上（不用 background-attachment:fixed，滚动时不重绘） */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;transform:translateZ(0);
+background:radial-gradient(55vmax 55vmax at 8% -8%,var(--b1),transparent 62%),radial-gradient(50vmax 50vmax at 105% 22%,var(--b2),transparent 60%),
+radial-gradient(60vmax 60vmax at -5% 105%,var(--b3),transparent 60%),linear-gradient(160deg,var(--bg1),var(--bg2) 55%,var(--bg3));opacity:.9}
+h1{font-size:21px;margin:4px 2px 14px;letter-spacing:.01em}
+h2{font-size:13px;letter-spacing:.08em;color:var(--mut);margin:0 0 10px;font-weight:600}
+.card{position:relative;margin-bottom:12px;padding:14px;border-radius:26px;
+background:linear-gradient(140deg,var(--glass2),var(--glass));border:1px solid var(--edge);
+box-shadow:0 10px 26px -10px var(--shadow),inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(255,255,255,.08)}
+/* 输入时关闭卡片模糊：backdrop-filter 会在每次按键重绘时重算，是打字卡的主因 */
+.card:focus-within{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+background:linear-gradient(125deg,rgba(255,255,255,.30),rgba(255,255,255,0) 38%)}
+.card>*{position:relative}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.card{background:var(--glass2)}}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0}
+.row+.row{border-top:1px solid color-mix(in srgb,var(--edge) 55%,transparent)}
+.big{font-size:30px;font-weight:700;line-height:1.1}.mut{color:var(--mut);font-size:13px}
+.pill{padding:4px 12px;border-radius:99px;font-size:12px;font-weight:700;border:1px solid var(--edge);background:var(--glass)}
+.pill.on{color:var(--ok)}.pill.off{color:var(--bad)}
+.btns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+/* 关键：flex 子项默认可被压缩，按钮文字会被挤到显示不全。
+   设为不压缩，放不下时整体换行（用户反馈"字体显示不完全"） */
+.btns>button{flex:none;white-space:nowrap;max-width:100%}
+button{font:inherit;font-weight:600;color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:16px;padding:10px 16px;cursor:pointer;
+background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 78%,#fff),var(--ac));
+box-shadow:0 8px 18px -8px var(--ac),inset 0 1px 0 rgba(255,255,255,.6);
+touch-action:manipulation;user-select:none;-webkit-user-select:none}
+
+button.sec{background:var(--glass);color:var(--tx);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+button.sec.on{background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 78%,#fff),var(--ac));color:#fff;box-shadow:0 8px 18px -8px var(--ac),inset 0 1px 0 rgba(255,255,255,.6)}
+button.sm{padding:6px 12px;font-size:13px;border-radius:12px;flex:none}
+button.busy,button:disabled{opacity:.6;pointer-events:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* 输入框字号不低于 16px：Android WebView 遇到字号小于 16px 的输入框，一点进去就自动放大整页再缩回，
+   打字时反复重排（文本框发卡的来源之一）。16px 是不触发自动放大的最低值 */
+textarea,input[type=text]{width:100%;color:var(--tx);border:1px solid var(--edge);border-radius:16px;padding:10px 12px;font:16px/1.4 ui-monospace,monospace;
+/* 打字卡顿：输入框本身不做过渡；卡片在输入时也临时去掉模糊（见 .card:focus-within） */
+background:rgba(0,0,0,.14);box-shadow:inset 0 2px 6px rgba(0,0,0,.18);outline:none}
+@media(prefers-color-scheme:light){textarea,input[type=text]{background:rgba(255,255,255,.55)}}
+textarea:focus,input[type=text]:focus{border-color:var(--ac)}
+textarea{height:120px;resize:vertical}
+.sw{position:relative;width:52px;height:31px;flex:none;touch-action:manipulation}
+.sw input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;z-index:2}
+.sw i{position:absolute;inset:0;border-radius:99px;background:rgba(120,130,165,.38);border:1px solid var(--edge);
+box-shadow:inset 0 2px 5px rgba(0,0,0,.22);transition:background-color .2s}
+.sw i::before{content:"";position:absolute;left:2px;top:2px;width:25px;height:25px;border-radius:50%;
+background:linear-gradient(180deg,#fff,#e6edfb);box-shadow:0 3px 8px rgba(0,0,0,.35);transition:transform .25s cubic-bezier(.3,1.4,.5,1)}
+.sw input:checked+i{background:var(--ac)}.sw input:checked+i::before{transform:translateX(21px)}
+.sw input:disabled+i{opacity:.55}
+pre{margin:10px 0 0;white-space:pre-wrap;font:12px/1.4 ui-monospace,monospace;color:var(--mut);max-height:180px;overflow:auto;-webkit-overflow-scrolling:touch}
+.warn{color:var(--bad);font-size:13px;margin-top:8px;display:none}
+.apps{margin-top:6px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+/* 只有真正有列表时才限高；只有一行"加载中"时不要撑出 300px 空白（用户反馈应用页长空白） */
+.apps.has-rows{max-height:300px;overflow:auto}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bad{display:none;margin-bottom:12px;padding:12px 14px;border-radius:18px;background:var(--bad);color:#fff}
+#toast{position:fixed;left:50%;bottom:calc(118px + env(safe-area-inset-bottom));z-index:70;max-width:90vw;text-align:center;
+padding:13px 22px;border-radius:20px;border:1px solid rgba(127,132,152,.5);color:#fff;font-size:15px;font-weight:600;
+line-height:1.4;
+-webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(28,32,46,.95);box-shadow:0 10px 26px -10px var(--shadow);
+opacity:0;transform:translate(-50%,16px);pointer-events:none;transition:transform .25s ease,opacity .25s ease}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+/* 处理中浮条：贴在底部导航上方。
+   之前的 3px 顶栏在真机上被状态栏遮住、又太细，等于看不见（用户反馈「点了没反应」）。 */
+#busybar{position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom));z-index:65;
+transform:translate(-50%,8px);display:flex;align-items:center;gap:9px;
+padding:11px 18px;border-radius:99px;border:1px solid var(--edge);
+background:rgba(28,32,46,.95);color:#fff;font-size:14px;font-weight:600;white-space:nowrap;
+box-shadow:0 12px 30px -10px var(--shadow);
+opacity:0;pointer-events:none;transition:opacity .16s,transform .16s}
+#busybar.on{opacity:1;transform:translate(-50%,0)}
+#busybar::before{content:"";width:14px;height:14px;flex:none;border-radius:50%;
+border:2px solid rgba(255,255,255,.35);border-top-color:var(--ac);animation:spin .7s linear infinite}
+@media (prefers-reduced-motion:reduce){#busybar::before{animation:none;border-top-color:var(--ac)}}
+/* 按钮处理中：文字后加一个小转圈 */
+@keyframes spin{to{transform:rotate(360deg)}}
+#toast.ok{border-color:rgba(94,230,160,.55)}
+#toast.warn{border-color:rgba(240,190,90,.6)}
+#toast.bad{border-color:rgba(255,122,138,.65)}
+#modal{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;padding:26px;background:rgba(0,0,0,.38)}
+#modal.show{display:flex}
+/* 弹窗必须是实色：半透明玻璃底会让下层文字透上来，看起来「弹窗把文字挡住」且糊成一片 */
+#modal .box{width:100%;max-width:340px;padding:20px;border-radius:28px;background:var(--panel);
+border:1px solid var(--edge);box-shadow:0 20px 50px -12px var(--shadow),inset 0 1px 0 rgba(255,255,255,.5);
+/* 精简动画：去掉 backdrop blur（最耗合成器的部分）与缩放，只做 140ms 淡入，
+   低端 WebView 上弹窗不再「卡一下」 */
+animation:pop .14s ease-out}
+@keyframes pop{from{opacity:0}}
+#modal .btns{justify-content:flex-end}
+/* 确认框里的换行要显示出来（提示文字是按「问题 + 空行 + 说明 + 空行 + 后果」写的） */
+#mmsg{white-space:pre-line}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
+
+body{padding-bottom:calc(118px + env(safe-area-inset-bottom))}
+.brand{font-size:13px;font-weight:600;color:var(--mut);letter-spacing:.04em;margin:2px 4px 0}
+h1#ttl{font-size:34px;line-height:1.15;font-weight:800;letter-spacing:.01em;margin:2px 4px 16px}
+.tab{display:none;isolation:isolate}
+.tab.active{display:block;animation:tabfade .16s ease-out}
+@keyframes tabfade{from{opacity:.4}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.tab.active{animation:none}}
+.tab.active{display:block}
+details.note{margin-top:10px}
+details.note summary{list-style:none;cursor:pointer;color:var(--ac);font-size:13px;font-weight:600;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+details.note summary::-webkit-details-marker{display:none}
+details.note summary::after{content:" ›";display:inline-block;transition:transform .2s}
+details.note[open] summary::after{transform:rotate(90deg)}
+details.note>div{margin-top:6px}
+#toast{bottom:calc(104px + env(safe-area-inset-bottom))}
+#tabbar{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;transform:translateX(-50%);
+width:min(calc(100% - 28px),430px);display:grid;grid-template-columns:repeat(4,1fr);padding:6px;border-radius:32px;
+background:linear-gradient(140deg,rgba(40,44,62,.92),rgba(30,34,50,.94));border:1px solid var(--edge);
+-webkit-backdrop-filter:none;backdrop-filter:none;
+box-shadow:0 16px 36px -12px var(--shadow),inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(255,255,255,.1)}
+#tabbar .ind{position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 12px) / 4);border-radius:26px;
+background:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.12));border:1px solid var(--edge);
+box-shadow:0 4px 12px -4px var(--shadow),inset 0 1px 0 rgba(255,255,255,.65);pointer-events:none}
+#tabbar button{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 7px;
+background:none;border:0;box-shadow:none;color:var(--mut);font-size:11px;font-weight:600;border-radius:26px;transition:color .2s}
+#tabbar button.on{color:var(--ac)}
+#tabbar svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.kpi{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}.kpi>div{min-width:0}
+.mid{font-size:22px;font-weight:700;line-height:1.1}
+.bars{display:flex;align-items:stretch;gap:8px;height:104px;margin-top:14px}
+/* 数据没回来时不占满 104px：空柱会让统计卡中间一大片留白（用户反馈「很长时间空白」） */
+.bars.wait{height:auto;min-height:0;margin-top:8px}
+.bars.wait .col{display:none}
+.bars.wait::after{content:"";display:block;flex:1;height:14px;border-radius:7px;
+background:linear-gradient(90deg,color-mix(in srgb,var(--mut) 18%,transparent),color-mix(in srgb,var(--mut) 30%,transparent),color-mix(in srgb,var(--mut) 18%,transparent));
+background-size:200% 100%;animation:shimmer 1.2s linear infinite}
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.bars .col{flex:1;display:flex;flex-direction:column;align-items:center;min-width:0}
+.bars .track{flex:1;min-height:0;width:100%;display:flex;align-items:flex-end;justify-content:center}
+.bars .b{width:100%;max-width:26px;border-radius:9px 9px 5px 5px;opacity:.5;background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 70%,#fff),var(--ac));transition:height .5s cubic-bezier(.3,1.2,.5,1)}
+.bars .b.now{opacity:1;box-shadow:0 6px 14px -6px var(--ac)}
+.bars .v{font-size:10px;line-height:14px;height:14px;color:var(--mut)}
+.bars .w{font-size:11px;margin-top:4px;color:var(--mut)}
+/* 新添加的规则源：定位到那一行时短暂高亮，2.8 秒后自动消失 */
+@keyframes rowhl{0%,65%{background:rgba(110,168,255,.22);background:color-mix(in srgb,var(--ac) 24%,transparent)}100%{background:transparent}}
+.row.hl{animation:rowhl 2.8s ease-out;border-radius:14px}
+/* 临时暂停：独立小分区，弱于主按钮，避免首页一堆同级按钮 */
+.btns.two button{flex:1 1 0;min-width:0;padding:10px 6px;font-size:13.5px;white-space:nowrap;letter-spacing:-.2px}
+.btns.three button{flex:1 1 0;min-width:0;padding:10px 4px;font-size:13px;white-space:nowrap;
+letter-spacing:-.2px}
+.susp{margin-top:14px;padding:12px 12px 10px;border-radius:18px;border:1px solid color-mix(in srgb,var(--edge) 70%,transparent);
+background:color-mix(in srgb,var(--glass) 60%,transparent)}
+.susp-hd{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:14px;font-weight:600}
+.susp-row{display:flex;gap:8px;align-items:stretch}
+/* 时长：站内下拉（胶囊 + 浮层），不用原生 select —— 原生列表和玻璃风格不搭 */
+.dd{position:relative;flex:0 0 46%;min-width:0}
+.dd>button{width:100%;text-align:left;padding:9px 12px;border-radius:14px;font-size:14px;
+border:1px solid var(--edge);background:color-mix(in srgb,var(--glass2) 70%,transparent);color:var(--tx);
+display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dd>button::after{content:"⌄";opacity:.6;transition:transform .18s}
+.dd.open>button::after{transform:rotate(180deg)}
+/* 用 fixed 定位摆脱 .card 的 contain:layout 裁切（否则菜单会被下一张卡片盖住，
+   看起来像"透明、挡字"）。坐标由 JS 打开时按按钮位置算。 */
+.dd .menu{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:60;
+border-radius:16px;border:1px solid var(--edge);
+/* 实色 + 和卡片同一套玻璃风格：用 body 的深底色压住，不用半透明 */
+background:var(--menu-bg,#1b2242);isolation:isolate;
+box-shadow:0 20px 38px -14px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.10);padding:6px;
+max-height:0;overflow:hidden;opacity:0;pointer-events:none;
+transition:max-height .18s ease,opacity .14s}
+.dd.open .menu{max-height:260px;opacity:1;pointer-events:auto;overflow:auto}
+.dd .menu button{display:block;width:100%;text-align:left;padding:11px 14px;border-radius:11px;
+font-size:14px;background:none;border:0;color:var(--tx);transition:none}
+.dd .menu button:active{background:color-mix(in srgb,var(--ac) 22%,transparent)}
+.dd .menu button.on{background:var(--ac);color:#fff;font-weight:700}
+.dd .menu button.dim{opacity:.4;pointer-events:none}
+.custom-link{flex:none;padding:9px 12px;border-radius:14px;font-size:14px;
+border:1px solid var(--edge);background:transparent;color:var(--tx);white-space:nowrap}
+.custom-link.on{background:var(--ac);border-color:transparent;color:#fff;font-weight:700}
+.custom-link.dim{opacity:.4;pointer-events:none}
+/* 内联分钟输入框：紧凑，且不做任何过渡动画（打字时不要有动画抖动） */
+
+.cust{display:flex;align-items:center;gap:5px;flex:1 1 auto;min-width:0;font-size:13px;color:var(--mut);white-space:nowrap}
+.cust input{width:100%;min-width:0;padding:9px 6px;border-radius:12px;font-size:14px;text-align:center;
+border:1px solid var(--edge);background:color-mix(in srgb,var(--glass2) 70%,transparent);color:var(--tx);
+transition:none!important;animation:none!important}
+.cust input::placeholder{color:var(--mut)}
+button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;font-size:15px;font-weight:700}
+#suspendNote{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--warn)}
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.84</div>
+<h1 id="ttl">首页</h1>
+<div id="bad"></div>
+<section class="tab active" id="tab-home">
+<div class="card">
+  <div class="row"><div><div class="big" id="rules">–</div><div class="mut">已拦截域名数</div></div><span class="pill off" id="pill">…</span></div>
+  <div id="skel" class="mut" style="padding:2px 0 4px">正在读取模块状态…（首次打开较慢，之后会用缓存秒开）</div>
+  <div class="row"><span>启用拦截</span><label class="sw"><input type="checkbox" id="tEn"><i></i></label></div>
+  <div class="row"><span>每日自动更新</span><label class="sw"><input type="checkbox" id="tAuto"><i></i></label></div>
+  <div class="mut" id="upd" style="margin-top:6px">上次更新：–</div>
+<div class="mut" style="margin:8px 0 4px;line-height:1.6"><b>第一次用：</b>点「下载最新规则」，等日志出现 DONE，再点「一键自检」确认生效。</div>
+  <div class="warn" id="warn"></div>
+  <div class="btns two"><button id="bUpd">下载最新规则</button><button class="sec" data-nc="1" id="bMount">立即生效</button></div>
+  <div class="btns two"><button class="sec" id="bReb">重新生成</button><button class="sec" id="bVerify">一键自检</button></div>
+  <div class="btns two"><button class="sec" data-nc="1" id="bRepair">一键修复</button><button class="sec" data-nc="1" id="bRoll">恢复上次规则</button></div>
+  <div class="susp">
+    <div class="susp-hd"><span>临时暂停拦截</span><span class="mut" id="suspSub">暂停期间不动规则</span></div>
+    <div class="susp-row">
+      <div class="dd" id="suspDd">
+        <button type="button" data-nc="1" id="suspBtn">15 分钟</button>
+        <div class="menu" id="suspMenu">
+          <button data-nc="1" data-m="15" class="on">15 分钟</button>
+          <button data-nc="1" data-m="30">30 分钟</button>
+          <button data-nc="1" data-m="60">1 小时</button>
+          <button data-nc="1" data-m="120">2 小时</button>
+          <button data-nc="1" data-m="480">8 小时</button>
+        </div>
+      </div>
+      <div class="cust">
+        <span>自定义</span>
+        <input type="text" id="suspMin" inputmode="decimal" placeholder="分钟" data-nc="1">
+        <span>分钟</span>
+      </div>
+    </div>
+    <button class="go wide" data-nc="1" id="bSuspend">开始暂停</button>
+    <div class="mut" id="suspendNote" hidden></div>
+  </div>
+  <details class="note"><summary>ⓘ 这几个按钮都是干嘛的</summary><div class="mut">
+    <b>下载最新规则</b>：联网下载所有已勾选源的最新规则（约 1~3 分钟），下载完自动生效。<br>
+    <b>重新生成</b>：不联网，把已下载的源和白/黑名单重新组合。改了规则来源或名单后用。<br>
+    <b>立即生效</b>：把当前规则挂进系统 hosts，不用重启。更新后会自动做；自检提示「待挂载」时才需要点。<br>
+    <b>一键自检</b>：实测拦截是否真的在工作（挂载、拦截测试、锁定、冲突逐项检查）。<br>
+    <b>恢复上次规则</b>：刚更新完规则出现异常时，回滚到这次更新之前（在「更多…」里）。<br>
+    <b>临时暂停拦截</b>：银行、游戏反作弊这类 App 检测到 hosts 挂载会打不开，暂停后会卸掉挂载，到点自动恢复。</div></details>
+  <pre id="log" hidden></pre>
+</div>
+
+<div class="card" id="reportCard"><h2>遇到问题？一键反馈</h2>
+  <div class="mut" style="margin-bottom:6px;line-height:1.6">
+    点下面的按钮，会把<b>设备型号、模块版本、规则数量、后台状态和最近日志</b>打包成一个文本文件，
+    存到手机 <code>Download</code> 目录。白名单里的域名会自动打码，不会包含你的任何个人内容。
+    把文件发到酷安评论区或私信即可，作者能直接定位问题。
+  </div>
+  <div class="btns"><button id="bShare">生成并分享</button><button class="sec" id="bReport">只生成文件</button></div>
+  <div class="mut" id="reportPath" style="margin-top:6px"></div>
+  <details class="note"><summary>ⓘ 报告里有什么</summary><div class="mut">
+    设备型号 / 系统版本 / 内核 / 管理器类型；模块版本与规则数量；hosts 是否挂载；
+    各规则源的下载条数；后台守护是否运行；最近 25 行运行日志；完整自检结果。<br>
+    <b>不包含</b>：你的白名单/黑名单具体域名（只打码显示前两位）、任何 App 数据、浏览记录、账号信息。
+  </div></details>
+</div>
+
+
+<div class="card" id="statCard"><h2>拦截统计</h2>
+  <div class="kpi"><div><div class="big" id="stTotal">–</div><div class="mut">累计拦截请求</div></div>
+    <div style="text-align:right"><div class="mid" id="stToday">–</div><div class="mut">今日</div></div>
+    <div style="text-align:right"><div class="mid" id="stSkip">–</div><div class="mut">已跳过开屏</div></div></div>
+  <div class="bars wait" id="stBars"></div>
+  <div class="mut" id="stNote" style="margin-top:8px"></div>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut">统计 App 连接被拦域名的次数。同一个广告位可能重试多次，所以是请求次数，不是广告条数。数据存在手机上，重启不丢。</div></details>
+  <div class="btns"><button class="sec sm" data-nc="1" id="bStReset">重置统计</button></div></div>
+
+<div class="card"><h2>规则组合</h2>
+  <div class="mut">一键切换一组规则来源并自动下载。不确定就用「均衡」；「系统广告」可以和任意组合叠加。<span id="wxhint" style="display:none"></span></div>
+  <div class="btns three"><button class="sec" data-nc="1" id="pLite">轻量</button><button data-nc="1" id="pBal">均衡</button><button class="sec" data-nc="1" id="pStrong">强力</button></div>
+  <div class="btns two"><button class="sec" data-nc="1" id="pBrand">系统广告（按品牌）</button><button class="sec" data-nc="1" id="pDef">恢复默认</button></div>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut">
+  <b>轻量</b>：只留秋风 + 10007，约 2 万条。hosts 最小、解析最快，适合只想去国内 App 广告、在意续航。<br>
+  <b>均衡</b>：秋风 + anti-AD + GOODBYEADS + 10007 + AdAway，约 16 万条，覆盖够用、误杀少。<br>
+  <b>强力</b>：均衡再加 AdRules 等大表，覆盖最广，个别应用可能异常。<br>
+  <b>系统广告</b>：按手机品牌启用对应的系统广告/推送规则，与其他组合叠加。<br>
+  ⚠ 局限：应用自家服务器下发的开屏、信息流广告与内容共用接口，无法靠域名拦截。</div></details></div>
+
+
+</section>
+<section class="tab" id="tab-rules">
+<div class="card"><h2>规则来源</h2>
+
+  <div class="mut" id="srcstat" style="margin-bottom:8px">正在读取…</div>
+  <div class="btns"><button class="sec" data-nc="1" id="srcToggle">展开规则源列表</button></div>
+  <div id="srcBody" hidden>
+  <div class="btns"><button class="sec" data-nc="1" id="bProbe">测试下载线路（记住最快的）</button></div>
+  <pre id="plog" hidden></pre>
+  <div class="mut" style="margin-bottom:8px;line-height:1.6">每条就是一个域名清单，打开才参与拦截；点名称或 <b>ⓘ</b> 看详细说明。开关改动立即重新生成，新勾选的源会自动下载这一个。规则总量建议 15 万条以内（太多拖慢解析）。保持默认就够用；「政务+安装校验」类默认关，开了可能装不上 APK。</div>
+  <div id="src"></div>
+  </div>
+</div>
+
+
+<div class="card"><h2>自定义规则链接</h2>
+  <div class="mut" style="margin-bottom:6px">添加自己的规则订阅，和内置源一样参与更新、白名单同样生效。</div>
+  <input type="text" id="cname" placeholder="名称，如：我的规则" autocapitalize="none" autocomplete="off" spellcheck="false">
+  <input type="text" id="curl" placeholder="链接，以 https:// 开头" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" inputmode="url" style="margin-top:6px">
+  <div class="btns"><button id="cAdd">添加</button></div>
+  <div class="mut" id="cstat" style="margin-top:6px"></div>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut">填名称和链接点「添加」，自动下载这一个源，并加进上方「规则来源」列表的<b>最底下</b>（会自动滚过去并高亮一下）——开关、更新和其他规则完全一样，只是多一个「删」按钮。「下载最新规则」会把它们一起更新。格式自动识别（hosts / AdBlock / 纯域名列表都行）。</div></details>
+</div>
+
+<div class="card" id="impCard"><h2>从其他模块导入规则</h2>
+  <div class="mut" id="impstat" style="margin-bottom:6px">还没扫描</div>
+  <div id="implist"></div>
+  <div class="btns three"><button id="impScan">扫描已装模块</button><button class="sec" id="impApply">导入并生效</button><button class="sec" data-nc="1" id="impClear">清空导入</button></div>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut">别的去广告模块把规则写死在包里、没法自动更新。这个功能把它们的规则抽出来并进本模块，跟着一起更新。只读取，不动对方模块。</div></details>
+</div>
+
+<div class="card"><h2>测试域名</h2><input type="text" id="dom" placeholder="例如 googleads.g.doubleclick.net" autocapitalize="none" autocomplete="off" spellcheck="false">
+  <div class="btns"><button id="bChk">检查</button></div><div id="res" class="mut" style="margin-top:10px"></div></div>
+
+
+</section>
+<section class="tab" id="tab-apps">
+<div class="card" id="monCard"><h2>应用广告监控（自动学习）</h2>
+  <div class="mut" id="mstat" style="margin-bottom:6px">加载中…</div>
+  <div class="row"><span>自动拦截高置信广告域名</span><label class="sw"><input type="checkbox" id="tAutoLearn"><i></i></label></div>
+  <div class="btns"><button class="sec" data-nc="1" id="mToggle">展开应用选择与扫描</button></div>
+  <div id="mBody" hidden>
+  <input type="text" id="mq" placeholder="搜索要监控的应用…" autocapitalize="none" autocomplete="off" spellcheck="false" style="margin-top:6px">
+  <div class="apps" id="mapps"><div class="mut" style="padding:8px 0">展开后加载</div></div>
+  <div class="btns"><button id="sMon">保存并扫描</button><button class="sec" id="bScan">立即重新扫描</button></div>
+  <pre id="mlog" hidden></pre>
+  </div>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut">选中 App 后，模块会翻它的安装包和缓存，找出广告域名自动加进拦截；App 更新后自动重扫。是翻文件不是抓包，看不到运行时才出现的域名。</div></details>
+  <div id="candBody" hidden>
+  <h2 style="margin-top:16px">发现的广告域名</h2>
+  <div class="apps" id="cands"><div class="mut" style="padding:8px 0">暂无结果</div></div>
+  <div class="btns"><button class="sec" id="bWeak">显示疑似广告/统计类</button></div>
+  <div class="btns three"><button id="bBulkS">批量拦截高置信</button><button class="sec" id="bBulkAll">批量拦截全部</button><button class="sec" data-nc="1" id="bUnAll">撤销全部学习</button></div>
+  <div class="btns"><button class="sec" data-nc="1" id="bUndo">撤销上一步操作</button></div>
+  </div></div>
+
+
+<div class="card" id="skipCard"><h2>开屏广告自动跳过（兜底）</h2>
+  <div class="mut" id="kstat" style="margin-bottom:6px">加载中…</div>
+  <div class="btns"><button class="sec" data-nc="1" id="kToggle">展开应用选择与规则</button></div>
+  <div id="kBody" hidden>
+  <input type="text" id="kq" placeholder="搜索要自动跳过的应用…" autocapitalize="none" autocomplete="off" spellcheck="false">
+  <div class="apps" id="kapps"><div class="mut" style="padding:8px 0">展开后加载</div></div>
+  <div class="btns"><button id="sSkip">保存</button></div>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut">拦不住的开屏广告用「自动点跳过」兜底：选中的 App 打开后 9 秒内，自动找到「跳过」按钮点掉。<br>⚠ 点的那一瞬间，其他无障碍服务（李跳跳、读屏软件）可能被暂停，也有小概率误点，只给真需要的 App 开。</div></details>
+  <h2 style="margin-top:16px">自定义规则</h2>
+  <textarea id="krules" placeholder="每行一条，例如：&#10;com.example.app|skip_btn&#10;com.example.app|@0.90,0.06"></textarea>
+  <div class="btns"><button id="sKR">保存规则</button><button class="sec" id="bKLog">查看最近记录</button></div>
+  <details class="note"><summary>ⓘ 规则写法</summary><div class="mut">「包名|关键词」：按文字、描述或资源 ID 匹配（不分大小写）。「包名|@0.90,0.06」：找不到按钮时，约 2 秒后按屏幕宽、高的比例点击一次。默认已匹配文字含「跳过」/ skip，或资源 ID 含 skip 的小控件。</div></details>
+  <pre id="klog" hidden></pre>
+  </div></div>
+
+<div class="card" id="spCard"><h2>开屏广告缓存锁定</h2>
+  <div class="mut" id="sstat" style="margin-bottom:6px">加载中…</div>
+  <div class="btns"><button data-nc="1" id="sEnable">开启锁定</button><button class="sec" data-nc="1" id="sDisable">关闭并解锁</button></div>
+  <div class="btns"><button class="sec" data-nc="1" id="sToggle">展开规则与操作（48 条）</button></div>
+  <div id="spBody" hidden>
+  <div class="apps" id="splist"><div class="mut" style="padding:8px 0">点上面的「展开」后加载</div></div>
+  <div class="btns"><button class="sec" id="sApply">立即全部锁定</button><button class="sec" id="sDisc">扫描新候选</button></div>
+  <div id="spcand"></div>
+  </div>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut">开屏广告要先把素材下载到手机里才播得出来。这个功能把存素材的文件夹锁死：App 写不进、删不掉，开屏就没东西可放。内置 48 条常见 App 的缓存路径。<br><b>需要手动「开启锁定」才生效</b>（不会自己动手，避免你不知情时目录被锁）。App 要更新或重装时先「关闭并全部解锁」，完事再开启。</div></details>
+</div>
+
+<div class="card" id="obCard"><h2>实时域名观察</h2>
+  <div class="mut" id="ostat" style="margin-bottom:6px">加载中…</div>
+  <div class="mut" style="margin-bottom:6px;color:var(--bad)">⚠ 下面是观察到的<b>全部</b>域名，不是广告域名；拉黑前确认它不是内容 CDN</div>
+  <div class="apps" id="otop"><div class="mut" style="padding:8px 0">暂无记录</div></div>
+  <div class="btns"><button id="oStart">开启观察</button><button class="sec" id="oStop">停止</button><button class="sec" id="oClear">清空记录</button></div>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut">看你的 App 都在偷偷连哪些网站：开着它用一会手机，列表里反复出现的网址就是嫌疑对象，点一下就能拉黑。只看不改，不装证书。<br>看不到加密 DNS 和已经被拦掉的请求。用完点「停止」。</div></details>
+</div>
+
+<div class="card" id="sysCard"><h2>系统广告与隐私组件</h2>
+  <div class="mut" style="margin-bottom:6px;line-height:1.6"><b>① 系统广告开关</b></div>
+  <div class="mut" id="systat" style="margin-bottom:6px">加载中…</div>
+  <div class="btns"><button data-nc="1" id="sysOff">关闭系统广告</button><button class="sec" data-nc="1" id="sysOn">恢复系统广告</button></div>
+  <div class="mut" style="margin:12px 0 6px;line-height:1.6"><b>② XSOF 涉诈检测组件</b>（和上面互不影响）</div>
+  <div class="mut" id="xsofstat" style="margin-bottom:6px"></div>
+  <div class="btns three"><button class="sec" data-nc="1" id="xsofOff">禁用 XSOF</button><button class="sec" data-nc="1" id="xsofOn">恢复 XSOF</button><button class="sec" data-nc="1" id="xsofPurge">清空行为库</button></div>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut"><b>关闭系统广告</b>：只改小米系统自带的广告开关（系统广告总开关、主题广告、统计组件），可一键恢复，不碰 XSOF。<br><b>禁用 XSOF</b>：只禁用小米的涉诈检测组件（会截图、录屏、记装机记录）并清空本地记录，不碰上面的系统广告开关。代价：反诈预警失效，手机管家个别页面可能报错。<br>两项互相独立：各开各的，也各恢复各的；开机后按各自上次的选择重跑，不会互相重置。<br>卸载模块不会自动还原这两项，想还原请先点对应的「恢复」再卸载。</div></details>
+</div>
+
+<div class="card" id="plCard"><h2>本地广告路径锁定</h2>
+  <div class="mut" id="plstat" style="margin-bottom:6px;white-space:pre-line">加载中…</div>
+  <div class="btns"><button data-nc="1" id="plOn">开启锁定</button><button class="sec" data-nc="1" id="plOff">关闭锁定并全部解锁</button></div>
+  <div class="btns"><button class="sec" data-nc="1" id="plToggle">展开列表与排除名单</button></div>
+  <div id="plBody" hidden>
+  <div class="apps" id="pllist"><div class="mut" style="padding:8px 0">展开后加载</div></div>
+  <div class="mut" style="margin:8px 0 4px"><b>排除的 App</b>（每行一个包名，命中就不锁，避免误伤网盘/下载类 App）：</div>
+  <textarea id="plexc" placeholder="例如：com.quark.browser" style="min-height:56px"></textarea>
+  <div class="btns"><button class="sec" data-nc="1" id="plExSave">保存排除名单</button></div>
+  </div>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut">有的广告提前下载到了手机里，联网拦截没用，只能把存广告的文件夹锁死。内置 3558 条固定路径 + 61 个通配规则。<br>⚠ 开启会清空这些文件夹。哪个 App 下载/存图坏了，把包名填进上面的「排除的 App」保存，再「关闭锁定」→「开启锁定」就好（夸克已默认排除）。</div></details>
+</div>
+
+<div class="card" id="fwCard"><h2>组件上传拦截</h2>
+  <div class="mut" id="fwstat" style="margin-bottom:6px">加载中…</div>
+  <div class="btns"><button data-nc="1" id="fwOn">开启拦截</button><button class="sec" data-nc="1" id="fwOff">关闭并恢复</button></div>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut">阻止预装采集组件偷偷往外传数据（应用列表、录屏、设备信息）。不删系统文件，可一键恢复。<br><b>端口模式（默认）</b>：只断云端上报用的 80/443/8080/8443，互传、投屏、电脑管家互联照常；要更狠在 <code>firewall.conf</code> 里改 <code>BLOCK_MODE=all</code>。<br>共享系统 UID 的组件（如高通 SystemHelper 与 system 共用 1000）会自动跳过，免得把整个系统出口掐掉。<br>⚠ 开着会关掉这些组件的反诈/安全检测联网，自己权衡。非小米机型可能没有这些组件，打开也没作用。</div></details>
+</div>
+
+<div class="card" id="appsCard"><h2>排除的应用</h2>
+  <div class="mut" id="wstat" style="margin-bottom:8px"></div>
+  <div class="mut" id="excnt" style="margin-bottom:4px"></div>
+  <div class="btns"><button class="sec" data-nc="1" id="exToggle">展开应用列表</button></div>
+  <div id="exBody" hidden>
+  <input type="text" id="aq" placeholder="搜索应用…" autocapitalize="none" autocomplete="off" spellcheck="false">
+  <div class="apps" id="apps"><div class="mut" style="padding:8px 0">展开后加载</div></div>
+  <div class="btns"><button id="sApps">保存排除列表</button></div>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut">选中的 App 完全不去广告（适合银行、游戏这类拦了会坏的 App）。对正在运行的 App 几秒生效；没生效就强制停止再打开。</div></details>
+  <div class="mut" style="margin-top:6px">⚠ 在 Android 10 及以上，hosts 可能由系统解析服务读取而非应用自身，此功能在这些系统上可能不生效。</div>
+  </div></div>
+
+
+</section>
+<section class="tab" id="tab-lists">
+<div class="card"><h2>白名单（永不拦截）</h2>
+  <div class="mut" style="margin-bottom:6px;line-height:1.6">
+    <b>这是什么：</b>写在这里的网址永远不会被拦，优先级最高（FCM 推送、应用商店这些关键域名模块已自带放行）。<br>
+    <b>什么时候用：</b>某个 App 图片裂了、登录转圈、收不到推送，把它的网址加进来。<br>
+    <b>怎么写：</b>每行一个域名；<code>example.com</code> 含所有子域，<code>*.example.com</code> 只含子域。<br>
+    <b>怎么找网址：</b>去「应用」页开「实时域名观察」，用一会目标 App，看反复出现的网址。<br>
+    <b>框里现在的内容哪来的：</b>首次安装时由模块自带的默认清单铺入（<code>rules/whitelist.default</code>，
+    约 205 条，覆盖支付/推送/应用商店/网盘/政务等关键域名），之后只跟随你自己的编辑，
+    升级不会覆盖，也不会被自动加回去。
+  </div>
+  <textarea id="wl" placeholder="每行一个域名，例如 api.example.com"></textarea>
+  <div class="btns"><button id="sWl">保存白名单</button></div></div>
+
+<div class="card"><h2>自定义黑名单</h2>
+  <div class="mut" style="margin-bottom:6px;line-height:1.6">
+    <b>这是什么：</b>写在这里的域名<b>一定会被拦</b>，但让位给上面的白名单。<br>
+    <b>什么时候用：</b>发现广告域名不在任何规则源里，手动补一条。<br>
+    <b>怎么写：</b>每行一个域名，<code>example.com</code> 会把该域及子域全部指向 0.0.0.0。
+  </div>
+  <textarea id="bl" placeholder="每行一个域名，例如 ads.example.com"></textarea>
+  <div class="btns"><button id="sBl">保存黑名单</button></div></div>
+
+</section>
+
+<nav id="tabbar" role="tablist" aria-label="主导航"><span class="ind"></span>
+  <button data-tab="home" class="on" role="tab" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.6-3.2 8-8 9-4.8-1-8-4.4-8-9V6l8-3z"/><path d="M8.5 12l2.4 2.4 4.6-4.8"/></svg><span>首页</span></button>
+  <button data-tab="rules" role="tab" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="5" cy="7" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="5" cy="17" r="1"/><path d="M9 7h11M9 12h11M9 17h11"/></svg><span>规则</span></button>
+  <button data-tab="apps" role="tab" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.7"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.7"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.7"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.7"/></svg><span>应用</span></button>
+  <button data-tab="lists" role="tab" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/></svg><span>名单</span></button>
+</nav>
+<div id="busybar">处理中，请稍等…</div>
+<div id="toast"></div>
+<div id="modal"><div class="box"><div id="mmsg" style="margin-bottom:6px"></div>
+  <div class="btns"><button class="sec" id="mcancel" style="display:none">取消</button><button class="sec" id="mno">取消</button><button id="mok">确定</button></div></div></div>
+
+<script>
+const $=s=>document.querySelector(s);
+// ===== 全局「点击即确认」 =====
+// 用户反馈：有的按钮弹确认、有的点了直接转圈，看不出到底点上了没有。
+// 这里统一：任何按钮/开关被点击时，只要它（或它所在的列表行）没有被显式标记
+// data-nc="1"（=处理函数自己会弹更有针对性的确认框），就先弹一个通用确认框。
+// 取消 = 什么都不做；确认 = 让原本的点击继续（不重复绑定、不改事件流）。
+(function(){
+  // 弹窗自身按钮、翻页/展开类、以及「下拉/切换类」控件都不做确认：
+  // 下拉只是选个值，不该弹窗（用户反馈：点 15 分钟先弹确认，选不了时长）
+  const HOT=['mok','mno','mcancel','more','suspBtn','suspCustom','suspMenu'];
+  document.addEventListener('click',function(ev){
+    const el=ev.target;
+    const btn=el.closest?el.closest('button'):null;
+    if(!btn)return;
+    if(btn.dataset.nc==='1')return;                  // 处理函数自己有 ask()
+    if(btn.closest('.dd'))return;                     // 下拉控件：选值不该弹确认
+    if(btn.classList.contains('busy'))return;         // 已经在跑
+    if(HOT.indexOf(btn.id)>=0)return;
+    if(btn.classList.contains('more'))return;
+    if(btn.closest('#modal'))return;                  // 弹窗内部
+    if(btn.closest('#tabbar'))return;                 // 底部导航：切页不算操作，不确认
+    if(window.__autoConfirm===true)return;             // 自动化测试用：跳过确认
+    if(document.getElementById('modal').classList.contains('show'))return;  // 已有确认框在显示，不再叠
+    const label=(btn.textContent||'').trim().slice(0,18)||'这个操作';
+    ev.preventDefault();ev.stopPropagation();
+    // 用微任务避开当前点击栈，再走统一确认
+    setTimeout(function(){
+      ask('确定要「'+label+'」吗？').then(function(ok){
+        if(!ok){__toastSeq++;toast('已取消','warn');return}   // 取消也要有反馈，且不再补「已完成」
+        // 关键 bug 修复：data-nc 必须在 btn.click() **之后**才清掉。
+        // 原来写成「先标记 → paint() 两帧后点击 → setTimeout 0ms 清除」，
+        // 而 setTimeout(0) 比 paint() 快得多，标记早早被删掉，
+        // 等真正的 btn.click() 发生时拦截器又认不出它，于是再弹一次窗 —— 用户要连点好几下。
+        btn.dataset.nc='1';
+        paint().then(function(){
+          try{btn.click()}finally{delete btn.dataset.nc}
+        });
+      });
+    },0);
+  },true);
+})();
+// 任何脚本异常都显示出来，避免出现「页面打不开 / 一片空白」却查不到原因
+window.addEventListener('error',function(ev){try{var t=document.getElementById('toast');if(!t)return;
+  t.textContent='脚本错误：'+(ev.message||ev.type);t.classList.add('show');clearTimeout(window.__eh);window.__eh=setTimeout(function(){t.classList.remove('show')},6000)}catch(e){}});
+window.addEventListener('unhandledrejection',function(ev){try{var t=document.getElementById('toast');if(!t)return;
+  t.textContent='操作失败：'+((ev.reason&&ev.reason.message)||ev.reason||'');t.classList.add('show');clearTimeout(window.__eh2);window.__eh2=setTimeout(function(){t.classList.remove('show')},6000)}catch(e){}});
+const SRC={
+  builtin:'内置基础规则',httpdns:'HTTPDNS 拦截（XGuard，默认关）',awavenue:'秋风 AWAvenue（SDK 广告）',
+  ling10007:'10007 官方 all（1.7万条）',ling10007_reward:'10007 官方 reward（留奖励）',antiad:'anti-AD（国内综合）',
+  goodbyeads:'GOODBYEADS（国内 App）',adaway:'AdAway 官方',adrules:'AdRules（国内，20 万条）',
+  hagezi_light:'Hagezi Light（国际）',onehosts_lite:'1Hosts Lite（国际）',adguard_dns:'AdGuard DNS 过滤器',
+  stevenblack:'StevenBlack（国际）',adguard_mobile:'AdGuard 移动广告',doh:'加密 DNS 绕过',
+  hagezi_pro:'Hagezi Pro（强力）',peterlowe:'Peter Lowe 广告服务器',xiaomi:'小米系统广告',
+  huawei:'华为系统广告',oppo:'OPPO/realme 系统广告',vivo:'vivo 系统广告',samsung:'三星系统广告',
+  baseline:'内置基线 7.6 万条（离线，占配额）',splashdom:'开屏广告 SDK（30 条）',
+  wechat_ads:'微信公众号第三方广告（20 条，默认关）',
+  xsof:'XSOF 涉诈上报（19 条）',monitor:'系统监控上报（43 条）',gov:'政务+安装校验（20 条，默认关）'
+};
+// 每条规则源的用途说明：让用户知道这一行是干嘛的，什么时候该开
+const SRCDESC={
+  builtin:'模块自带的基础广告域名，装好就有，离线可用。',
+  baseline:'多份规则交叉验证的“共识域名”，误杀率低、离线可用；但它有 7.6 万条，会占掉规则配额，默认关闭。',
+  awavenue:'专为 Android App 广告 SDK 写的规则（穿山甲、优量汇等），小而准，国内应用推荐开。',
+  antiad:'国内使用最广的综合广告列表，约 11 万条，覆盖国内 App 广告。',
+  goodbyeads:'国内 App 去广告合集，比 anti-AD 多约 3.7 万条，自带白名单。',
+  ling10007:'10007 官方所有域名，约 1.7 万条，和 XGuard 基线互补，默认开启。',
+  ling10007_reward:'10007 的“保留广告奖励”版本，开启了激励视频广告可能正常显示，默认关闭。',
+  adaway:'AdAway 官方规则，约 6500 条，移动端广告为主。',
+  adrules:'国内综合规则，约 20 万条，覆盖广但误杀相对多，开启后建议关掉 anti-AD/GOODBYEADS。',
+  hagezi_light:'国际综合轻量版，偏海外网站和跟踪器，几乎不误杀。',
+  onehosts_lite:'国际综合规则，偏海外，默认关闭。',
+  adguard_dns:'AdGuard DNS 官方过滤器，偏海外广告与跟踪。',
+  stevenblack:'国际 hosts 综合规则，偏海外网站。',
+  adguard_mobile:'AdGuard 移动广告 hosts 版，更新较少。',
+  doh:'拦截常见加密 DNS 服务器，防止 App 用 DoH 绕过 hosts；如果你开了系统“私人 DNS”，别开这个。',
+  hagezi_pro:'国际强力版，40 万条以上，误杀与占用都高，不建议默认开。',
+  peterlowe:'Peter Lowe 广告服务器列表，偏海外。',
+  xiaomi:'Hagezi 小米系统广告规则，按品牌选用。',
+  huawei:'Hagezi 华为系统广告规则，按品牌选用。',
+  oppo:'Hagezi OPPO/realme 系统广告规则，按品牌选用。',
+  vivo:'Hagezi vivo 系统广告规则，按品牌选用。',
+  samsung:'Hagezi 三星系统广告规则，按品牌选用。',
+  httpdns:'拦截广告 SDK 的 HTTPDNS 域名，防止绕过 hosts；开了京东/阿里系 App 可能转圈，默认关闭。',
+  xsof:'XSOF 涉诈采集上报域名，19 条，默认开启。',
+  monitor:'系统内置监控/反诈组件的上报域名，多品牌通用，默认开启。',
+  gov:'工信部/公安部官网域名 + 小米/OPPO 应用安装校验域名。拦了会影响备案查询、政务办理，甚至装不上 APK，默认关闭。',
+  splashdom:'开屏广告 SDK 的服务器域名，XGuard 实机观察整理，默认开启。',
+  wechat_ads:'腾讯广点通系广告域名（全部取自内置基线，非推测）。\n⚠ 只能拦第三方广告：公众号文末/文中的「微信自有广告」和正文同域名（mp.weixin.qq.com），广告图与正文图同在 mmbiz.qpic.cn，hosts 拦不到，硬拦会让文章打不开、图片全裂。\n彻底去公众号广告请用微信净化类 Xposed 模块。'
+};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// 让浏览器真正画一帧再继续。
+// 关键：多数管理器的 ksu.exec 是**同步阻塞**桥接，调用后 JS 线程被占住，
+// 期间浏览器完全无法重绘 —— 这就是为什么「进度条/转圈/提示」在代码里正确、
+// 实机上却一个都看不见。所以任何耗时命令之前，必须先让出两帧，把界面画出来。
+// 让出一帧再继续。用 rAF 两帧 + 超时兜底：
+// WebView 首次合成或主线程忙时 rAF 会迟迟不触发，导致"点了没反应"，
+// 兜底后最迟 80ms 一定继续，用户感知就是立即响应。
+function paint(){
+  return new Promise(r=>{
+    let done=false;
+    const fin=()=>{if(!done){done=true;r()}};
+    const t=setTimeout(fin,80);
+    try{
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{clearTimeout(t);fin()}));
+    }catch(e){clearTimeout(t);fin()}
+  });
+}
+let __toastSeq=0;
+const tick=()=>new Promise(r=>setTimeout(r,0));
+// 自带的提示与确认框：不再使用 alert/confirm（在 WebView 中可能卡死界面）
+function toast(m,kind){
+  __toastSeq++;
+  const t=$('#toast');
+  t.textContent=m;
+  t.className='show'+(kind?' '+kind:'');
+  clearTimeout(toast.h);
+  // 停留时间按文字长度给，长提示（比如失败原因）能看到
+  const ms=Math.min(5200,1800+m.length*45);
+  toast.h=setTimeout(()=>t.classList.remove('show'),ms);
+  // 强制一次样式刷新，避免「同一帧内又去跑阻塞命令」导致提示根本没画出来
+  try{void t.offsetWidth}catch(e){}
+}
+// 带输入框的确认框（用于自定义暂停时长这类需要填数字的地方）
+function askInput(m,ph,def){
+  return new Promise(r=>{
+    const box=$('#mmsg');box.textContent='';
+    const p=document.createElement('div');p.textContent=m;
+    const inp=document.createElement('input');inp.type='number';inp.inputMode='numeric';
+    inp.value=def||'';inp.placeholder=ph||'';
+    inp.style.cssText='margin-top:10px;width:100%;font:16px/1.4 inherit;padding:10px 12px;border-radius:14px;border:1px solid var(--edge);background:var(--glass);color:var(--tx)';
+    box.appendChild(p);box.appendChild(inp);
+    $('#modal').classList.add('show');
+    setTimeout(()=>inp.focus(),50);
+    const done=v=>{$('#modal').classList.remove('show');$('#mok').onclick=$('#mno').onclick=null;box.textContent='';r(v)};
+    // 可选校验：传入的校验函数返回字符串表示非法（就地提示，不关闭弹窗）
+    const check=typeof askInput.check==='function'?askInput.check:null;
+    const submit=()=>{
+      const v=inp.value;
+      if(check){const msg=check(v);if(msg){const tip=box.querySelector('.ipt-tip')||document.createElement('div');
+        tip.className='ipt-tip mut';tip.style.cssText='margin-top:6px;font-size:12.5px;color:var(--bad)';tip.textContent=msg;
+        if(!tip.parentNode)box.appendChild(tip);return}}
+      done(v)};
+    $('#mok').onclick=submit;
+    $('#mno').onclick=()=>done(null);
+    inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submit()}});
+  });
+}
+// ===== 模块路径常量 =====
+const MOD='/data/adb/modules/ksu_adblock',DATA='/data/adb/ksu_adblock';
+const SH=`sh ${MOD}/scripts/adblock.sh`,LS=`sh ${MOD}/scripts/learn.sh`;
+const STS=`sh ${MOD}/scripts/stats.sh`,KS=`sh ${MOD}/scripts/skip.sh`;
+const SP=`sh ${MOD}/scripts/splash.sh`;
+const OB=`sh ${MOD}/scripts/observe.sh`;
+const SY=`sh ${MOD}/scripts/system.sh`;
+const IM=`sh ${MOD}/scripts/import.sh`;
+const PL=`sh ${MOD}/scripts/pathlock.sh`;
+const FW=`sh ${MOD}/scripts/firewall.sh`;
+const b64=s=>btoa(unescape(encodeURIComponent(s)));
+function ask(m){return new Promise(r=>{
+  __pauseBusy();                       // 先撤掉「处理中」浮条和按钮转圈
+  $('#mmsg').textContent=m;$('#modal').classList.add('show');
+  const done=v=>{
+    $('#modal').classList.remove('show');$('#mcancel').style.display='none';
+    $('#mok').onclick=$('#mno').onclick=null;
+    // 记录这次是取消还是确定：busy() 用它决定最后弹「已取消」还是「已完成」。
+    // 以前取消也提示「已完成」，用户以为操作已经生效
+    if(!v)window.__askCancelled=true;
+    __resumeBusy(v);                   // 确认才恢复「处理中」，取消不动
+    r(v)};
+  $('#mok').onclick=()=>done(true);$('#mno').onclick=()=>done(false)})}
+// 防连点 + 忙碌状态 + 异常兜底：按钮永远不会卡在不可用状态
+// 让用户选择更新方式，而不是自动替他决定跳过
+function chooseUpdateMode(){
+  return new Promise(resolve=>{
+    $('#mmsg').innerHTML='<b>更新广告规则</b><br><br>请选择更新方式：<br><br>'+
+      '<b>全量更新</b>：重新下载全部规则源，结果最新，约 1~3 分钟。<br>'+
+      '<b>快速更新</b>：跳过今天已下载过的源，几秒到几十秒完成。';
+    const m=$('#modal');m.classList.add('show');
+    const ok=$('#mok'),no=$('#mno'),cancel=$('#mcancel');
+    // 临时把三个按钮改成「全量 / 快速 / 取消」
+    ok.textContent='全量更新';no.textContent='快速更新';cancel.style.display='';
+    const close=v=>{
+      m.classList.remove('show');
+      ok.textContent='确定';no.textContent='取消';cancel.style.display='none';
+      ok.onclick=no.onclick=cancel.onclick=null;
+      resolve(v);
+    };
+    ok.onclick=()=>close('full');
+    no.onclick=()=>close('quick');
+    cancel.onclick=()=>close(null);
+  });
+}
+// 统一的按钮反馈：所有按钮都经过这里，保证「点了立刻有反馈、结束一定有结果提示」
+// 以前各按钮写法不一：有的先弹确认框、有的只转圈不说话、有的点了完全没反应。
+// 现在统一规则：
+//   · 一按下：按钮文字变「处理中…」，同时禁用，防止连点
+//   · 结束时：如果处理函数自己弹过 toast 就用它的（不重复弹）
+//   · 没弹过的：自动弹「已succeeded/完成」
+//   · 抛异常：一律弹红色「操作失败：原因」，并恢复按钮
+// ===== 统一的「处理中」浮条 =====
+// 设计要点（都是踩过的坑）：
+//   · 全页面只有 pillOn/pillOff 能控制浮条，引用计数防止嵌套调用提前关掉外层
+//   · 每次显示都重设文案，绝不残留上一次操作的字样
+//   · 确认框（ask）打开时先「暂停」：把浮条关掉并记下暂停状态；用户确认后重新武装
+//   · 暂停/恢复必须成对且计数一致，否则取消后浮条会永远挂在屏幕上（旧版 bug）
+let __pillDepth=0;
+function pillOn(text){
+  __pillDepth++;
+  try{const bb=$('#busybar');if(text)bb.textContent=text;bb.classList.add('on')}catch(e){}
+}
+// 只改文案，不动计数：嵌套调用（如预设内部触发下载）时用来更新外层浮条文字，
+// 以前各自 pillOn/pillOff 会把文案和计数弄乱，表现就是「浮条显示别的功能的名字」。
+function setPillText(t){
+  try{const bb=$('#busybar');if(t&&__pillDepth>0)bb.textContent=t}catch(e){}
+}
+function pillOff(){
+  __pillDepth=Math.max(0,__pillDepth-1);
+  if(__pillDepth===0){try{$('#busybar').classList.remove('on')}catch(e){}}
+}
+
+// 当前正在跑的按钮操作状态（同一时刻只有一个：按钮 busy 时不会再被点）
+let __op=null;   // {btn, orig, text, armed:bool, timer}
+
+function __armPill(){
+  if(!__op||__op.armed)return;
+  __op.armed=true;
+  pillOn(__op.text);
+}
+function __disarmPill(){
+  if(!__op)return;
+  clearTimeout(__op.timer);
+  if(__op.armed){__op.armed=false;pillOff();}
+}
+// 确认框出现：暂停浮条（用户还没确认，不该显示「正在执行」）
+function __pauseBusy(){
+  if(!__op)return;
+  clearTimeout(__op.timer);
+  if(__op.armed){__op.armed=false;pillOff();}
+  __op.btn.classList.remove('busy');
+  __op.btn.textContent=__op.orig;
+}
+// 用户做了选择：恢复「处理中」状态；取消则直接收尾，避免状态残留到下一个操作
+function __resumeBusy(ok){
+  if(!__op)return;
+  if(ok===false){ /* 取消：finally 会统一收尾，这里什么都不做 */ return; }
+  if(!__op.btn.isConnected)return;
+  __op.btn.classList.add('busy');
+  __op.btn.textContent='处理中…';
+  __armPill();
+}
+
+async function busy(btn,fn){
+  if(!btn||btn.classList.contains('busy'))return;
+  if(__op)return;                       // 同一时刻只允许一个操作
+  const orig=btn.textContent;
+  __op={btn,orig,text:(orig.length<=10?'正在'+orig+'…':'处理中，请稍等…'),armed:false,timer:0};
+  btn.classList.add('busy');
+  btn.textContent='处理中…';
+  // 延迟 150ms 再亮：先弹确认框的按钮不会闪一下
+  __op.timer=setTimeout(__armPill,150);
+  await paint();
+  const seqBefore=__toastSeq;
+  window.__askCancelled=false;
+  const op=__op;
+  try{
+    await fn();
+    if(__toastSeq===seqBefore){
+      if(window.__askCancelled)toast('已取消，没有做任何改动','warn');
+      else toast('已完成','ok');
+    }
+  }catch(e){
+    toast('操作失败：'+((e&&e.message)||e||'未知错误'),'bad');
+  }finally{
+    clearTimeout(op.timer);
+    if(op.armed)pillOff();               // 只有真亮过才减计数，保证与 pillOn 成对
+    btn.textContent=orig;btn.classList.remove('busy');
+    if(__op===op)__op=null;
+  }
+}
+
+// 带超时的 exec：回调丢失时不会让界面一直卡住
+function exec(cmd,ms=40000){return new Promise((res,rej)=>{
+  const cb='cb_'+Date.now()+'_'+Math.random().toString(36).slice(2);
+  const h=setTimeout(()=>{delete window[cb];rej(new Error('timeout'))},ms);
+  window[cb]=(e,o)=>{clearTimeout(h);delete window[cb];res(o||'')};
+  try{ksu.exec(cmd,'{}',cb)}catch(x){clearTimeout(h);delete window[cb];rej(x)}})}
+// 带退出码的版本：bridge 的回调第一个参数是 errno，脚本失败时 stdout 也可能为空
+//（系统广告用的 pm / settings / appops 需要 root，失败时以前会静默当成成功）
+function execR(cmd,ms=40000){return new Promise((res,rej)=>{
+  const cb='cb_'+Date.now()+'_'+Math.random().toString(36).slice(2);
+  const h=setTimeout(()=>{delete window[cb];rej(new Error('timeout'))},ms);
+  window[cb]=(e,o)=>{clearTimeout(h);delete window[cb];res({code:Number(e)||0,out:o||''})};
+  try{ksu.exec(cmd,'{}',cb)}catch(x){clearTimeout(h);delete window[cb];rej(x)}})}
+const F={auto:true,apps:true,pending:'待生效',warn:'规则尚未生效，请重启一次手机以挂载模块的 hosts 文件。',
+  async init(){if(typeof ksu==='undefined'){const b=$('#bad');b.textContent='请在支持 WebUI 的管理器中打开此页面（如 KernelSU 管理器：模块 → WebUI）。若你的管理器不支持 WebUI，可点模块的「操作」按钮更新规则，或在 root 终端执行 sh /data/adb/modules/ksu_adblock/scripts/adblock.sh update';b.style.display='block';throw 0}}};
+const adb={
+  status:()=>exec(`${SH} status`),sources:()=>exec(`${SH} sources`),
+  sourceSet:(i,v)=>exec(`${SH} source_set ${i} ${v}`),rebuild:()=>exec(`${SH} rebuild`),mount:()=>exec(`${SH} mount`),
+  enable:()=>exec(`${SH} enable`),disable:()=>exec(`${SH} disable`),auto:v=>exec(`${SH} auto ${v}`),
+  update:(mode)=>exec(`: > ${DATA}/update.log; (nohup ${SH} update ${mode||''} > ${DATA}/update.log 2>&1 </dev/null &)`),
+  updateLog:()=>exec(`cat ${DATA}/update.log`),check:d=>exec(`${SH} check ${d}`),brand:()=>exec(`${SH} brand`),fetch:i=>exec(`${SH} fetch ${i}`,120000),
+  get:n=>exec(`grep -v '^[[:space:]]*#' ${DATA}/${n==='wl'?'whitelist':'blacklist'}.txt`),
+  set:(n,t)=>exec(`echo '${b64(t)}' | base64 -d > ${DATA}/${n==='wl'?'whitelist':'blacklist'}.txt && ${SH} rebuild`)
+};
+
+// 首页数据一次取全：rules/live/enabled/auto/updated/paused/挂载/统计/暂停。
+// 以前首屏要排 4 条命令（status / stats status / stats days / suspend-status），
+// 管理器串行执行，数值就一条一条慢慢弹出来。合成一条后只付 1 次往返。
+// 首屏缓存：打开 WebUI 时先从 localStorage 读取上次的 home 数据，让用户立刻看到数字；
+// 后台 refresh() 完成后覆盖。避免「每次打开都要重新加载读取」的空白等待。
+let HOMEK={};
+try{const c=localStorage.getItem('ksu_home_cache');if(c)HOMEK=JSON.parse(c)||{}}catch(e){}
+async function refresh(){
+  const k=kv(await exec(`${SH} home`,30000));
+  HOMEK=k;
+  // 缓存到本地：下次打开先显示这些数字，再后台刷新
+  try{localStorage.setItem('ksu_home_cache',JSON.stringify(k))}catch(e){}
+  $('#rules').textContent=Number(k.rules||0).toLocaleString();$('#tEn').checked=k.enabled==='1';
+  if(F.auto&&$('#tAuto'))$('#tAuto').checked=k.auto==='1';
+  $('#upd').textContent='上次更新：'+(k.updated==='never'||!k.updated?'从未':k.updated);
+  const live=Number(k.live||0);
+  const mounted=(k.mounted==='1'||k.active==='1');
+  const active=(k.enabled==='1'&&live>0&&mounted);
+  const paused=k.paused==='1';
+  $('#pill').textContent=k.enabled!=='1'?'已关闭':paused?'已暂停':active?'已生效':(k.enabled==='1'&&live>0?'待挂载':F.pending);
+  $('#pill').className='pill '+(active?'on':'off');
+  const w=$('#warn');
+  if(paused){
+    // 排除的应用在前台：fgwatch 临时关掉了拦截，切回其他应用自动恢复——不是故障
+    w.textContent='已暂停：你排除的应用正在前台，广告拦截临时关闭，切回其他应用后自动恢复。';
+    w.style.display='block';
+  }else{
+    const needMount=(k.enabled==='1'&&Number(k.rules)>0&&!(k.mounted==='1'||k.active==='1'));
+    w.textContent=F.warn;w.style.display=needMount?'block':'none';
+  }
+  // 顺便检查有没有别的模块也在改 hosts（同时启用会互相覆盖），只在首页提示一次
+  if(!window.__conflictChecked){
+    window.__conflictChecked=1;
+    exec(`${SH} conflicts`,20000).then(t=>{
+      const lines=(t||'').split('\n').filter(Boolean);
+      if(lines[0]==='conflict=1'){
+        const others=lines.slice(1).map(l=>{const a=l.split('|');return (a[1]||a[0])}).join('、');
+        if(w){
+          w.style.display='block';
+          w.textContent='检测到也在改 hosts 的模块：'+others+'。同时开着会互相覆盖，建议只留一个。';
+        }
+      }
+    }).catch(()=>{});
+  }
+  return k;
+}
+// base64 → 文本（清单里不合法的行由脚本用 base64 传过来，可能含中文）
+const ub64=s=>{try{return decodeURIComponent(escape(atob(String(s).replace(/\s+/g,''))))}catch(e){return ''}};
+const hostOf=u=>String(u).replace(/^https?:\/\//i,'').split('/')[0];
+// 把某一条规则源滚到屏幕中间并高亮一下：新加的自定义源排在列表最底下，不滚过去根本看不到
+// （以前只弹一句提示，列表里找不到，就成了「说已存在 / 说加好了，列表里却没有」）
+function focusRow(id){
+  const el=$('#src input[data-id="'+id+'"]');if(!el)return;
+  const row=el.closest('.row');row.classList.remove('hl');void row.offsetWidth;row.classList.add('hl');
+  setTimeout(()=>{try{row.scrollIntoView({block:'center'})}catch(e){}},60);
+  setTimeout(()=>row.classList.remove('hl'),2800);
+}
+async function loadSources(){
+  const raw=(await adb.sources()).trim().split('\n').filter(Boolean);
+  // 哪些是自定义源、链接是什么、哪些行不合法，全由脚本 sources 报出来（自定义源多一栏链接，
+  // 不合法的行以 _ghost 开头）——界面不再自己读清单、自己编号，列表和实际生效的永远是同一条
+  const rows=raw.filter(l=>!l.startsWith('_ghost|')).map(l=>{const a=l.split('|');
+    return{id:a[0],en:a[1],name:a[2],c:Number(a[3])||0,url:a[0].startsWith('custom_')?a.slice(4).join('|'):''}});
+  const ghosts=raw.filter(l=>l.startsWith('_ghost|')).map(l=>l.split('|')[2]||'');
+  const cline={};for(const r of rows)if(r.url)cline[r.id]={nm:r.name,url:r.url};
+  window.__cline=cline;
+  // 自然顺序：自定义源由脚本排在列表底部（和清单顺序一致）
+  const o=rows;
+  $('#src').innerHTML=o.map(r=>{
+    const desc=SRCDESC[r.id]||'';
+    const isC=r.url?1:0;
+    // 说明默认收起：整块标题区都能点开/收起，不只 ⓘ 图标
+    return `<div class="row"><div class="srchit" data-src="${r.id}" style="min-width:0;flex:1;${desc?'cursor:pointer':''}">
+        <div>${esc(SRC[r.id]||r.name)}${isC?' <span class="mut" style="font-size:11px">自定义</span>':''}
+          ${desc?`<span class="srci" data-src="${r.id}" style="opacity:.55;margin-left:4px">ⓘ</span>`:''}
+        </div>
+        ${isC?`<div class="mut ell">${esc(hostOf(r.url))}</div>`:''}
+        <div class="mut">${r.c>0?r.c.toLocaleString()+' 行':'未下载'}</div>
+        ${desc?`<div class="mut srcdesc" id="sd_${r.id}" hidden style="margin-top:2px">${esc(desc)}</div>`:''}
+      </div>${isC?`<button class="sec sm cdel" data-k="${r.id}" style="flex:none;margin-left:8px">删</button>`:''}
+    <label class="sw"><input type="checkbox" data-id="${r.id}" data-c="${r.c}" ${r.en==='1'?'checked':''}><i></i></label></div>`}).join('');
+  // 清单里不合法的行（缺名称 / 缺链接等）：也显示出来带删按钮，不然成了删不掉的幽灵条目
+  const ghostRows=ghosts.map(b=>{const line=ub64(b),nm=(line.split('|')[0]||'').trim()||line;
+    return `<div class="row"><div class="srchit" style="min-width:0;flex:1">
+      <div class="ell">${esc(nm)} <span class="mut" style="font-size:11px">⚠ 名称或链接不完整，无法使用</span></div>
+      <div class="mut ell">${esc(line)}</div></div>
+    <button class="sec sm cdel2" data-b="${b}" style="flex:none;margin-left:8px">删</button></div>`}).join('');
+  if(ghostRows)$('#src').innerHTML+=ghostRows;
+  // 点标题文字或 ⓘ 都能展开/收起说明（开关本身不受影响）
+  $('#src').querySelectorAll('.srchit').forEach(el=>{
+    el.onclick=()=>{const d=$('#sd_'+el.dataset.src);if(d)d.hidden=!d.hidden};
+  });
+  // 不合法行的「删」按钮（按整行删，交给脚本 custom_del）
+  $('#src').querySelectorAll('.cdel2').forEach(el=>{
+    el.onclick=()=>busy(el,async()=>{
+      if(!await ask('删除这条无效的自定义源？'))return;
+      await exec(`${SH} custom_del '${el.dataset.b}'`);
+      await exec(`${SH} rebuild`,120000);
+      await refresh();await loadSources();
+      toast('已删除');
+    });
+  });
+  // 自定义源的「删」按钮（按链接删；它下载的规则文件由脚本一并清掉）
+  $('#src').querySelectorAll('.cdel').forEach(el=>{
+    el.onclick=()=>busy(el,async()=>{
+      const e=(window.__cline||{})[el.dataset.k];
+      if(!e||!e.url){toast('没找到这个自定义源，请退出页面重新进入','warn');return}
+      if(!await ask('删除自定义源「'+e.nm+'」？\n\n规则会重新生成，其他来源不变。'))return;
+      await exec(`${SH} custom_del '${b64(e.url)}'`);
+      await exec(`${SH} rebuild`,120000);
+      await refresh();await loadSources();
+      toast('已删除并重新生成');
+    });
+  });
+  // 微信广告源提示：开启时说明能力边界，避免用户以为「开了没效果 = 模块坏了」
+  try{
+    const wxe=$('#wxhint');
+    if(wxe){
+      const wrow=o.filter(r=>r.id==='wechat_ads')[0];
+      if(wrow){
+        wxe.style.display='';
+        // 用一句短注记跟在总说明后面，不再单独占一行（用户反馈那样很突兀）
+        wxe.innerHTML=wrow.en==='1'
+          ? ' 微信广告源已开启：只拦第三方广告联盟，公众号自有广告与正文同域，拦不到。'
+          : ' 另有微信广告源（默认关，只拦第三方广告联盟）。';
+      }else{wxe.style.display='none'}
+    }
+  }catch(e){}
+  // 折叠状态下也要能看到摘要：开启了几个源、共多少条
+  try{
+    const st=$('#srcstat');
+    if(st){
+      const on=o.filter(r=>r.en==='1').length;
+      const total=o.reduce((n,r)=>n+(Number(r.c)||0),0);
+      st.textContent='已启用 '+on+'/'+o.length+' 个规则源 · 合计 '+(total?total.toLocaleString():'未下载');
+    }
+  }catch(e){}
+  // 顺带更新「规则组合」按钮的激活态：一眼看出当前在用哪套
+  try{
+    if(window.__brand===undefined){try{window.__brand=(await adb.brand()).trim()}catch(e){window.__brand=''}}
+    const on={};o.forEach(r=>{on[r.id]=r.en==='1'});
+    const onv=id=>on[id]===true||on[id]==='1';
+    const setOn=(sel,active)=>{
+      const b=$(sel);if(!b)return;
+      // 原文存进 data-label：busy() 会把按钮文字临时改成「处理中…」，
+      // 反复用 textContent 加减 ✓ 会让文字越叠越乱（用户反馈"上色不对"）
+      if(!b.dataset.label)b.dataset.label=b.textContent.replace(/^✓\s*/,'');
+      b.textContent=(active?'✓ ':'')+b.dataset.label;
+      b.classList.toggle('on',!!active);
+    };
+    setOn('#pLite',PRESET_SOURCES.every(id=>onv(id)===!!PRESETS.lite.on[id]));
+    setOn('#pBal',PRESET_SOURCES.every(id=>onv(id)===!!PRESETS.balance.on[id]));
+    setOn('#pStrong',PRESET_SOURCES.every(id=>onv(id)===!!PRESETS.strong.on[id]));
+    setOn('#pDef',PRESET_SOURCES.every(id=>onv(id)===!!PRESETS.def.on[id]));
+    // 品牌按钮：只要任一品牌源开着就点亮，不再依赖 __brand 是否取到
+    setOn('#pBrand',BRAND_SOURCES.some(id=>onv(id)));
+  }catch(e){}
+}
+async function runUpdate(){
+  // 更新要让用户选全量/快速，这一步在 busy 之外（选完才进入处理中）
+  const mode=await chooseUpdateMode();
+  if(mode===null)return;
+  await busy($('#bUpd'),async()=>{
+  setPillText('正在下载规则…');
+  const log=$('#log');log.hidden=false;
+  log.textContent=mode==='quick'
+    ?'正在快速更新…\n\n会跳过今天已下载过的源，只下载尚未更新的。'
+    :'正在全量更新…\n\n会重新下载所有规则源，约 1~3 分钟，请勿退出。';
+  try{
+    await adb.update(mode);let fin=false;
+    for(let i=0;i<600;i++){await sleep(1500);const t=await adb.updateLog();
+      if(t!==log.textContent){log.textContent=t;log.scrollTop=log.scrollHeight}
+      if(t.includes('DONE')){fin=true;break}}
+    toast(fin?(log.textContent.includes('全部下载失败')?'更新失败，请查看下方日志':'规则更新完成'):'更新仍在后台进行，稍后再查看');
+  }catch(e){toast('更新失败，请检查网络')}
+  try{await refresh();await loadSources()}catch(e){}
+  });
+}
+// 预设只管理「通用广告源」。品牌源（小米/华为/OPPO/vivo/三星）独立开关：
+// 以前它们也在这个列表里，点「轻量/均衡/强力」会把品牌规则一起关掉，
+// 用户看到的就是「各组合互相清空、和按品牌冲突」。
+// wechat_ads 独立开关，不随预设切换（切「轻量」不该把微信广告关掉）
+const PRESET_SOURCES=['httpdns','awavenue','antiad','goodbyeads','ling10007','ling10007_reward','adaway','adrules','hagezi_light','onehosts_lite','adguard_dns','stevenblack','adguard_mobile','doh','hagezi_pro','peterlowe'];
+const BRAND_SOURCES=['xiaomi','huawei','oppo','vivo','samsung'];
+const OFF=PRESET_SOURCES;
+const PRESETS={
+  lite:{on:{awavenue:1,ling10007:1},name:'轻量（省电）',desc:'只留秋风+10007，约 2 万条，hosts 最小、最省电'},
+  balance:{on:{awavenue:1,antiad:1,goodbyeads:1,ling10007:1,adaway:1},name:'均衡（推荐）',desc:'国内四大源+AdAway，约 16 万条，覆盖够用'},
+  strong:{on:{awavenue:1,antiad:1,goodbyeads:1,ling10007:1,adaway:1,adrules:1,hagezi_light:1},name:'强力',desc:'均衡再加 AdRules 等大表，覆盖最广，可能误杀'},
+  def:{on:{},name:'默认',desc:'关闭所有可选源，只保留内置基础规则（离线那 190 条）。想从头开始就走这个'}};
+async function applyPreset(k,btn){const p=PRESETS[k];
+  if(btn.classList.contains('on')){toast('已在使用「'+p.name+'」');return}
+  if(!await ask('切换到「'+p.name+'」？\n\n'+p.desc+'。'))return;
+  await busy(btn,async()=>{
+    for(const id of OFF)await adb.sourceSet(id,p.on[id]?1:0);
+    // 新开的源都已下载过就只重建生效，不弹「全量/快速」更新框
+    const srcs=(await adb.sources()).trim().split('\n').filter(Boolean).map(l=>l.split('|'));
+    const missing=srcs.filter(a=>p.on[a[0]]&&Number(a[3])===0);
+    if(missing.length===0){await adb.rebuild();await refresh();await loadSources();toast('已切换到「'+p.name+'」（规则已就绪）');return}
+    await runUpdate()})}
+async function applyBrand(btn){
+  // 用户反馈：这个按钮的确认框比其他按钮慢几秒。
+  // 原因是先 await 两条命令（读品牌、读来源）才弹确认。
+  // 改为：立即弹出确认（文案不依赖精确品牌名），确认后再读状态。
+  if(!await ask('切换「系统广告（按品牌）」？\n\n只识别并启用你这台机器品牌对应的那 1 个源（小米/华为/OPPO/vivo/三星），不动其他源。\n\n注意：规则是所有已启用源合并去重后的结果，所以启用后仍要重新合并一次（几秒到几十秒），但不会重新下载其他源。\n已开启时再次点击会关闭。'))return;
+  await busy(btn,async()=>{
+  const id=(await adb.brand()).trim();
+  if(!id){toast('未识别到品牌，请在「规则来源」中手动选择','warn');return}
+  let on=false;
+  try{(await adb.sources()).trim().split('\n').forEach(l=>{const a=l.split('|');if(a[0]===id)on=a[1]==='1'})}catch(e){}
+  if(on){
+    await adb.sourceSet(id,0);
+    await adb.rebuild();
+    await refresh();await loadSources();
+    toast('已关闭'+(SRC[id]||'品牌规则'));
+    return;
+  }
+  {
+    await adb.sourceSet(id,1);
+    // 只动这一个源：已下载过就直接生效，没下载过也只下这一个，不再问全量/快速
+    const out=(await adb.fetch(id)).trim();
+    await refresh();await loadSources();
+    const line=out.split('\n').filter(x=>x.indexOf('✗')>=0||x.indexOf('当前规则数')===0).pop();
+    toast('已启用'+(SRC[id]||'品牌规则')+'（'+(line||'完成')+'）',out.indexOf('✗')<0?'ok':'warn');
+  }
+  })}
+async function saveList(w,sel,btn){
+  // 护栏：文本框没载入过就不允许保存（否则可能把原本几百条的名单存成空）
+  if(!window.__listsLoaded){toast('名单还没载入完成，请稍等一秒再点保存','warn');return}
+  await busy(btn,async()=>{
+  // 白名单走脚本的 wl_save：保存 + 重新生成，并记下「这次明确新加的」条目
+  //（强制拦截的那几个域名，只有明确加进白名单的才放行）。
+  // 以前保存时还会把文本框全文另存成 whitelist.user.txt 当「用户显式添加的名单」，
+  // 而文本框里本来就有全部默认域名，结果整份默认名单都压过了强制拦截
+  if(w==='wl'){
+    const out=await exec(`${SH} wl_save '${b64($(sel).value)}'`);
+    await refresh();
+    if(out.indexOf('✗')>=0){toast('没有保存成功：'+(out.split('\n').filter(x=>x.indexOf('✗')>=0).pop()||'').replace(/^✗\s*/,''),'bad');return}
+    toast('已保存并生效');return}
+  await exec(`echo '${b64($(sel).value)}' | base64 -d > ${DATA}/blacklist.txt && ${SH} rebuild`);
+  await refresh();toast('已保存并生效')})}
+
+$('#src').addEventListener('change',async e=>{const i=e.target;if(!i.dataset||!i.dataset.id)return;
+  // 打开 gov 源会连应用安装校验一起拦，装不上 APK，先给更详细的确认
+  if(i.dataset.id==='gov'&&i.checked){
+    if(!await ask('「政务+安装校验」源会拦掉工信部/公安部官网，以及小米/OPPO 的应用安装校验域名。\n\n拦了可能：备案查询打不开、装 APK 失败、应用商店异常。\n\n确实不需要这些功能再开。')){i.checked=false;return}
+  }else{
+    // 其他源也统一确认：用户要求任何改动前都先问一句
+    const nm=SRC[i.dataset.id]||i.dataset.name||i.dataset.id;
+    if(!await ask((i.checked?'开启':'关闭')+'「'+nm+'」？\n\n'+(i.checked?'会重新生成规则，未下载的会先下载。':'关闭后这个源的规则不再生效。'))){i.checked=!i.checked;return}
+  }
+  // 点击立刻给反馈：以前从确认框关掉到「已完成」之间几秒到几十秒什么都没有，
+  // 用户不知道点没点上（反馈「点开关没有任何提醒」）。
+  i.disabled=true;
+  const _nmv=SRC[i.dataset.id]||i.dataset.name||i.dataset.id;
+  const _needDl=(i.checked&&i.dataset.id!=='builtin'&&Number(i.dataset.c)===0);
+  pillOn(_needDl?('正在下载「'+_nmv+'」…'):('正在'+(i.checked?'开启':'关闭')+'「'+_nmv+'」并重新生成规则…'));
+  await paint();                       // 先把浮条画出来，再说长活
+  const _seq=__toastSeq;
+  try{
+    await adb.sourceSet(i.dataset.id,i.checked?1:0);
+    if(_needDl){
+      const out=(await adb.fetch(i.dataset.id)).trim();
+      await loadSources();await refresh();
+      toast(out.indexOf('✗')<0?'已下载并生效':'这个源没有下载下来（开关已保留），稍后可点「下载最新规则」重试',out.indexOf('✗')<0?'ok':'warn');
+    }else{
+      await adb.rebuild();
+      if(__toastSeq===_seq)toast((i.checked?'已开启':'已关闭')+'「'+_nmv+'」，规则已更新','ok');
+    }
+  }catch(x){toast('操作失败');i.checked=!i.checked}
+  finally{pillOff()}
+  try{await refresh();await loadSources()}catch(x){}});
+$('#tEn').addEventListener('change',async e=>{const t=e.target;
+  const on=t.checked;
+  if(!await ask(on?'启用广告拦截？\n\n会把当前规则写入系统 hosts 生效。':'关闭广告拦截？\n\n会卸载 hosts 里的拦截规则并撤掉挂载，广告会恢复。\n\n有些 App（银行、游戏反作弊）检测到 hosts 被挂载就拒绝启动；这类情况先关这里，装完再打开。')){t.checked=!on;return}
+  t.disabled=true;
+  // enable/disable 内部都要 build 全量规则（17 万条），几秒到几十秒；
+  // 以前这段时间界面毫无反应（用户反馈「点了开关没提醒」）
+  pillOn(on?'正在启用拦截并生成规则…':'正在关闭拦截并卸载挂载…');
+  await paint();
+  const _s2=__toastSeq;
+  try{
+    const r=(await (on?adb.enable():adb.disable())).trim();
+    if(on&&r.includes('fail')){toast('启用成功但挂载失败，请点「立即生效」或重启','bad');t.checked=false}
+    else if(__toastSeq===_s2)toast(on?'已启用拦截':'已关闭拦截',on?'ok':'warn');
+  }catch(x){toast('操作失败：'+(x.message||x),'bad');t.checked=!on}
+  finally{pillOff()}
+  t.disabled=false;try{await refresh()}catch(x){}});
+if(F.auto&&$('#tAuto'))$('#tAuto').addEventListener('change',async e=>{
+  const t=e.target, on=t.checked;
+  if(!await ask((on?'开启':'关闭')+'每日自动更新？\n\n'+(on?'每天联网重新下载一次规则（约 1~3 分钟，后台进行）。':'关闭后规则不再自动更新，需要手动点「下载最新规则」。'))){t.checked=!on;return}
+  try{await adb.auto(on?1:0);toast(on?'已开启每日自动更新':'已关闭自动更新','ok')}
+  catch(x){t.checked=!on;toast('操作失败','bad')}});
+// 临时暂停：银行/游戏反作弊检测到 hosts 挂载打不开时，一键暂停并自动恢复
+async function suspendStatus(){
+  const k=kv(await exec(`${SH} suspend-status`,20000));
+  const n=$('#suspendNote');
+  if(!n)return;
+  if(k.suspended==='1'){
+    const left=Math.max(0,Number(k.left||0));
+    n.hidden=false;
+    // 剩余不足 1 分钟时不显示「0 分钟」：换算成秒，到期则提示正在恢复
+    let when;
+    if(left<=0)when='即将自动恢复';
+    else if(left<60)when=left+' 秒后自动恢复';
+    else when=Math.ceil(left/60)+' 分钟后自动恢复';
+    n.textContent='拦截已临时暂停，'+when+'（也可点按钮立即恢复）';
+    $('#bSuspend').textContent='立即恢复拦截';
+    // 暂停期间锁住会重挂 hosts 的操作（自检/重新生成/下载/立即生效），
+    // 否则用户点一下就把暂停破坏了，但界面还显示"已暂停"
+    for(const id of ['#bUpd','#bReb','#bVerify','#bMount','#bRoll']){
+      const el=$(id);if(el){el.disabled=true;el.classList.add('dim')}
+    }
+    const _dd=$('#suspDd'),_mi=$('#suspMin');
+    if(_dd)_dd.querySelectorAll('button').forEach(b=>b.classList.add('dim'));
+    if(_mi){_mi.classList.add('dim');_mi.readOnly=true}
+  }else{
+    n.hidden=true;n.textContent='';
+    $('#bSuspend').textContent='开始暂停';
+    for(const id of ['#bUpd','#bReb','#bVerify','#bMount','#bRoll']){
+      const el=$(id);if(el){el.disabled=false;el.classList.remove('dim')}
+    }
+    const _dd2=$('#suspDd'),_mi2=$('#suspMin');
+    if(_dd2)_dd2.querySelectorAll('button').forEach(b=>b.classList.remove('dim'));
+    if(_mi2){_mi2.classList.remove('dim');_mi2.readOnly=false}
+  }
+}
+// 暂停时长：下拉选预设，或直接在「自定义 ___ 分钟」里填数字（支持小数）。
+// 规则：输入框有值→用它；空→用下拉预设。选择立即记忆（localStorage），
+// 不管最终有没有确认暂停。只有点「开始暂停」才弹确认，下拉/输入都不弹窗。
+const SUSP_KEY='ksu_adblock_susp_min';
+let SUSP_MIN=15;                 // 下拉选中的预设（分钟）
+const suspLabel=m=>{
+  if(!m)return '';
+  if(m<60)return (m%1?m.toFixed(1).replace(/\.0$/,''):m)+' 分钟';
+  const h=m/60;return (h%1?h.toFixed(1).replace(/\.0$/,''):h)+' 小时';
+};
+function suspReadInput(){
+  const el=$('#suspMin');if(!el)return 0;
+  const raw=String(el.value||'').replace(/[^0-9.]/g,'');
+  const n=Number(raw);
+  return (n>0&&n<=10080)?n:0;
+}
+function suspSetUI(){
+  const menu=$('#suspMenu'),btn=$('#suspBtn');
+  if(!btn)return;
+  // 下拉按钮只显示预设值；自定义输入框独立显示，两者互不覆盖
+  menu.querySelectorAll('button').forEach(b=>{
+    b.classList.toggle('on',Number(b.dataset.m)===SUSP_MIN);
+  });
+  btn.textContent=suspLabel(SUSP_MIN)||'选择时长';
+}
+(()=>{
+  const dd=$('#suspDd'),menu=$('#suspMenu'),btn=$('#suspBtn'),inp=$('#suspMin');
+  if(!dd)return;
+  // 恢复上次记忆的时长（没确认过也要记住）
+  try{
+    const sv=Number(localStorage.getItem(SUSP_KEY)||0);
+    if(sv>0&&inp)inp.value=(sv%1?sv.toFixed(1).replace(/\.0$/,''):sv);
+  }catch(e){}
+  suspSetUI();
+
+  btn.addEventListener('click',()=>{
+    const willOpen=!dd.classList.contains('open');
+    dd.classList.toggle('open');
+  });
+  menu.addEventListener('click',ev=>{
+    const b=ev.target.closest('button[data-m]');
+    if(!b||b.classList.contains('dim'))return;
+    SUSP_MIN=Number(b.dataset.m);
+    if(inp)inp.value='';                 // 选预设 = 清掉自定义值
+    try{localStorage.setItem(SUSP_KEY,String(SUSP_MIN))}catch(e){}
+    suspSetUI();dd.classList.remove('open');
+  });
+  document.addEventListener('click',ev=>{if(!dd.contains(ev.target))dd.classList.remove('open')});
+
+  if(inp){
+    inp.addEventListener('input',()=>{
+      let v=inp.value.replace(/[^0-9.]/g,'');
+      const i=v.indexOf('.');
+      if(i>=0)v=v.slice(0,i+1)+v.slice(i+1).replace(/\./g,'');
+      if(v!==inp.value)inp.value=v;
+      const n=suspReadInput();
+      if(n){try{localStorage.setItem(SUSP_KEY,String(n))}catch(e){}}
+      suspSetUI();
+    });
+    inp.addEventListener('blur',()=>{
+      const n=suspReadInput();
+      if(n)inp.value=(n%1?n.toFixed(1).replace(/\.0$/,''):n);
+      suspSetUI();
+    });
+  }
+})();
+$('#bSuspend').onclick=e=>busy(e.currentTarget,async()=>{
+  const k=kv(await exec(`${SH} suspend-status`,20000));
+  if(k.suspended==='1'){
+    await exec(`${SH} unsuspend`,60000);
+    await suspendStatus();await refresh();toast('已恢复拦截','ok');return;
+  }
+  // 输入框有值就用它（支持小数），否则用下拉预设
+  let min=suspReadInput()||SUSP_MIN;
+  if(!(min>0&&min<=10080)){toast('请输入 1~10080 之间的分钟数','bad');return}
+  const human=suspLabel(min);
+  if(!await ask('临时暂停拦截 '+human+'？\n\n暂停期间会卸掉 hosts 挂载，检测挂载的 App（银行、游戏反作弊）就能正常打开；'+human+'后自动恢复。'))return;
+  const r=(await exec(`${SH} suspend ${min}`,60000)).trim();
+  await suspendStatus();await refresh();
+  if(r.indexOf('suspended')<0){toast('暂停失败','bad');return}
+  if(r.indexOf('warn=')>=0){toast('已记录暂停，但挂载没能卸掉，拦截仍在生效','warn');return}
+  toast('已暂停，'+human+'后自动恢复','ok')});
+async function genReport(share){
+  const ph=$('#reportPath');
+  if(ph)ph.textContent=share?'正在生成报告并调起分享…':'正在生成报告…';
+  const out=(await exec(`sh ${MOD}/scripts/report.sh ${share?'share':''}`,150000)).trim();
+  const lines=out.split('\n');
+  const path=(lines[0]||'').trim();
+  const size=(out.match(/size=(\d+)KB/)||[])[1];
+  const box=$('#reportPath');
+  if(!path||path.indexOf('/')!==0){box.textContent='生成失败：'+(out||'没有输出');toast('报告生成失败','bad');return}
+  const shOk=/share=ok/.test(out), noAm=/share=no-am/.test(out), shFail=/share=fail/.test(out);
+  if(share&&shOk){
+    box.innerHTML='报告已生成'+(size?'（'+size+'KB）':'')+'，已调起分享面板<br><span class="mut">选微信/酷安发出去即可</span>';
+    toast('已调起分享','ok');return;
+  }
+  box.innerHTML='已生成：<code>'+esc(path)+'</code>'+(size?'（'+size+'KB）':'')
+    +(share?(noAm||shFail?'<br><b>没能自动调起分享</b>：有的管理器 WebUI 不允许拉起应用，可先「只生成文件」再用文件管理器分享':''):'<br>用文件管理器打开 Download 目录即可分享');
+  toast(share?(shOk?'已调起分享':'已生成，但分享面板没打开'):'反馈报告已生成',share&&!shOk?'warn':'ok');
+}
+$('#bShare').onclick=e=>busy(e.currentTarget,()=>genReport(true));
+$('#bReport').onclick=e=>busy(e.currentTarget,()=>genReport(false));
+$('#bUpd').onclick=runUpdate;
+$('#bReb').onclick=e=>busy(e.currentTarget,async()=>{
+  // 与「下载最新规则」「一键自检」共用同一个日志框，重建的 Rules/Live/WARN 能直接看到
+  const box=$('#log');
+  box.hidden=false;box.textContent='正在重新生成…';
+  try{
+    const out=(await adb.rebuild()).trim();
+    box.textContent=out||'（无输出）';
+    await refresh();
+    if(out.indexOf('WARN')>=0)toast('已重新生成，但仍有域名残留，见下方输出','warn');
+    else toast('已重新生成','ok');
+  }catch(err){box.textContent='重新生成失败：'+(err.message||err)}
+});
+$('#bRepair').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('一键修复会检查并自动处理：hosts 未挂载、规则副本为空、守护未运行、被系统恢复的系统广告开关、残留锁文件。\n\n不会联网、不会删除你的白名单/黑名单。继续？'))return;
+  const t=await exec(`${SH} repair`,180000);
+  const box=$('#log');box.hidden=false;box.textContent=t||'(无输出)';
+  const n=(t.match(/已修复 (\d+) 项/)||[])[1]||0;
+  toast(Number(n)>0?('已修复 '+n+' 项，建议再跑一次自检'):'没有发现需要修复的问题',Number(n)>0?'ok':'warn');
+  try{await refresh()}catch(e){}
+});
+$('#bVerify').onclick=e=>busy(e.currentTarget,async()=>{
+  // 与「下载最新规则」共用同一个日志框，避免两段输出叠在一起
+  const box=$('#log');
+  box.hidden=false;box.textContent='正在自检…';
+  try{
+    const out=await exec(`sh ${MOD}/scripts/verify.sh`,120000);
+    box.textContent=out||'（无输出）';
+    // 结果里有 ✗ 就报警告色
+    if(out.indexOf('✗')>=0){toast('自检发现需要处理的问题，见下方输出','bad')}
+    else if(out.indexOf('⚠')>=0){toast('自检完成，有警告项','warn')}
+    else{toast('自检完成，全部正常','ok')}
+  }catch(err){box.textContent='自检执行失败：'+(err.message||err)}
+});
+$('#bMount').onclick=e=>busy(e.currentTarget,async()=>{
+  // 拦截总开关没开时挂载本来就不做，先提示开开关，别误报成「挂载失败请重启」
+  let _en=1;try{_en=Number(kv(await exec(`${SH} status`,20000)).enabled||1)}catch(x){}
+  if(!_en){toast('拦截开关没开：先打开上方「启用广告拦截」，规则才会挂上去','warn');return}
+  if(!await ask('让规则立即生效？\n\n会把当前规则写进系统 hosts，不重启就生效。\n一般只在自检提示「待挂载」时需要点，更新规则后会自动完成。'))return;
+  const r=(await adb.mount()).trim();
+  await refresh();
+  // 挂载后回读真实条数，避免「提示成功但实际 0 条」
+  let live=0;
+  try{const k=kv(await exec(`${SH} status`,20000));live=Number(k.live||0)}catch(x){}
+  if(r.includes('ok')&&live>10) toast('已挂载，当前生效 '+live.toLocaleString()+' 条','ok');
+  else if(r.includes('ok')) toast('挂载命令已执行，但读取到 0 条规则，请重启手机','bad');
+  else toast('挂载失败，请重启手机','bad');
+});
+$('#bRoll').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('恢复到上次更新前的规则？\n\n适合刚更新完规则出现异常时用。恢复后想拉新规则再点「下载最新规则」即可。'))return;
+  try{
+    const r=(await exec(`${SH} rollback`,30000)).trim();
+    await refresh();toast(r.split('\n')[0]||'已恢复','ok');
+  }catch(err){toast('恢复失败：'+(err.message||err),'bad')}});
+$('#pLite').onclick=e=>applyPreset('lite',e.currentTarget);
+$('#pBal').onclick=e=>applyPreset('balance',e.currentTarget);
+$('#pStrong').onclick=e=>applyPreset('strong',e.currentTarget);
+$('#pBrand').onclick=e=>applyBrand(e.currentTarget);
+$('#pDef').onclick=e=>applyPreset('def',e.currentTarget);
+$('#cAdd').onclick=e=>busy(e.currentTarget,async()=>{
+  const nm=$('#cname').value.trim(),url=$('#curl').value.trim();
+  if(!nm||!url){toast('名称和链接都要填','warn');return}
+  if(!/^https?:\/\//.test(url)){toast('链接要以 http(s):// 开头','warn');return}
+  if(nm.includes('|')){toast('名称里不能有「|」这个符号','warn');return}
+  // 查重、写文件、编号都交给脚本（custom_add）。以前是界面自己写文件再数行数当编号：
+  // 清单最后一行没有结尾换行时脚本读不到，这一条永远进不了配置 —— 提示「已存在」，列表里却没有
+  const r=kv(await exec(`${SH} custom_add '${b64(nm+'|'+url)}'`));
+  if(r.status==='exists'){
+    await loadSources();if(r.id)focusRow(r.id);
+    toast('这个链接已经在列表里了：「'+(r.name||nm)+'」，已定位到那一行','warn');return}
+  // 脚本没给出编号时不往下走：拿着空编号去下载，什么都没下成却会提示成功
+  if(r.status!=='added'||!r.id){toast(r.status==='invalid'?'名称或链接格式不对，没有添加':'添加失败，请重试','bad');return}
+  $('#cname').value='';$('#curl').value='';
+  // 先立刻刷新列表并定位到新条目（排在最底下，高亮一下），不等下载完
+  await loadSources();focusRow(r.id);
+  // 再下载这一个源（不弹全量/快速），给出进度提示
+  $('#cstat').textContent='正在下载「'+r.name+'」…（下载完会自动重新生成，约十几秒，请稍等）';
+  let out='';try{out=(await adb.fetch(r.id)).trim()}catch(x){out='✗ 下载超时'}
+  const ok=out.indexOf('✗')<0;
+  const n=(out.match(/当前规则数：([0-9]+)/)||[])[1];
+  $('#cstat').textContent=ok
+    ?('已下载并生效，当前共 '+(n||'?')+' 条规则')
+    :('已加进列表，但没有下载下来：这个链接打不开或文件格式不对。稍后可点首页「下载最新规则」重试');
+  await refresh();await loadSources();focusRow(r.id);
+  toast(ok?'已添加并下载生效':'已添加，但下载失败','warn');
+});
+$('#sWl').onclick=e=>saveList('wl','#wl',e.currentTarget);
+$('#sBl').onclick=e=>saveList('bl','#bl',e.currentTarget);
+$('#bChk').onclick=e=>busy(e.currentTarget,async()=>{const d=$('#dom').value.trim().replace(/[^A-Za-z0-9.-]/g,'');if(!d){toast('请输入域名');return}
+  const r=(await adb.check(d)).trim();
+  $('#res').innerHTML=`<b style="color:var(--${r==='BLOCKED'?'ok':'bad'})">${r==='BLOCKED'?'已拦截':'未拦截'}</b> — ${esc(d)}`});
+
+let APPS=[],APPS_LOADED=false;const NAME={};let SYS_SET=new Set();
+function Picker(o){
+  const P={set:o.set,show:25,order:[]};
+  P.init=()=>{P.order=APPS.slice().sort((a,b)=>(P.set.has(b.p)-P.set.has(a.p))||a.n.localeCompare(b.n,'zh'));P.render()};
+  P.render=()=>{
+    const q=$(o.q).value.trim().toLowerCase();
+    const all=P.order.filter(a=>!q||a.n.toLowerCase().includes(q)||a.p.includes(q));
+    P.total=all.length;
+    const list=all.slice(0,P.show);
+    if(list.length)$(o.list).classList.add('has-rows');else $(o.list).classList.remove('has-rows');
+    $(o.list).innerHTML=list.map(a=>{const isSys=SYS_SET.has(a.p);return `<div class="row"><div style="min-width:0"><div class="ell">${esc(a.n)}${isSys?' <span style="font-size:11px;opacity:.6">系统</span>':''}</div><div class="mut ell">${esc(a.p)}</div></div>
+      <label class="sw"><input type="checkbox" data-p="${esc(a.p)}" ${P.set.has(a.p)?'checked':''}><i></i></label></div>`}).join('')+
+      (all.length>P.show?`<div class="btns"><button class="sec more">显示更多（还有 ${all.length-P.show} 个）</button></div>`:'')||'<div class="mut" style="padding:8px 0">没有匹配的应用</div>';
+  };
+  $(o.list).addEventListener('change',e=>{const i=e.target;if(i.dataset&&i.dataset.p){i.checked?P.set.add(i.dataset.p):P.set.delete(i.dataset.p)}});
+  $(o.list).addEventListener('click',e=>{if(e.target.classList.contains('more')){P.show+=25;P.render()}});
+  // 滚到底部自动再加载一批，省得点按钮
+  $(o.list).addEventListener('scroll',e=>{const el=e.currentTarget;
+    if(P.loading) return;
+    if(el.scrollTop+el.clientHeight < el.scrollHeight-40) return;
+    if((P.total||0) <= P.show) return;   // 已全部显示，不再重绘
+    P.loading=1;P.show+=25;P.render();setTimeout(()=>{P.loading=0},300);
+  },{passive:true});
+  let t;$(o.q).addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>{P.show=25;P.render()},150)});
+  return P;
+}
+// 内置常用应用对照表：第一次打开先用它显示中文名；后台扫描出本机真实名字后替换
+const BUILTIN_NAMES={
+// ===== 社交 / IM =====
+'com.tencent.mm':'微信','com.tencent.mobileqq':'QQ','com.alibaba.android.rimet':'钉钉','com.tencent.wework':'企业微信','com.tencent.tim':'TIM',
+'com.sina.weibo':'微博','com.xingin.xhs':'小红书','com.zhihu.android':'知乎','com.baidu.tieba':'百度贴吧','com.ss.android.lark':'飞书',
+// ===== 短视频 / 直播 =====
+'com.ss.android.ugc.aweme':'抖音','com.ss.android.ugc.aweme.lite':'抖音极速版','com.smile.gifmaker':'快手','com.smile.gifmaker.lite':'快手极速版','com.ss.android.auto':'懂车帝',
+// ===== 视频 =====
+'tv.danmaku.bili':'哔哩哔哩','com.tencent.qqlive':'腾讯视频','com.qiyi.video':'爱奇艺','com.youku.phone':'优酷视频','com.hunantv.imgo.activity':'芒果TV',
+// ===== 音乐 =====
+'com.netease.cloudmusic':'网易云音乐','com.tencent.qqmusic':'QQ音乐','com.kugou.android':'酷狗音乐','cn.kuwo.player':'酷我音乐','com.luna.music':'汽水音乐','cn.toside.music.mobile':'LX Music',
+// ===== 购物 / 生活 =====
+'com.taobao.taobao':'淘宝','com.taobao.idlefish':'闲鱼','com.tmall.wireless':'天猫','com.jingdong.app.mall':'京东','com.jd.app.jdmobile':'京东','com.xunmeng.pinduoduo':'拼多多',
+'com.achievo.vipshop':'唯品会','com.suning.mobile.ebuy':'苏宁易购','com.netease.yanxuan':'网易严选','com.wuba':'58同城','com.hpbr.bosszhipin':'BOSS直聘',
+'com.sankuai.meituan':'美团','com.sankuai.meituan.takeoutnew':'美团外卖','me.ele':'饿了么','com.dianping.v1':'大众点评','com.eg.android.AlipayGphone':'支付宝',
+'com.unionpay':'云闪付','com.android.bankabc':'中国农业银行','com.jd.jrapp':'京东金融',
+// ===== 出行 / 地图 =====
+'com.autonavi.minimap':'高德地图','com.autonavi.amapauto':'高德地图车机版','com.baidu.BaiduMap':'百度地图','com.tencent.map':'腾讯地图','com.sdu.didi.psnger':'滴滴',
+'ctrip.android.view':'携程旅行','com.Qunar.QunarPhone':'去哪儿旅行','com.taobao.trip':'飞猪','com.MobileTicket':'铁路12306','com.t3go.passenger':'T3出行','com.baidu.carlife':'百度CarLife+',
+// ===== 工具 / 浏览器 / 网盘 =====
+'com.UCMobile':'UC浏览器','com.quark.browser':'夸克','mark.via':'Via浏览器','com.mmbox.xbrowser':'X浏览器','com.tencent.mtt':'QQ浏览器','com.baidu.searchbox':'百度',
+'com.baidu.netdisk':'百度网盘','com.alicloud.databox':'阿里云盘','com.xunlei.downloadprovider':'迅雷','cn.wps.moffice_eng':'WPS Office','cn.wps.moffice':'WPS Office',
+'com.estrongs.android.pop':'ES文件浏览器','bin.mt.plus':'MT管理器','com.mfcloudcalculate.networkdisk':'123云盘',
+// ===== 阅读小说 =====
+'com.dragon.read':'番茄小说','com.qidian.QDReader':'起点读书','com.kmxs.reader':'七猫小说',
+// ===== 资讯 =====
+'com.ss.android.article.news':'今日头条','com.ss.android.article.lite':'今日头条极速版','com.netease.newsreader.lean':'网易新闻','com.tencent.news':'腾讯新闻',
+// ===== AI =====
+'com.deepseek.chat':'DeepSeek','com.openai.chatgpt':'ChatGPT','com.google.android.apps.bard':'Gemini','ai.qwenlm.chat.android':'Qwen Studio','com.tencent.hunyuan.app.chat':'元宝',
+// ===== 游戏 / 平台 =====
+'com.tencent.tmgp.sgame':'王者荣耀','com.taptap':'TapTap','com.coolapk.market':'酷安',
+// ===== 小米系统 =====
+'com.miui.securitymanager':'手机管家','com.miui.securitycenter':'手机管家','com.xiaomi.market':'应用商店','com.miui.player':'音乐','com.miui.video':'小米视频','com.miui.gallery':'相册',
+'com.miui.home':'系统桌面','com.miui.weather2':'天气','com.android.thememanager':'主题壁纸','com.miui.themestore':'主题商店','com.miui.screenrecorder':'屏幕录制','com.mipay.wallet':'小米钱包',
+'com.xiaomi.scanner':'AI扫描','com.xiaomi.smarthome':'米家','com.xiaomi.shop':'小米商城','com.xiaomi.youpin':'小米有品','com.xiaomi.vipaccount':'小米社区','com.xiaomi.router':'小米WiFi',
+'com.miui.notes':'笔记','com.miui.calculator':'计算器','com.miui.compass':'指南针','com.miui.voiceassistProxy':'超级小爱','com.miui.virtualsim':'全球上网','com.miui.miservice':'服务与反馈','com.duokan.reader':'多看阅读',
+// ===== 玩机工具（root/模块用户常用） =====
+'me.weishu.kernelsu':'KernelSU','org.lsposed.manager':'LSPosed','moe.shizuku.privileged.api':'Shizuku','li.songe.gkd':'GKD','li.songe.gkd.plus':'GKD-Plus',
+'com.github.metacubex.clash.meta':'Clash Meta','com.omarea.vtools':'Scene','github.tornaco.android.thanos':'Thanox','io.github.qauxv':'QAuxiliary','com.sevtinge.hyperceiler':'HyperCeiler',
+'com.rosan.dhizuku':'Dhizuku','com.rosan.installer.x.revived':'InstallerX','com.paget96.batteryguru':'Battery Guru','com.primatelabs.geekbench6':'Geekbench 6','com.tencent.wemeet.app':'腾讯会议','com.tencent.docs':'腾讯文档','com.tencent.androidqqmail':'QQ邮箱','com.tencent.wetype':'微信输入法',
+// ===== 海外常用 =====
+'com.google.android.youtube':'YouTube','com.google.android.gms':'Google Play 服务','com.android.vending':'Play 商店','org.mozilla.firefox':'Firefox','com.twitter.android':'X'
+};
+
+
+for(const k of Object.keys(BUILTIN_NAMES)){if(!/^[a-z0-9._]+$/.test(k))delete BUILTIN_NAMES[k]}
+const EXC=new Set(),MON=new Set(),SKIP=new Set();
+const pEx=Picker({list:'#apps',q:'#aq',set:EXC}),pMon=Picker({list:'#mapps',q:'#mq',set:MON}),pSkip=Picker({list:'#kapps',q:'#kq',set:SKIP});
+const readSet=async(file,set)=>{set.clear();(await exec(`cat ${DATA}/${file}`)).split('\n').map(x=>x.trim()).filter(Boolean).forEach(x=>set.add(x))};
+async function loadApps(){
+  if(APPS_LOADED)return;APPS_LOADED=true;
+  // 先用上次缓存的包列表立刻渲染（localStorage），不让用户干等；
+  // 真实列表回来后整体替换。这样每次进应用页都是「秒出」，再后台刷新。
+  let hadCache=false;
+  try{
+    const c=JSON.parse(localStorage.getItem('ksu_apps_cache')||'null');
+    if(c&&c.pk&&c.pk.length){
+      APPS=c.pk.map(p=>({p,n:(c.nm&&c.nm[p])||BUILTIN_NAMES[p]||p}));
+      APPS.forEach(a=>NAME[a.p]=a.n);
+      pEx.init();pMon.init();pSkip.init();
+      hadCache=true;
+    }
+  }catch(e){}
+  if(!hadCache){
+    const skel='<div class="mut" style="padding:8px 0">正在读取应用列表…（机型应用多时要几秒）</div>'+
+      Array(6).fill('<div class="row" style="opacity:.45"><div style="min-width:0;flex:1"><div class="ell" style="height:14px;width:42%;border-radius:7px;background:currentColor;opacity:.25"></div><div class="mut ell" style="height:11px;width:62%;margin-top:6px;border-radius:6px;background:currentColor;opacity:.15"></div></div></div>').join('');
+    for(const t of ['#apps','#mapps','#kapps']){const el=$(t);if(el)el.classList.remove('has-rows');el.innerHTML=skel}await tick();
+  }
+  try{
+    await readSet('excluded_apps.txt',EXC);await readSet('monitor_apps.txt',MON);await readSet('skip_apps.txt',SKIP);
+    let pk=[],info={};
+    // 同时取用户应用和系统应用：系统应用（小米推送、系统组件等）也需要能加排除
+    let syspk=[];
+    try{syspk=JSON.parse(ksu.listPackages('system'))}catch(e){}
+    try{pk=JSON.parse(ksu.listPackages('user'))}catch(e){}await tick();
+    if(!syspk.length)syspk=(await exec('pm list packages -s')).split('\n').map(x=>x.replace('package:','').trim()).filter(Boolean);
+    if(!pk.length)pk=(await exec('pm list packages -3')).split('\n').map(x=>x.replace('package:','').trim()).filter(Boolean);
+    SYS_SET=new Set(syspk);
+    // 合并去重：用户应用在前，系统应用在后
+    const seen={};pk=pk.concat(syspk).filter(p=>p&&!seen[p]&&(seen[p]=1));
+    // 名字缓存 = 内置对照表 + 上次扫到的真实名字，永久保存在本地。
+    // 缓存里有名字的，直接当作「已查到」：之后只补缓存里没有的那几个（新装的应用等）。
+    // 以前缓存只用来显示、不算「已查到」，结果每次进页面都把全部应用重扫一遍
+    // （全量 dumpsys package 几 MB 输出 + 逐个查询），一进应用页就卡、下方一片空白
+    const NAMECACHE='ksu_adblock_names';
+    let cobj={};
+    try{cobj=JSON.parse(localStorage.getItem(NAMECACHE)||'{}')||{}}catch(e){cobj={}}
+    for(const p of pk){const n=cobj[p];if(n&&typeof n==='string'&&n!==p)info[p]=n}
+    const disp=p=>info[p]||BUILTIN_NAMES[p]||p;
+    const pk_has={}; for(const p of pk) pk_has[p]=1;
+    // 第一步：先渲染（缓存有名字显示中文名，没有先显示包名）——页面立刻能滑能选，不卡
+    const render=()=>{APPS=pk.map(p=>({p,n:disp(p)}));APPS.forEach(a=>NAME[a.p]=a.n);pEx.init();pMon.init();pSkip.init();};
+    render();await tick();
+    // 有一个加一个：后台每查到一批名字，立刻只改对应行的文字（不整页重绘，不卡）
+    const paint=ps=>{for(const p of ps){const nm=info[p];if(!nm||nm===p)continue;
+      for(const sel of ['#apps','#mapps','#kapps']){
+        const el=document.querySelector(sel+' input[data-p="'+p+'"]');
+        if(el){const cell=el.closest('.row').querySelector('.ell');if(cell&&cell.textContent!==nm)cell.textContent=nm;}
+      }}};
+    // 第二步：只查「还没有名字的」。每批之间停 50 毫秒让页面先画一帧，滑动时不发白
+    const missing=()=>pk.filter(p=>!info[p]||info[p]===p);
+    const canInfo=typeof ksu.getPackagesInfo==='function';
+    let need=missing();
+    if(canInfo&&need.length){
+      for(let i=0;i<need.length;i+=60){
+        const part=need.slice(i,i+60);
+        try{JSON.parse(ksu.getPackagesInfo(JSON.stringify(part))).forEach(x=>{
+          if(x&&x.packageName&&x.appLabel)info[x.packageName]=x.appLabel;
+        })}catch(e){}
+        paint(part);
+        if(i+60<need.length)await sleep(50);else await tick();
+      }
+      need=missing();
+    }
+    // 管理器不支持 getPackagesInfo、或还有少量没查到的：用 dumpsys 补。
+    // 全量 dumpsys 很重，只在上面那条路完全没结果时才跑；否则只逐个补前 40 个
+    if(need.length){
+      const parseNames=(text)=>{ for(const line of text.split('\n')){
+        if(!line)continue;const tab=line.indexOf('\t');let pkg,lab;
+        if(tab>0){pkg=line.slice(0,tab).trim();lab=line.slice(tab+1).trim()}
+        else{const k=line.indexOf('|');if(k<=0)continue;pkg=line.slice(0,k).trim();lab=line.slice(k+1).trim()}
+        if(pkg&&lab&&lab.length<48&&pk_has[pkg]&&(!info[pkg]||info[pkg]===pkg))info[pkg]=lab;}};
+      if(!canInfo){try{parseNames(await exec(`sh ${MOD}/scripts/appnames.sh all`,45000))}catch(e){}paint(pk)}
+      // 只补前 8 个：每个包一次 dumpsys，40 个串行要十几秒，这正是「应用页卡死」的主因
+      const still=missing().slice(0,8);
+      if(still.length){try{parseNames(await exec(`sh ${MOD}/scripts/appnames.sh get ${still.join(' ')}`,60000))}catch(e){}paint(still);}
+      render();
+    }
+    // 只把「本机扫描到的真实名字」写进缓存（内置表不进缓存，避免和真实名混淆）
+    try{
+      const obj={};for(const p of pk){if(info[p]&&info[p]!==p)obj[p]=info[p]}
+      if(Object.keys(obj).length) localStorage.setItem(NAMECACHE,JSON.stringify(obj));
+      // 包列表也缓存：下次进应用页先秒出，再后台刷新
+      localStorage.setItem('ksu_apps_cache',JSON.stringify({pk,nm:obj}));
+    }catch(e){}
+    renderCands();
+    try{
+      const named=APPS.filter(a=>a.n&&a.n!==a.p).length;
+      if($('#excnt')) $('#excnt').textContent='已勾选 '+EXC.size+' 个应用'+(named?('（'+named+'/'+APPS.length+' 个已识别中文名）'):'');
+    }catch(e){}
+  }catch(e){
+    APPS_LOADED=false;
+    const msg='<div class="mut" style="padding:8px 0">应用列表加载失败</div><div class="btns"><button class="sec sm" id="appsRetry">重试</button></div>';
+    for(const s of ['#apps','#mapps','#kapps'])$(s).innerHTML=msg;
+    // 以前只提示「请重新进入页面」，用户只能退出重进；现在点一下就能重试
+    const b=$('#appsRetry');
+    if(b)b.onclick=function(){APPS_LOADED=false;loadApps()};
+  }
+}
+
+// 「应用排除」靠前台监听（fgwatch）：排除的应用一到前台就暂停拦截，离开再恢复，不需要 nsenter。
+// 以前看「有没有 nsenter」判这台机器能不能用，没有 nsenter 的机器会误报「无法使用应用排除功能」
+function excText(st){
+  if(st.watcher==='1')return '应用排除 / 开屏跳过的前台监听运行中 ✓';
+  if(st.paused==='1')return '拦截暂停中：你排除的应用正在前台，切回其他应用后自动恢复';
+  return '前台监听未运行：保存「排除的应用」或「开屏跳过」列表后会自动启动';
+}
+$('#sApps').onclick=e=>busy(e.currentTarget,async()=>{
+  // 排除列表交给 guard 管理：列表非空时自动拉起 fgwatch（logcat 事件驱动，比轮询省电）
+  await exec(`echo '${b64([...EXC].join('\n')+'\n')}' | base64 -d > ${DATA}/excluded_apps.txt && sh ${MOD}/scripts/guard.sh ensure`);
+  await sleep(1200);
+  // 保存后立刻回读真实状态（守护是否拉起、勾选数），不要让用户看到进入页面时的旧值
+  try{
+    const st=(await adb.status()).split('\n').reduce((o,l)=>{const i=l.indexOf('=');if(i>0)o[l.slice(0,i)]=l.slice(i+1).trim();return o},{});
+    $('#wstat').textContent=excText(st);
+  }catch(e){}
+  try{const named=APPS.filter(a=>a.n&&a.n!==a.p).length;
+    if($('#excnt'))$('#excnt').textContent='已勾选 '+EXC.size+' 个应用'+(named?('（'+named+'/'+APPS.length+' 个已识别中文名）'):'');}catch(e){}
+  await refresh();toast('已保存（已排除 '+EXC.size+' 个应用）')});
+
+// ---- 应用广告监控 ----
+let CANDS=[],SHOWW=false,CSHOW=40;
+async function monStatus(){
+  const k={};(await exec(`${LS} status`)).split('\n').forEach(l=>{const i=l.indexOf('=');if(i>0)k[l.slice(0,i)]=l.slice(i+1).trim()});
+  $('#tAutoLearn').checked=k.auto==='1';
+  $('#mstat').textContent=(k.daemon==='1'?'自动监控运行中':'自动监控未运行（保存并扫描会启动）')+' · 监控 '+(k.monitored||0)+' 个应用 · 已学习 '+(k.learned||0)+' 个域名 · 上次扫描：'+(k.scanned==='never'||!k.scanned?'从未':k.scanned)
+    +(k.unzip==='0'?' · ⚠ 缺少 unzip，只能扫描应用数据':'');
+}
+async function loadCands(){
+  const t=await exec(`${LS} candidates`);
+  CANDS=t.split('\n').filter(Boolean).map(l=>{const [d,lv,st,pk]=l.split('|');return{d,lv,st,pk}});renderCands();
+}
+function renderCands(){
+  const seen=new Set();
+  const rows=CANDS.filter(c=>c.st!=='blocked'&&(SHOWW||c.lv==='s'||c.st==='learned')&&!seen.has(c.d)&&seen.add(c.d))
+    .sort((a,b)=>(a.st==='learned')-(b.st==='learned')||(a.lv==='w')-(b.lv==='w')||a.d.localeCompare(b.d));
+  const list=rows.slice(0,CSHOW);
+  $('#cands').innerHTML=list.map(c=>`<div class="row"><div style="min-width:0"><div class="ell">${esc(c.d)}</div>
+    <div class="mut ell">${esc(NAME[c.pk]||c.pk||'')} · ${c.lv==='s'?'高置信广告':'疑似广告/统计'}${c.st==='learned'?' · 已拦截':''}</div></div>
+    <button class="sec sm" data-act="${c.st==='learned'?'unlearn':'learn'}" data-d="${esc(c.d)}">${c.st==='learned'?'撤销':'拦截'}</button></div>`).join('')+
+    (rows.length>CSHOW?`<div class="btns"><button class="sec more">显示更多（还有 ${rows.length-CSHOW} 个）</button></div>`:'')||'<div class="mut" style="padding:8px 0">暂无结果（先选择应用并扫描）</div>';
+  $('#bWeak').textContent=SHOWW?'隐藏疑似广告/统计类':'显示疑似广告/统计类';
+}
+$('#cands').addEventListener('click',async e=>{const b=e.target;
+  if(b.classList.contains('more')){CSHOW+=40;renderCands();return}
+  const d=b.dataset&&b.dataset.d;if(!d||!/^[a-z0-9.-]+$/.test(d))return;
+  await busy(b,async()=>{await exec(`${LS} ${b.dataset.act} ${d}`);toast(b.dataset.act==='learn'?'已拦截 '+d:'已撤销 '+d);await loadCands();await monStatus();await refresh()})});
+// 批量拦截（v2.5 有，迭代中丢失）：一次处理所有「还没拦截」的候选，只重建一次规则
+$('#bBulkS').onclick=e=>busy(e.currentTarget,async()=>{
+  const r=kv(await exec(`${LS} learnall s`,120000));
+  await loadCands();await monStatus();await refresh();
+  const n=Number(r.added||0);
+  toast(n?('已批量拦截 '+n+' 个高置信域名'):'没有新的高置信候选','ok');
+});
+$('#bBulkAll').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('把当前列表里所有「未拦截」的候选（含疑似广告/统计类）都加入拦截？\n\n疑似类可能误杀，建议先只点「批量拦截高置信」。'))return;
+  const r=kv(await exec(`${LS} learnall all`,120000));
+  await loadCands();await monStatus();await refresh();
+  const n=Number(r.added||0);
+  toast(n?('已批量拦截 '+n+' 个域名'):'没有新的候选','ok');
+});
+$('#bUnAll').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('撤销全部学习？\n\n会清空所有由「应用广告监控」学会的域名并重新生成规则，内置规则源不受影响。'))return;
+  await exec(`${LS} unlearnall`,120000);
+  await loadCands();await monStatus();await refresh();
+  toast('已撤销全部学习','ok');
+});
+$('#bUndo').onclick=e=>busy(e.currentTarget,async()=>{
+  const r=(await exec(`${LS} undo`,120000)).trim();
+  await loadCands();await monStatus();await refresh();
+  toast(r.indexOf('undone=')===0?('已撤销 '+(r.split('=')[1]||'')):'没有可撤销的操作',r.indexOf('undone=')===0?'ok':'warn');
+});
+$('#bWeak').onclick=e=>busy(e.currentTarget,()=>{SHOWW=!SHOWW;renderCands();
+  toast(SHOWW?'显示疑似广告/统计类':'只看高置信广告','ok')});
+$('#tAutoLearn').addEventListener('change',async e=>{
+  const t=e.target, on=t.checked;
+  if(!await ask((on?'开启':'关闭')+'自动拦截高置信广告域名？\n\n'+(on?'监控扫描到的高置信广告域名会直接加入拦截。':'只做记录，需要你手动在下方列表里点「拦截」。'))){t.checked=!on;return}
+  try{await exec(`${LS} auto ${on?1:0}`);toast(on?'已开启自动拦截':'已关闭自动拦截（仅记录，需手动拦截）','ok')}
+  catch(x){t.checked=!on;toast('操作失败','bad')}});
+async function runScan(){
+  const log=$('#mlog');log.hidden=false;log.textContent='正在开始…';
+  await exec(`: > ${DATA}/learn.log; (${LS} scanall > ${DATA}/learn.log 2>&1 </dev/null &)`);
+  for(let i=0;i<360;i++){await sleep(1500);const t=await exec(`cat ${DATA}/learn.log`);
+    if(t!==log.textContent){log.textContent=t;log.scrollTop=log.scrollHeight}if(t.includes('DONE'))break}
+  await loadCands();await monStatus();await refresh();toast('扫描完成');
+}
+$('#sMon').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!MON.size){
+    // 一个都没选 = 停止监控：清空监控列表、候选和已学域名，界面下方的结果跟着消失
+    if(!await ask('没有勾选任何应用。\n\n保存后会停止应用广告监控，并清空下面「发现的广告域名」列表和已学习的结果。继续？'))return;
+    await exec(`${LS} clearall`);
+    // 扫描日志、候选区都要一起清掉：以前只清了数据，日志框还显示上次的扫描结果
+    try{
+      const lg=$('#mlog');if(lg){lg.hidden=true;lg.textContent=''}
+      const sp=$('#spcand');if(sp)sp.innerHTML=''
+      CANDS=[];renderCands();
+    }catch(e){}
+    await loadCands();await monStatus();await refresh();
+    toast('已停止监控并清空扫描结果','ok');
+    return;
+  }
+  await exec(`echo '${b64([...MON].join('\n')+'\n')}' | base64 -d > ${DATA}/monitor_apps.txt && ${LS} apply`);
+  await runScan()});
+$('#bScan').onclick=e=>busy(e.currentTarget,async()=>{if(!MON.size){toast('请先选择并保存要监控的应用');return}await runScan()});
+
+// ---- 拦截统计 ----
+const kv=t=>{const o={};t.split('\n').forEach(l=>{const i=l.indexOf('=');if(i>0)o[l.slice(0,i)]=l.slice(i+1).trim()});return o};
+const fmt=n=>Number(n||0).toLocaleString();
+const DOW=['日','一','二','三','四','五','六'];
+const dayKey=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+async function loadStats(){
+  // 先用 refresh() 已经拿到的数据立刻渲染（零额外往返），不再等两条命令
+  const k={total:HOMEK.st_total,today:HOMEK.st_today,skips:HOMEK.st_skips,
+    st_days_rows:HOMEK.st_days_rows};
+  // st_days 为空 = 后端没读到历史文件，不能当成「有数据但都是 0」；
+  // 这时退回用 stats.sh days 再拉一次（并提示实际天数）
+  if(HOMEK.st_days!==undefined && String(HOMEK.st_days||'').trim()!==''){
+    const days={};(HOMEK.st_days||'').split(';').forEach(x=>{const t=x.split(':');if(t[0])days[t[0]]=Number(t[1])||0});
+    // 先用 home 带回的数字画（零往返）：这三个数是用户最关心的，立刻可见
+    paintStats(k,days);
+    // 运行状态（统计守护是否在跑）不阻塞数字；延后再补，避免首屏再排一条命令
+    setTimeout(async()=>{
+      try{
+        const st=kv(await exec(`${STS} status`));
+        k.ipt=st.ipt;k.running=st.running;
+        paintStats(k,days);
+      }catch(e){}
+    },1200);
+    return;
+  }
+  const [st,dy]=await Promise.all([exec(`${STS} status`),exec(`${STS} days`)]);
+  const kk=kv(st);
+  const days={};dy.split('\n').forEach(l=>{const p=l.trim().split(/\s+/);if(p[0])days[p[0]]=Number(p[1])||0});
+  paintStats(kk,days);
+}
+function paintStats(k,days){
+  $('#stTotal').textContent=fmt(k.total);$('#stToday').textContent=fmt(k.today);$('#stSkip').textContent=fmt(k.skips);
+  const arr=[];for(let i=6;i>=0;i--){const d=new Date(Date.now()-i*864e5);arr.push({n:days[dayKey(d)]||0,w:i===0?'今':DOW[d.getDay()]})}
+  const mx=Math.max(1,...arr.map(x=>x.n));
+  const bars=$('#stBars');
+  if(bars)bars.classList.remove('wait');
+  bars.innerHTML=arr.map((x,i)=>`<div class="col"><div class="v">${x.n?fmt(x.n):''}</div><div class="track"><div class="b${i===6?' now':''}" style="height:${Math.max(4,Math.round(x.n/mx*100))}%"></div></div><div class="w">${x.w}</div></div>`).join('');
+  // ipt 还没查到时不要武断说「不可用」：以前缓存/首帧没有该字段就误报红字
+  const note=$('#stNote');
+  if(note){
+    // 显示实际有记录的天数：如果是 1 天，说明历史确实没了（不是渲染问题）
+    const rows=Number(k.st_days_rows||0);
+    const span=rows>1?(' · 历史 '+rows+' 天'):'';
+    if(k.ipt==='1')note.textContent=(k.running==='1'?'统计运行中 · 最近 7 天':'统计未运行（重启后自动启动）')+span;
+    else if(k.ipt==='0')note.textContent='⚠ 统计不可用：缺少 iptables 或权限不足'+span;
+    else note.textContent='统计运行中 · 最近 7 天'+span;
+  }
+}
+$('#bStReset').onclick=async e=>{const b=e.currentTarget;if(!await ask('清空累计拦截统计？此操作不可恢复。'))return;
+  await busy(b,async()=>{await exec(`${STS} reset`);await loadStats();toast('统计已清零')})};
+// 定时刷新：home 一条就带回规则数+统计+暂停态，够画首页了，不再额外调 loadStats。
+// 两个关键条件避免和用户操作抢命令队列（用户反馈：点了没反应，过一会才行）：
+//   · __op 非空 = 有按钮操作在跑，跳过本轮
+//   · 页面隐藏不跑
+setInterval(async()=>{
+  if(curTab!=='home'||document.hidden)return;
+  if(__op)return;                    // 有操作在执行，别插队
+  try{await refresh();await loadStats()}catch(e){}
+},30000);
+
+// ---- 开屏广告自动跳过 ----
+async function skipStatus(){
+  const k=kv(await exec(`${KS} status`));
+  // 把「跳过一直是 0」的真实原因直接说清楚，别让用户猜
+  const WHY={
+    'no-apps':'还没勾选要跳过的应用，先在上面选几个再点「保存」',
+    'not-triggered':'已选应用但从没触发过：前台监听没起来，重启一次或检查是否被系统省电限制',
+    'not-found':'能触发，但没在界面上找到「跳过」按钮，可在下方自定义规则里加关键词或坐标',
+    'working':'正常工作',
+    'unknown':'状态未知，点「查看最近记录」看日志'
+  };
+  let s=(k.daemon==='1'?'自动跳过运行中':'自动跳过未运行')
+    +' · 已选 '+(k.apps||0)+' 个应用'
+    +' · 已跳过 '+(k.skips||0)+' 次';
+  if(k.events==='0') s+=' · ⚠ 无法读取前台事件';
+  if(k.ui==='0') s+=' · ⚠ 缺少 uiautomator';
+  const w=WHY[k.why];
+  if(w && k.why!=='working') s+='\n'+w;
+  $('#kstat').textContent=s;
+}
+async function loadSkipRules(){$('#krules').value=await exec(`cat ${DATA}/skip_rules.txt`)}
+$('#sSkip').onclick=e=>busy(e.currentTarget,async()=>{
+  const body=SKIP.size?[...SKIP].join('\n')+'\n':'';
+  // 开屏跳过与「应用排除」共用同一条 logcat 事件流（fgwatch），交给 guard 统一拉起
+  await exec(`echo '${b64(body)}' | base64 -d > ${DATA}/skip_apps.txt && sh ${MOD}/scripts/guard.sh ensure`);
+  await sleep(600);await skipStatus();toast('已保存（'+SKIP.size+' 个应用）')});
+$('#sKR').onclick=e=>busy(e.currentTarget,async()=>{await exec(`echo '${b64($('#krules').value)}' | base64 -d > ${DATA}/skip_rules.txt`);toast('规则已保存')});
+$('#bKLog').onclick=e=>busy(e.currentTarget,async()=>{const t=(await exec(`${KS} log`)).trim();const p=$('#klog');p.hidden=false;p.textContent=t||'暂无记录'});
+// ---- 开屏广告缓存锁定 ----
+async function splashStatus(){
+  const k=kv(await exec(`${SP} status`));
+  $('#sstat').textContent=(k.enabled==='1'?'已开启（开机自动补锁）':'未开启')
+    +' · '+(k.chattr==='1'?'chattr 可用':'⚠ chattr 不可用，锁定会退回空文件占位')
+    +' · 规则 '+(k.rules||0)+' 条 · 已锁定 '+(k.locked||0)+' 个 · 上次锁定：'+(k.applied==='never'||!k.applied?'从未':k.applied);
+}
+// 开屏规则列表：48 条，默认只显示前 8 条（已锁定的优先），
+// 其余点「显示更多」分批展开。以前一次渲染 48 行，展开后一屏拉不完，
+// 而且每次都重排整页（用户反馈「展开以后很长」）。
+let SPL_ALL=[],SPL_SHOW=8;
+function paintSplash(){
+  const box=$('#splist');
+  // 已锁定的排前面，其次是本机已装的，最后是没装的
+  const sorted=SPL_ALL.slice().sort((a,b)=>{
+    const rank=x=>x.st==='已锁定'||x.st==='已锁定·弱'?0:(x.st==='未安装'?2:1);
+    return rank(a)-rank(b);
+  });
+  const list=sorted.slice(0,SPL_SHOW);
+  const rest=sorted.length-list.length;
+  box.innerHTML=list.length?list.map(x=>`<div class="row"><div style="min-width:0"><div class="ell">${esc(NAME[x.p]||BUILTIN_NAMES[x.p]||x.p)}</div>
+    <div class="mut ell">${esc(x.r)}</div></div>
+    ${x.st==='未安装'?'<span class="mut" style="font-size:12px;flex:none">未安装</span>':`<button class="sec sm" data-p="${esc(x.p)}" data-r="${esc(x.r)}" data-st="${esc(x.st)}">${x.st==='已锁定'||x.st==='已锁定·弱'?'解除':'锁定'}</button>`}</div>`).join('')
+    +(rest>0?`<div class="btns"><button class="sec more" id="splMore">显示更多（还有 ${rest} 条）</button></div>`:'')
+    :'<div class="mut" style="padding:8px 0">暂无规则</div>';
+  if(list.length)box.classList.add('has-rows');else box.classList.remove('has-rows');
+}
+async function loadSplash(){
+  const t=await exec(`${SP} list`);
+  SPL_ALL=t.split('\n').filter(Boolean).map(l=>{const[p,r,st]=l.split('|');return{p,r,st}});
+  SPL_SHOW=8;
+  paintSplash();
+}
+document.addEventListener('click',e=>{
+  if(e.target&&e.target.id==='splMore'){SPL_SHOW+=16;paintSplash()}
+});
+$('#splist').addEventListener('click',async e=>{
+  if(e.target&&e.target.id==='splMore'){SPL_SHOW+=16;paintSplash();return}
+  const b=e.target;if(!b.dataset||!b.dataset.p||b.dataset.st==='未安装')return;
+  await busy(b,async()=>{
+    if(b.dataset.st==='已锁定'||b.dataset.st==='已锁定·弱'){await exec(`${SP} unlock ${b.dataset.p} ${b.dataset.r}`);toast('已解除 '+b.dataset.r)}
+    else{
+      // 回读真实状态再提示：以前不看结果，锁不上也说「已锁定」
+      await exec(`${SP} apply ${b.dataset.p}`);
+      const t=await exec(`${SP} list`,60000);
+      const pre=b.dataset.p+'|'+b.dataset.r+'|';
+      const row=t.split('\n').find(l=>l.startsWith(pre));
+      const st=row?row.slice(pre.length).split('|')[0]:'';
+      toast(st==='已锁定'||st==='已锁定·弱'?'已锁定 '+b.dataset.r:('没能锁定 '+b.dataset.r+'（'+(st||'状态未知')+'）'),st==='已锁定'||st==='已锁定·弱'?'ok':'warn');
+    }
+    if(_spOpen)await loadSplash();await splashStatus()})});
+// 通用折叠：点按钮直接展开/收起，不弹确认；展开时才加载数据
+function bindFold(btnId,bodyId,onOpen){
+  const b=$(btnId);if(!b)return;
+  let open=false,loaded=false;
+  b.onclick=()=>{
+    open=!open;
+    const body=$(bodyId);if(body)body.hidden=!open;
+    const label=b.dataset.label||b.textContent.replace(/^收起/,'展开');
+    b.dataset.label=label;
+    b.textContent=open?label.replace(/^展开/,'收起'):label;
+    if(open&&!loaded&&onOpen){loaded=true;Promise.resolve().then(onOpen).catch(()=>{loaded=false})}
+  };
+}
+bindFold('#srcToggle','#srcBody',()=>{loadSources()});
+// 测试下载线路：并行测各镜像，把最快几条记住，之后更新优先用它们
+$('#bProbe').onclick=e=>busy(e.currentTarget,async()=>{
+  const box=$('#plog');box.hidden=false;box.textContent='正在测试下载线路（并行，每条最多 8 秒）…';
+  const t=await exec(`${SH} probe`,120000);
+  box.textContent=t||'（无输出）';
+  const ok=/已记住最快的线路/.test(t);
+  toast(ok?'已记住最快线路，下次更新会优先使用':'没有可用线路，请检查网络或 VPN',ok?'ok':'warn');
+});
+bindFold('#exToggle','#exBody',()=>{loadApps()});
+bindFold('#mToggle','#mBody',()=>{renderCands()});
+bindFold('#kToggle','#kBody',()=>{loadSkipRules()});
+bindFold('#plToggle','#plBody',()=>{loadPathlock()});
+// 开屏列表默认不渲染（48 条 + 说明很重），点「展开」才加载
+let _spOpen=false,_spLoaded=false;
+$('#sToggle').onclick=e=>{
+  _spOpen=!_spOpen;
+  const body=$('#spBody');
+  body.hidden=!_spOpen;
+  e.currentTarget.textContent=_spOpen?'收起规则与操作':'展开规则与操作（48 条）';
+  if(_spOpen&&!_spLoaded){_spLoaded=true;loadSplash().catch(()=>{_spLoaded=false})}
+};
+$('#sEnable').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('开启开屏缓存锁定？\n\n会把规则里 48 个 App 的广告缓存目录清空并设为不可变，App 写不进广告素材。\n\n⚠ App 更新或重装前先点「关闭并全部解锁」，否则会更新失败。'))return;
+  const r=(await exec(`${SP} enable`,180000)).trim();
+  if(_spOpen)await loadSplash();await splashStatus();toast('已开启并锁定 '+(r.replace('locked=','')||0)+' 个目录','ok')});
+$('#sDisable').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('关闭开屏缓存锁定并解锁全部目录？'))return;
+  await exec(`${SP} disable`,180000);if(_spOpen)await loadSplash();await splashStatus();toast('已关闭并全部解锁','ok')});
+$('#sApply').onclick=e=>busy(e.currentTarget,async()=>{
+  const before=Number(kv(await exec(`${SP} status`,30000)).locked||0);
+  const r=(await exec(`${SP} apply`,120000)).trim();
+  const n=Number((r.replace('locked=','')||0).trim())||0;
+  if(_spOpen)await loadSplash();await splashStatus();
+  // 「已锁定 N 个」是现在锁着的目录总数（App 装了但目录还没建的，会建一个空目录锁上，也算）。
+  // 只有总数为 0 才是规则里的 App 本机都没装；总数没变只是说明本来就都在锁定中
+  const added=Math.max(0,n-before);
+  toast(n===0?'规则里的 App 本机都没装，没有可锁的目录。可以点「扫描新增候选」找本机的广告缓存目录'
+    :added>0?'已锁定 '+n+' 个缓存目录（这次新锁上 '+added+' 个）'
+    :n+' 个缓存目录本来就在锁定中',
+    n>0?'ok':'warn')});
+$('#sDisc').onclick=e=>busy(e.currentTarget,async()=>{
+  const box=$('#spcand');box.innerHTML='<div class="mut" style="padding:8px 0">正在扫描（只扫规则表里的 App，最多 1 分钟）…</div>';
+  await exec(`: > ${DATA}/discover.log; (${SP} discover > ${DATA}/discover.log 2>&1 </dev/null &)`);
+  let t='';
+  for(let i=0;i<45;i++){await sleep(1500);t=await exec(`cat ${DATA}/discover.log`);if(t.trim())break}
+  const rows=t.split('\n').filter(Boolean).map(l=>{const[p,r,kb]=l.split('|');return{p,r,kb:Number(kb)||0}});
+  box.innerHTML=rows.length?`<h2 style="margin-top:14px">新发现的候选</h2>`+rows.map(x=>`<div class="row"><div style="min-width:0"><div class="ell">${esc(NAME[x.p]||BUILTIN_NAMES[x.p]||x.p)}</div>
+    <div class="mut ell">${esc(x.r)} · ${x.kb}KB</div></div><button class="sec sm" data-add="${esc(x.p)}" data-rel="${esc(x.r)}">添加</button></div>`).join('')
+    :'<div class="mut" style="padding:8px 0">没有发现新的广告缓存目录</div>';
+  toast('扫描完成：'+rows.length+' 个候选')});
+$('#spcand').addEventListener('click',async e=>{const b=e.target;if(!b.dataset||!b.dataset.add)return;
+  await busy(b,async()=>{await exec(`${SP} add ${b.dataset.add} ${b.dataset.rel}`);await exec(`${SP} apply ${b.dataset.add}`);
+    toast('已添加并锁定');$('#spcand').innerHTML='';if(_spOpen)await loadSplash();await splashStatus()})});
+
+// ---- 实时域名观察 ----
+async function observeStatus(){
+  const k=kv(await exec(`${OB} status`));
+  let s=(k.running==='1'?'观察运行中':'观察未运行')+' · '+(k.enabled==='1'?'开机自动启动已启用':'未启用（点「开启观察」才会记录）')+' · 已记录 '+(k.observed||0)+' 个域名';
+  if(k.binary==='0')s='⚠ 本机架构（'+(k.abi||'?')+'）没有采集组件';
+  else if(k.error)s+=' · '+(k.error.length>60?k.error.slice(0,60)+'…':k.error);
+  $('#ostat').textContent=s;
+}
+async function loadObserve(){
+  const t=await exec(`${OB} top 20`);
+  const rows=t.split('\n').filter(Boolean).map(l=>{const[d,b,c]=l.split('|');return{d,b:b==='1',c:Number(c)||0}});
+  $('#otop').innerHTML=rows.length?rows.map(x=>`<div class="row"><div style="min-width:0"><div class="ell">${esc(x.d)}</div>
+    <div class="mut ell">${x.c} 次${x.b?' · 已在规则内':''}</div></div><button class="sec sm" data-blk="${esc(x.d)}">拉黑</button></div>`).join('')
+    :'<div class="mut" style="padding:8px 0">暂无记录（开启观察后多刷几个 App）</div>';
+}
+$('#otop').addEventListener('click',async e=>{const b=e.target;if(!b.dataset||!b.dataset.blk)return;
+  const d=b.dataset.blk;if(!/^[a-z0-9.-]+$/.test(d))return;
+  if(!await ask('把 '+d+' 加入黑名单？\n\n注意：这里列的是「观察到的全部域名」，不是广告域名。如果它是内容 CDN（比如 alipayobjects、taobao 这类），拦了 App 可能图片视频加载失败。'))return;
+  await busy(b,async()=>{await exec(`echo '${b64(d+'\n')}' | base64 -d >> ${DATA}/blacklist.txt && ${SH} rebuild`);
+    toast('已加入黑名单并生效：'+d);await loadObserve();await refresh()})});
+$('#oStart').onclick=e=>busy(e.currentTarget,async()=>{await exec(`${OB} enable`);await sleep(600);await observeStatus();await loadObserve();toast('已开启观察')});
+$('#oStop').onclick=e=>busy(e.currentTarget,async()=>{await exec(`${OB} disable`);await observeStatus();toast('已停止观察')});
+$('#oClear').onclick=e=>busy(e.currentTarget,async()=>{await exec(`${OB} clear`);await loadObserve();await observeStatus();toast('已清空')});
+
+// ---- 系统广告开关 ----
+// 两组功能各自独立：系统广告开关（miui/统计）和 XSOF 组件分别显示、分别开关，
+// 状态一律按真实状态算（关了几个开关 / 禁用了几个组件），不再只看「有没有记录」
+async function sysStatus(){
+  const k=kv(await exec(`${SY} status`));
+  const off=Number(k.sysad_off||0);
+  if(k.miui!=='1'){
+    $('#systat').textContent='非 MIUI / HyperOS（'+(k.miui_version||'-')+'），系统广告开关不适用';
+  }else{
+    const ana=k.analytics==='disabled'?'已停用'
+      :(k.analytics==='absent'?'本机没有此项'
+      :(k.analytics==='enabled'?'未停用':'状态未知'));
+    // 总数按「本机真实存在的项」算：HyperOS 上主题广告页面组件常常不存在，
+    // 固定 /3 会一直显示 2/3，让用户误以为没关干净
+    const tot=Number(k.sysad_total||3);
+    const tc=k.theme_ad_comp||'';
+    $('#systat').textContent=(off>=tot&&tot>0?'已关闭':'未关闭')+'（'+off+'/'+tot+'）'
+      +' · 系统广告总开关 '+(k.passport==='OFF'?'已关':'未关')
+      +' · 主题广告 '+(k.theme_ad==='false'?'已关':'未关')
+      +(tc==='absent'?'':' · 主题广告页面 '+(tc==='disabled'?'已禁':'未禁'))
+      +(k.analytics==='absent'?'':' · 统计组件 '+ana);
+  }
+  // XSOF 组件状态（移植自 XSOF Free）
+  const xs=$('#xsofstat');
+  if(xs){
+    const pres=Number(k.xsof_present||0), dis=Number(k.xsof_disabled||0);
+    if(pres===0) xs.textContent='本机没有 XSOF 组件（非小米 HyperOS，此项不适用）';
+    else if(dis>=pres) xs.textContent='已禁用全部 '+dis+' 个采集组件 · 行为库：'+(k.xsof_db||'无');
+    else if(dis>0) xs.textContent='部分禁用：'+dis+'/'+pres+' 个 · 行为库：'+(k.xsof_db||'无');
+    else xs.textContent='未禁用（'+pres+' 个采集组件在运行） · 行为库：'+(k.xsof_db||'无');
+  }
+}
+$('#sysOff').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('只关闭系统广告开关并停用小米统计组件？\n\n不会动 XSOF 涉诈检测组件（那个有单独的按钮）。'))return;
+  const r=await execR(`${SY} off`,60000);
+  await sysStatus();
+  if(r.code!==0){toast('没有成功：'+(r.out||'执行失败（可能需要 Root 授权）'),'bad');return}
+  // 脚本逐项报告失败（fail=xxx）：直接告诉用户哪一项没成，不再追加「已关闭」
+  const _failLines=(r.out||'').split('\n').filter(x=>x.startsWith('fail='));
+  if(_failLines.length){toast('部分设置失败：'+_failLines.join('；'),'warn');return}
+  const k=kv(await exec(`${SY} status`,30000));
+  const _o=Number(k.sysad_off||0), _t=Number(k.sysad_total||3);
+  toast(_o>=_t&&_t>0?'系统广告已关闭，建议重启一次':'只改了一部分（'+_o+'/'+_t+'），可能被系统限制，建议重启后再试',
+    _o>=_t&&_t>0?'ok':'warn')});
+$('#sysOn').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('恢复系统广告开关和统计组件？\n\n只恢复这一项，XSOF 组件保持你现在选择的状态。'))return;
+  const r=await execR(`${SY} on`,60000);
+  await sysStatus();
+  toast(r.code===0?'系统广告已恢复':'恢复失败：'+(r.out||'执行失败'),r.code===0?'ok':'bad')});
+$('#xsofOff').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('只禁用小米 XSOF 涉诈检测组件？\n\n会禁用组件并清空本地行为库，不影响上面的系统广告开关。代价：AI 换脸/反诈预警失效，手机管家个别页面可能报错。'))return;
+  const rr=await execR(`${SY} xsof-off`,60000), r=(rr.out||'').trim();
+  await sysStatus();
+  if(rr.code!==0){toast('XSOF 操作失败：'+(r||'执行失败'),'bad');return}
+  const m=r.match(/失败\s+(\d+)\s*个/), f=m?Number(m[1]):0;
+  toast(r||'XSOF 已处理',f?'warn':'ok')});
+// XSOF 自己的恢复入口：以前只能靠「全部恢复」连带恢复，和系统广告开关绑在一起
+$('#xsofOn').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('恢复 XSOF 涉诈检测组件？\n\n只恢复这一项，不影响上面的系统广告开关。'))return;
+  const r=(await execR(`${SY} xsof-on`,60000));
+  await sysStatus();toast(r.code===0?'已恢复':('恢复失败：'+(r.out||'执行失败')),r.code===0?'ok':'bad')});
+$('#xsofPurge').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('清空本地行为库？\n\n会删除 fraud_detection_data.db（截图/录屏/装机记录），无法恢复。'))return;
+  const r=(await execR(`${SY} xsof-purge`,30000)).out.trim();
+  await sysStatus();toast(r||'已清空','ok')});
+
+// ---- 从其他模块导入规则 ----
+async function impStatus(){
+  const k=kv(await exec(`${IM} status`));
+  $('#impstat').textContent='已导入 '+(k.imported||0)+' 条 · 可导入来源 '+(k.sources||0)+' 个';
+}
+async function impScan(){
+  const t=await exec(`${IM} scan`,60000);
+  const rows=t.split('\n').filter(Boolean).map(l=>{const[id,nm,n,f]=l.split('|');return{id,nm,n:Number(n)||0,f}});
+  $('#implist').innerHTML=rows.length?rows.map(x=>`<div class="row"><div style="min-width:0"><div class="ell">${esc(x.nm)}</div>
+    <div class="mut ell">${x.n} 条 · ${esc(x.id)}</div></div></div>`).join('')
+    :'<div class="mut" style="padding:8px 0">没找到可导入的模块规则</div>';
+  toast('发现 '+rows.length+' 个来源');
+  await impStatus();
+}
+$('#impScan').onclick=e=>busy(e.currentTarget,impScan);
+$('#impApply').onclick=e=>busy(e.currentTarget,async()=>{
+  const r=(await exec(`${IM} apply`,120000)).trim();
+  await exec(`${SH} rebuild`);
+  await impScan();await refresh();toast('已导入 '+(r.replace('imported=','')||0)+' 条并生效')});
+$('#impClear').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('清空从其他模块导入的规则？'))return;
+  await exec(`${IM} clear`);await exec(`${SH} rebuild`);await impScan();await refresh();toast('已清空')});
+
+// ---- 本地广告路径锁定 ----
+async function plStatus(){
+  const k=kv(await exec(`${PL} status`));
+  let s=(k.enabled==='1'?'已开启':'未开启')+' · 规则 '+(k.total||0)+' 条 · 已锁定 '+(k.locked||0)+' 个 · 本机存在 '+(k.existing||0)+' 个';
+  // 关键提示：锁定是 chattr 写在磁盘上的，关掉首页「启用拦截」或禁用模块都不会解开
+  const lk=Number(k.locked||0);
+  if(lk>0){
+    s+='\n⚠ 锁定写在磁盘上，关掉「启用拦截」或禁用模块都不会解开。某个 App 下载/存图异常时，点下面的「全部解锁」。';
+  }
+  $('#plstat').textContent=s;
+}
+async function loadPathlock(){
+  const box=$('#pllist');
+  box.classList.remove('has-rows');
+  box.innerHTML='<div class="mut" style="padding:8px 0">加载中…</div>';
+  let t='';
+  try{t=await exec(`${PL} list 20`)}catch(e){
+    box.innerHTML='<div class="mut" style="padding:8px 0">读取失败：'+(e&&e.message||e)+'</div>';return}
+  const rows=t.split('\n').filter(Boolean).map(l=>{const[p,st]=l.split('|');return{p,st}});
+  if(rows.length){
+    box.classList.add('has-rows');
+    box.innerHTML=rows.map(x=>`<div class="row"><div style="min-width:0"><div class="ell">${esc(x.p)}</div>
+      <div class="mut ell">${esc(x.st)}</div></div></div>`).join('')+'<div class="mut" style="padding:6px 0">（只显示前 20 条）</div>';
+  }else{
+    box.innerHTML='<div class="mut" style="padding:8px 0">没有已锁定的路径</div>';
+  }
+}
+$('#plOn').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('开启路径锁定？\n\n会清空内置清单里的广告缓存路径并设为不可变（默认已排除夸克网盘），部分 App 的缓存会被清掉。'))return;
+  // enable 只锁固定清单；逐 App 通配模式（ALOG / splash_* 等）要另外锁，
+  // 以前只有开机脚本会跑，用户点「开启」后这些目录要等下次开机才锁上
+  await exec(`${PL} enable`,180000);
+  const r=(await exec(`${PL} lockapps`,180000)).trim();
+  await plStatus();await loadPathlock();toast('已锁定 '+(r.replace('locked=','')||0)+' 个路径','ok')});
+$('#plOff').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('解锁全部路径并恢复权限？'))return;
+  await exec(`${PL} disable`,180000);await plStatus();await loadPathlock();toast('已全部解锁')});
+// 排除名单：读写模块内的 rules/pathlock.exclude.txt，用户不用进文件管理器
+const PLEX=`${MOD}/rules/pathlock.exclude.txt`;
+async function loadPlExc(){
+  try{const t=(await exec(`grep -v '^[[:space:]]*#' ${PLEX} 2>/dev/null`)).trim();$('#plexc').value=t||''}catch(e){$('#plexc').value=''}
+}
+$('#plExSave').onclick=e=>busy(e.currentTarget,async()=>{
+  const v=$('#plexc').value;
+  await exec(`echo '${b64(v)}' | base64 -d > ${PLEX}`);
+  if(!await ask('已保存排除名单。要现在「全部解锁 → 开启锁定」让它生效吗？\n\n（夸克网盘等被排除的 App 会立刻恢复下载）'))return;
+  await exec(`${PL} disable`,180000);
+  await exec(`${PL} enable`,180000);
+  await plStatus();await loadPathlock();toast('排除名单已生效','ok')});
+
+// ---- 组件上传拦截 ----
+async function fwStatus(){
+  const k=kv(await exec(`${FW} status`));
+  if(k.backend==='none'){$('#fwstat').textContent='⚠ 本机没有可用的防火墙后端（iptables / nft 都不可用）';return}
+  const mode=k.mode==='all'?'全拦':'端口 '+(k.ports||'80/443').replace(/ /g,'/');
+  // 把「已建立规则的次数」也显示出来（status 早就输出 count，界面一直没用）
+  const cnt=Number(k.count||0);
+  $('#fwstat').textContent=(k.enabled==='1'?'拦截运行中':'未开启')+' · '+(k.present||0)+'/'+(k.targets||0)+' 个目标组件 · '+mode
+    +(cnt>0?' · 已下发 '+cnt+' 次规则':'')
+    +(k.enabled==='1'?' · 开机自动保持':'')+(k.backend==='nft'?' · nftables':'');
+}
+$('#fwOn').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('开启组件上传拦截？\n\n端口模式：只断目标组件对 80/443/8080/8443 的访问（云端上报基本都走这些），互传、投屏、互联照常。'))return;
+  const rr=await execR(`${FW} enable`,60000), r=(rr.out||'').trim();
+  if(r.includes('no-backend')){toast('本机没有可用的防火墙后端（iptables / nft 都不行）','bad');await fwStatus();return}
+  if(rr.code!==0||r.startsWith('fail')){toast('开启失败：'+(r||'防火墙规则没有安装完整'),'bad');await fwStatus();return}
+  await sleep(500);await fwStatus();toast('已开启（开机自动守护）','ok')});
+$('#fwOff').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('关闭拦截并清除所有规则、恢复采集权限？'))return;
+  const rr=await execR(`${FW} disable`,60000), r=(rr.out||'').trim();
+  await fwStatus();
+  if(rr.code!==0||r.startsWith('fail')){toast('关闭/恢复失败：'+(r||'命令执行失败'),'bad');return}
+  toast('已关闭并恢复','ok')});
+
+const TABS=['home','rules','apps','lists'],TITLES={home:'首页',rules:'规则',apps:'应用',lists:'名单'};
+let curTab='home';
+function go(n){
+  curTab=n;
+  // 切页时先给出可见反馈：应用页要跑一堆 shell 命令，慢的时候界面像没反应
+  //（酷安反馈「一点应用界面就卡死，退出重进要等好久」）。这里只改还在「加载中…」的提示，
+  // 数据回来后被各自的渲染覆盖，不额外发命令、不拖慢加载
+  try{
+    const t=$('#tab-'+n);
+    if(t)t.querySelectorAll('.mut[id]').forEach(function(e){
+      if(/^加载中/.test(e.textContent||''))e.textContent='正在读取…（数据多时要几秒）';
+    });
+  }catch(e){}
+  document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('active',s.id==='tab-'+n));
+  document.querySelectorAll('#tabbar [data-tab]').forEach(b=>{const on=b.dataset.tab===n;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});
+  $('#tabbar .ind').style.transform=`translateX(${TABS.indexOf(n)*100}%)`;
+  $('#ttl').textContent=TITLES[n];window.scrollTo(0,0);
+  try{sessionStorage.setItem('tab',n)}catch(e){}
+  // 先把页面切过去（上面已完成），再让状态加载在下一帧跑：
+  // WebView 首次执行这些命令会占住主线程，同步调用会让点击看起来"没反应"
+  const h=window.__tabHooks&&window.__tabHooks[n];
+  if(h)setTimeout(()=>{try{h()}catch(e){}},0);
+}
+document.querySelectorAll('#tabbar [data-tab]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.tab)));
+try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}catch(e){}
+
+(async()=>{
+  try{await F.init()}catch(e){return}
+  // 只有「没有缓存、真的要从零读」时才显示浮条；
+  // 有缓存的话第一帧就能把数字画出来，再挂个"正在读取"只会让人以为卡住（用户反馈）
+  const _hasCache=(HOMEK&&HOMEK.rules!==undefined);
+  let _bootPill=false;
+  if(!_hasCache){
+    pillOn('正在读取模块状态…'); _bootPill=true;
+  }else{
+    // 有缓存：界面已有数据，用顶部细进度条表示"后台正在同步真实状态"，
+    // 不遮挡内容、数据到了立刻消失（用户要求：提示要有，但要真的是在加载）
+    try{$('#busybar').textContent='正在同步模块状态…';pillOn('正在同步模块状态…')}catch(e){}
+    _bootPill=true;
+  }
+  await paint();
+  // 首屏只跑一条 refresh()（它本身就包含 status），先把规则数/开关/状态胶囊填出来。
+  // 其余（规则来源列表、统计、白名单文本框、系统状态）全部等第一帧画完再跑：
+  // 管理器执行界面的命令是逐条串行的，以前 6 组并发其实也是排队，首屏要等它们跑完才像“加载好”。
+  // 无论后面哪一步抛异常，浮条都必须关掉（用户反馈：数据都出来了，
+  // 底下还挂着一条灰色"正在读取模块状态…"）
+  try{
+  // 如果有缓存，先立刻渲染（用户打开瞬间就能看到上次的数字），再后台刷新
+  if(HOMEK.rules!==undefined){
+    // 只用缓存画一帧，不在这里再发一次 refresh（下面会 await 一次，发两遍是白等两条命令）
+    // 用缓存先画一帧（只用真实存在的元素：rules / pill / tEn / tAuto / upd / warn）
+    try{
+      const k=HOMEK;
+      const $r=$('#rules');if($r)$r.textContent=fmt(k.rules);
+      // 状态胶囊要和 refresh() 用同一套判断（关闭 > 暂停 > 生效 > 待挂载），
+      // 否则暂停/关闭时首帧会先显示「已生效」再跳变
+      const $p=$('#pill');
+      if($p){
+        const _pz=(k.paused==='1'||k.suspended==='1');
+        const _lbl=k.enabled==='1'&&!_pz&&k.active==='1'?'已生效'
+                 :(k.enabled!=='1'?'已关闭':(_pz?'已暂停':'待挂载'));
+        $p.textContent=_lbl;
+        $p.className='pill '+((k.enabled==='1'&&!_pz&&k.active==='1')?'on':'off');
+      }
+      const $e=$('#tEn');if($e)$e.checked=k.enabled!=='0';
+      const $a=$('#tAuto');if($a)$a.checked=k.auto==='1';
+      const $u=$('#upd');if($u)$u.textContent='上次更新：'+(k.updated&&k.updated!=='never'?k.updated:'—');
+      const $w=$('#warn');if($w){if(k.active!=='1'&&Number(k.rules||0)>0){$w.textContent=F.warn;$w.hidden=false}else{$w.hidden=true;$w.textContent=''}}
+      // 缓存阶段就让骨架消失，用户第一眼看到的就是数字
+      const $s=$('#skel');if($s)$s.remove();
+      // 统计也先用缓存画
+      if(k.st_total!==undefined){try{paintStats({total:k.st_total,today:k.st_today,skips:k.st_skips},{})}catch(e){}}
+    }catch(e){}
+  }
+  const sk=$('#skel');if(sk)sk.remove();
+  if(_hasCache){
+    // 有缓存：界面已经完整了，命令延后再跑，别在用户刚打开时抢线程。
+    // 浮条等这两步真的完成后再关（现在它是「正在同步」的诚实指示）
+    setTimeout(async()=>{
+      try{await refresh()}catch(e){}
+      if(_bootPill){_bootPill=false;pillOff()}
+    },800);
+    setTimeout(()=>{loadStats().catch(()=>{})},1600);
+    // 兜底：万一命令挂住，最多 12 秒也要收掉，不能一直挂着
+    setTimeout(()=>{if(_bootPill){_bootPill=false;pillOff()}},12000);
+  }else{
+    // 首次安装没有缓存：只能等一次
+    try{await refresh()}catch(e){}
+    try{await loadStats()}catch(e){}
+  }
+  }finally{
+    // 首次（无缓存）：这里就关；
+    // 有缓存：浮条含义是「后台正在同步」，交给 800ms 后的 refresh 完成时关，
+    // 若在这里关掉，提示会一闪即逝（用户正是抱怨"提示没了又不知道在不在加载"）
+    if(!_hasCache && _bootPill){_bootPill=false;pillOff()}
+    const sk2=$('#skel');if(sk2)sk2.remove();
+  }
+  // 其余交给浏览器空闲：用户先看到首页，数字随后补上
+  // 后台任务分散执行：每条命令都会阻塞 JS 线程，扎堆跑就是"点了没反应"
+  let _dq=0;
+  const defer=fn=>setTimeout(()=>{try{fn()}catch(e){}},(++_dq)*450);
+  // 规则来源摘要：等切到「规则」页再拉（启动时省一条命令）
+  defer(suspendStatus);
+  // 应用页「前台监听」状态：直接用 refresh() 已经拿到的 HOMEK，不再多发一条 status
+  defer(()=>{
+    try{const el=$('#wstat');if(el)el.textContent=excText(HOMEK)}catch(e){}
+  });
+  // 白名单/黑名单：等进「名单」页再载（启动时又省 2 条命令）。
+  // 保存前有 __listsLoaded 护栏，不会把没载入的空内容存进去（不会丢数据）。
+  // 应用页各项状态：启动后先在后台各拉一次；进页面时只补「还没成功的」，不重复起进程。
+  // （以前每次进应用页都把这 9 个状态命令重跑一遍，和应用列表抢 CPU，页面下方一片空白）
+  const APP_JOBS={
+    mon:()=>monStatus().then(()=>loadCands()),skip:()=>skipStatus().then(()=>loadSkipRules()),
+    splash:()=>splashStatus(),observe:()=>observeStatus().then(()=>loadObserve()),
+    sys:()=>sysStatus(),imp:()=>impStatus(),pl:()=>plStatus(),fw:()=>fwStatus(),exc:()=>loadPlExc()};
+  const AJ_DONE={},AJ_RUN={};
+  const runJob=k=>{
+    if(AJ_DONE[k]||AJ_RUN[k])return;AJ_RUN[k]=1;
+    Promise.resolve().then(()=>APP_JOBS[k]()).then(()=>{AJ_DONE[k]=1},()=>{}).then(()=>{delete AJ_RUN[k]});
+  };
+  // 【关键】启动时不拉应用页的状态。
+  // 这些任务加起来约 11 条命令，每条都会阻塞 JS 线程几十~几百毫秒，
+  // 全在启动时跑就是「打开后好几秒点不动」（v2.5 没这么多功能，所以没这问题）。
+  // 现在只在真正切到「应用」页时才拉；用户停在首页时一条都不跑。
+  // 应用列表：折叠状态下不主动加载（省一条命令），展开时才拉。
+  // 但「排除的应用」卡的勾选数需要 APPS，所以有缓存时它仍能立刻显示。
+  // 延迟加载：第一次打开「应用」页时才调用耗时的包列表接口，首屏保持流畅
+  window.__tabHooks=window.__tabHooks||{};
+  let plistLoaded=false;
+  window.__tabHooks.apps=()=>{
+    loadApps();
+    // 切到应用页才拉这些状态（启动时不拉）。分批 3 个、间隔 200ms，
+    // 避免一次塞 9 条命令把队列占满、用户点卡片时没反应。
+    (async()=>{
+      const keys=Object.keys(APP_JOBS);
+      for(let i=0;i<keys.length;i+=3){
+        keys.slice(i,i+3).forEach(runJob);
+        await sleep(200);
+      }
+    })();
+    if(plistLoaded)return;
+    plistLoaded=true;
+    (async()=>{try{await loadPathlock()}catch(e){plistLoaded=false}})();
+  };
+  window.__tabHooks.rules=()=>{loadSources().catch(()=>{})};
+  window.__tabHooks.home=()=>{refresh().then(()=>loadStats()).catch(()=>{})};
+  // 兜底：万一首屏那次没成功，进名单页时再补载一次
+  window.__tabHooks.lists=()=>{
+    if(window.__listsLoaded)return;
+    (async()=>{
+      try{
+        const [wl,bl]=await Promise.all([adb.get('wl'),adb.get('bl')]);
+        const a=$('#wl'),b=$('#bl');
+        // 只有还没载入过（空且未标记）才写入，避免覆盖用户正在编辑的内容
+        if(a&&!a.value)a.value=wl;
+        if(b&&!b.value)b.value=bl;
+        window.__listsLoaded=true;
+      }catch(e){window.__listsLoaded=false}
+    })();
+  };
+  // 启动时恢复的标签页发生在 __tabHooks 定义之前，那一跳的钩子没跑到。
+  // 这里按当前页补一次（以前只补了 lists/apps，漏了 rules → 停在规则页时列表空白）。
+  if(curTab&&curTab!=='home'&&window.__tabHooks&&window.__tabHooks[curTab]){
+    try{window.__tabHooks[curTab]()}catch(e){}
+  }
+
+})();
+</script></body></html>

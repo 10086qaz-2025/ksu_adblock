@@ -1,0 +1,46 @@
+# 系统内置监控/反诈组件上报域名（整理自「去广告特别版」，作者 阿灵，源作者 10007）
+# 只取纯域名拦截部分，不含对方的 iptables/APK 替换/清缓存等改动
+# 默认启用；若某 App 因此异常，把域名加进白名单即可
+adv.sec.miui.com
+anva.org.cn
+api.sec.miui.com
+cert.org.cn
+certlab.org
+chanct.com
+china-bestmind.com
+cnvd.org.cn
+data.sec.miui.com
+dm.wo.com.cn
+eps.caict.ac.cn
+fanzha.org.cn
+fhss.com.cn
+flash.sec.miui.com
+fqzpt.com
+fraud-detection.engine.miui.com
+fzapp-test-tyy.gjfzpt.cn
+fzapp.gjfzpt.cn
+fzapph5.gjfzpt.cn
+fzlm.com
+gateway-papa.cloud.weizhi.com
+gjfzpt.cn
+hailiangyun.cn
+hei-tong.com
+hicore-auth.com
+himindtech.com
+i-bestmind.com
+ics-cert.org.cn
+ifcert.cn
+ifcert.com
+ifcert.org.cn
+ixav-cse.avlyun.com
+log.avlyun.sec.intl.miui.com
+logupdate.avlyun.sec.miui.com
+loongteam.com
+obus-cn.dc.heytapmobi.com
+obus-dctech-cn.heytapmobi.com
+oss.gjfzpt.cn
+sdkconf.avlyun.com
+t-bestmind.com
+update.avlyun.sec.miui.com
+virusinfo-cloudscan-cn.heytapmobi.com
+xlmc.sec.miui.com

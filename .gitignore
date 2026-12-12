@@ -1,0 +1,15 @@
+# 打包产物（放 Releases，不进仓库）
+*.zip
+*.zip.sha256
+
+# 编辑器与系统垃圾
+.DS_Store
+*.swp
+*~
+.idea/
+.vscode/
+
+# 临时文件
+*.tmp
+*.bak
+*~

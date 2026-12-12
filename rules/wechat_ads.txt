@@ -1,0 +1,31 @@
+# 微信公众号 / 朋友圈第三方广告（腾讯广点通系）
+#
+# 全部取自模块内置基线 rules/baseline.list 的同名条目（真实规则源，非推测），
+# 只挑明确属于广告投放/广告素材/广告统计的域名。
+#
+# ⚠ 能力边界（务必知道）：
+#   公众号文章【文末/文中的微信自有广告】与正文共用 mp.weixin.qq.com，
+#   广告图片与正文图片共用 mmbiz.qpic.cn（白名单已放行）。
+#   hosts/DNS 层拦不到这类广告，硬拦只会让文章打不开、图片全裂。
+#   本规则只对「接了第三方广点通广告」的内容有效。
+#   要彻底去公众号广告，只能用微信净化类 Xposed 模块或 AdGuard 元素隐藏。
+gdt.qq.com
+c2.gdt.qq.com
+mi.gdt.qq.com
+ii.gdt.qq.com
+v.gdt.qq.com
+v2.gdt.qq.com
+v2mi.gdt.qq.com
+v3.gdt.qq.com
+win.gdt.qq.com
+xc.gdt.qq.com
+rpt.gdt.qq.com
+q.i.gdt.qq.com
+canvas-cdn.gdt.qq.com
+adsmind.gdtimg.com
+public.gdtimg.com
+qzs.gdtimg.com
+review.gdtimg.com
+pgdt.gtimg.cn
+adsfile.qq.com
+adslvfile.qq.com

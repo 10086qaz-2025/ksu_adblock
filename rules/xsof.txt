@@ -1,0 +1,20 @@
+# XSOF Free v4.3.1（作者 dsh）实测的小米涉诈/遥测上报域名
+flash.sec.miui.com
+api.sec.miui.com
+virus-engine.sec.miui.com
+detection-aigc.engine.miui.com
+fraud-detection.engine.miui.com
+dm.wo.com.cn
+tracking.miui.com
+data.sec.miui.com
+eps.caict.ac.cn
+gateway-papa.cloud.weizhi.com
+api.ad.xiaomi.com
+srv.sec.miui.com
+om.tracking.miui.com
+pn-tracking-bak.onetrack.mi.com
+framework.sec.miui.com
+tracking.india.miui.com
+tracking.rus.miui.com
+tracking.eu.miui.com
+tracking.intl.miui.com

@@ -1,0 +1,1262 @@
+#!/system/bin/sh
+SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
+MODDIR=${SELF%/scripts/*}
+DATA=${ADB_DATA:-/data/adb/ksu_adblock}
+LISTS=$DATA/lists
+HOSTS=${ADB_HOSTS:-$MODDIR/system/etc/hosts}
+CONF=$DATA/sources.conf
+WL=$DATA/whitelist.txt
+BL=$DATA/blacklist.txt
+# 规则生成逻辑的版本号：改了 build 的过滤规则就跟着版本号一起加。
+# 升级安装时 customize.sh 发现和手机上记录的不一致，会离线重新生成一次 ——
+# 旧版生成的规则副本不会自己变（例如强制拦截被旧白名单逻辑放行），不重建要等下次更新才换
+BUILDREV=115
+
+BB=
+for p in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/*/bin/busybox; do
+  [ -x "$p" ] && BB=$p && break
+done
+[ -z "$BB" ] && BB=$(command -v busybox 2>/dev/null)
+if [ -n "$BB" ]; then AWK="$BB awk"; else AWK=awk; fi
+# curl 探测：PATH 里没有时试绝对路径，再试 toybox 的 curl 小程序
+# （部分 HyperOS 没有 /system/bin/curl，但有 toybox curl；都没有时才退 busybox wget，
+#   而 busybox wget 拉不动部分代理站——酷安用户实测踩过）
+CURL=""
+if command -v curl >/dev/null 2>&1; then CURL=curl
+else
+  for _c in /system/bin/curl /system_ext/bin/curl /system/bin/toybox; do
+    [ -e "$_c" ] || continue
+    case "$_c" in
+      *toybox) "$_c" curl --help >/dev/null 2>&1 && { CURL="$_c curl"; break; } ;;
+      *) [ -x "$_c" ] && { CURL="$_c"; break; } ;;
+    esac
+  done
+fi
+
+mkdir -p "$LISTS" "$DATA/local"
+# 白名单初始化（修正 v3.9.3~v3.9.4 标记法的反作用：升级时会把用户已有白名单整个覆盖成默认）：
+#   - 已有内容 → 用户数据，绝不覆盖，只补建标记
+#   - 空文件 + 无标记 → 旧版遗留的空文件，铺默认值
+#   - 空文件 + 有标记 → 用户主动清空，尊重，不补
+if [ -s "$WL" ]; then
+  [ -f "$DATA/whitelist.init" ] || : > "$DATA/whitelist.init"
+elif [ ! -f "$DATA/whitelist.init" ] && [ -f "$MODDIR/rules/whitelist.default" ]; then
+  cp -f "$MODDIR/rules/whitelist.default" "$WL" 2>/dev/null
+  : > "$DATA/whitelist.init"
+fi
+touch "$WL" "$BL"
+# 强制拦截清单同理：首次安装（或用户删掉后）自动铺默认值，
+# 否则 XSOF 那 4 个和 10007 冲突的域名会被默认白名单放行，监控拦截失效。
+if [ ! -f "$DATA/force_block.txt" ] && [ -f "$MODDIR/rules/force_block.default" ]; then
+  grep -vE '^[[:space:]]*#|^[[:space:]]*$' "$MODDIR/rules/force_block.default" > "$DATA/force_block.txt" 2>/dev/null
+fi
+[ -f "$DATA/mirrors.txt" ] || printf '# 每行一个 GitHub 代理前缀，会拼在原始链接前面，例如：\n# https://<代理域名>/\n' > "$DATA/mirrors.txt"
+
+DEF=$MODDIR/rules/sources.default
+# 首次创建；升级时合并新增来源，保留用户已设置的开关，并刷新名称/链接
+# 自定义规则源同步：custom_sources.txt 每行「名称|链接」→ custom_ 条目写进 sources.conf。
+# 放在入口处，任何子命令（sources/rebuild/update/fetch）触发都会自动补齐，
+# 「文件写成功但没进 conf」的半失败状态下次操作自愈，规则列表永远看得到自定义源。
+# 界面不自己解析这个文件：有效行、编号、删行都以下面这几个函数为准（custom_add / custom_del / sources）
+_nl='
+'
+cs_norm() { # 标准输入 → 每行去掉 \r 和首尾空白，竖线两侧的空白也去掉
+  tr -d '\r' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/[[:space:]]*|[[:space:]]*/|/'; }
+cs_parse() { # 一行（已标准化）→ CS_OK=1 有效 / CS_NM 名称 / CS_URL 链接
+  # 注意：mksh（手机上的 sh）把模式里不带引号的 | 当成「或」，电脑上的 bash 当普通字符。
+  # 所以这里拆分用的 | 全部加引号，也不能写成 case 的 '[|]*' 模式
+  CS_OK=0; CS_NM=''; CS_URL=''
+  _r=${1#*"|"}                        # 竖线后面的部分；没有竖线时等于整行
+  if [ "$_r" = "$1" ]; then
+    case "$1" in
+      http://*|https://*) CS_URL=$1; CS_NM=${1#*://}; CS_NM=${CS_NM%%/*} ;;   # 整行就是链接：用域名当名称
+      *) CS_NM=$1 ;;
+    esac
+  else
+    CS_NM=${1%%"|"*}; CS_URL=${1#"$CS_NM"}; CS_URL=${CS_URL#"|"}   # 以 | 开头时名称为空
+  fi
+  case "$CS_URL" in http://*|https://*) ;; *) return 0 ;; esac
+  case "$CS_NM" in ''|'#'*) return 0 ;; esac
+  CS_OK=1
+}
+cs_id() { # 链接 → custom_ + 16 位十六进制摘要
+  # 用 awk 算（脚本本来就离不开 awk），不依赖手机上有没有 sha256sum：
+  # 同一台手机上不管从界面、开机脚本还是定时任务调用，算出来的编号都一样。
+  # 以前没有摘要工具时会退回「第几条」当编号，两条调用路径一不一致，规则文件就会被当成已删除的源清掉
+  printf '%s' "$1" | LC_ALL=C $AWK '{
+    s = $0; a = 5381; b = 52711; c = 6967; d = 4337
+    for (i = 1; i <= length(s); i++) {
+      ch = substr(s, i, 1)
+      k = index("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-._~:/?#[]@!$&()*+,;=%", ch)
+      if (k == 0) k = 64
+      a = (a * 33 + k) % 65521; b = (b * 31 + k) % 65519
+      c = (c * 29 + k) % 65517; d = (d * 23 + k) % 65509
+    }
+    printf "custom_%04x%04x%04x%04x\n", a, b, c, d }'
+}
+cs_lookup() { # 链接 → 在 sources.conf 里找到这一条，结果放 CS_ID / CS_EN / CS_NM；找不到返回 1
+  CS_ID=''; CS_EN=1; CS_NM=''
+  while IFS='|' read -r _id _en _name _url; do
+    case "$_id" in custom_*) [ "$_url" = "$1" ] && { CS_ID=$_id; CS_EN=$_en; CS_NM=$_name; return 0; } ;; esac
+  done < "$CONF"
+  return 1
+}
+sync_custom() {
+  _cf=$DATA/custom_sources.txt
+  [ -f "$CONF" ] || return 0
+  grep -v '^custom_' "$CONF" > "$CONF.sync.$$" 2>/dev/null
+  [ -s "$CONF.sync.$$" ] || { rm -f "$CONF.sync.$$"; return 0; }
+  # 已经关掉的自定义源按链接记住：重新同步时保持关闭。
+  # 以前每次同步都写成「开」，关掉的开关一重建又亮回去
+  _off=$_nl
+  while IFS='|' read -r _id _en _name _url; do
+    case "$_id" in custom_*) [ "$_en" = 0 ] && _off="$_off$_url$_nl" ;; esac
+  done < "$CONF"
+  _ids=$_nl; _urls=$_nl; n=0
+  if [ -s "$_cf" ]; then
+    _tmp=$DATA/.csync.$$
+    cs_norm < "$_cf" > "$_tmp" 2>/dev/null
+    # 「|| [ -n "$line" ]」：界面写出的清单最后一行常没有结尾换行，纯 while read 会把它整行跳过
+    # （只加一个自定义源时就会出现「文件里有、配置里没有」）
+    while IFS= read -r line || [ -n "$line" ]; do
+      [ -n "$line" ] || continue
+      cs_parse "$line"
+      [ "$CS_OK" = 1 ] || continue
+      # 同一个链接写了两遍：只认第一条
+      case "$_urls" in *"${_nl}${CS_URL}${_nl}"*) continue ;; esac
+      _urls="$_urls$CS_URL$_nl"
+      n=$((n+1))
+      # 编号取链接摘要：链接不变编号就不变。旧版按「第几条」编号，删掉一条后面的全部前移，
+      # 新加的会顶替旧编号、继承旧编号已下载的规则文件 —— 列表里是新源，生效的却是旧规则
+      _id=$(cs_id "$CS_URL")
+      _en=1; case "$_off" in *"${_nl}${CS_URL}${_nl}"*) _en=0 ;; esac
+      printf '%s\n' "$_id|$_en|$CS_NM|$CS_URL" >> "$CONF.sync.$$"
+      _ids="$_ids$_id$_nl"
+      # 旧版按序号存的规则文件：改成新编号，不用重新下载
+      if [ "${_id#custom_}" != "$n" ] && [ ! -f "$LISTS/$_id.txt" ] && [ -s "$LISTS/custom_$n.txt" ]; then
+        mv -f "$LISTS/custom_$n.txt" "$LISTS/$_id.txt" 2>/dev/null
+        [ -f "$LISTS/.custom_$n.date" ] && mv -f "$LISTS/.custom_$n.date" "$LISTS/.$_id.date" 2>/dev/null
+      fi
+    done < "$_tmp"
+    rm -f "$_tmp"
+  fi
+  if ! cmp -s "$CONF.sync.$$" "$CONF" 2>/dev/null; then cat "$CONF.sync.$$" > "$CONF"; chmod 600 "$CONF" 2>/dev/null; fi
+  rm -f "$CONF.sync.$$"
+  # 已经从清单里删掉的自定义源：下载的规则文件一起清掉，不留垃圾也不会被别的编号捡去用
+  for _f in "$LISTS"/custom_*.txt; do
+    [ -f "$_f" ] || continue
+    _id=${_f##*/}; _id=${_id%.txt}
+    case "$_ids" in *"${_nl}${_id}${_nl}"*) ;; *) rm -f "$_f" "$LISTS/.$_id.date" ;; esac
+  done
+}
+merge_sources() {
+  [ -s "$DEF" ] || return 0
+  if [ ! -f "$CONF" ]; then cp "$DEF" "$CONF"; return 0; fi
+  # 三条规则：
+  #  1) 新版有的源：保留用户原来的开关状态（$2）和名称/链接
+  #  2) 用户自己加的 custom_ 源：一律保留
+  #  3) 其余（新版已经删掉的内置源）：**丢弃** ——
+  #     以前只做合并、从不删除，导致 v2.5 的 hagezi 这类早已移除的源
+  #     在老用户配置里永久残留，还会继续参与下载和合并（用户看到源列表 29 个，新版只有 28）
+  $AWK -F'|' -v OFS='|' '
+    NR==FNR{ if($1!="" && $1 !~ /^#/){ if(!($1 in d)) ord[++c]=$1; d[$1]=$0; n[$1]=$3; u[$1]=$4 } next }
+    {
+      id=$1
+      if(id in u){ $3=n[id]; $4=u[id]; seen[id]=1; print; next }   # 新版仍有的源
+      if(id ~ /^custom_/){ print; next }                            # 用户自定义源，保留
+      # 其它：新版已移除的内置源 → 丢弃（不打印）
+    }
+    END{ for(i=1;i<=c;i++){ id=ord[i]; if(!(id in seen)) print d[id] } }' "$DEF" "$CONF" > "$CONF.new" \
+    && [ -s "$CONF.new" ] && { cmp -s "$CONF.new" "$CONF" || cat "$CONF.new" > "$CONF"; }
+  rm -f "$CONF.new"
+}
+merge_sources
+sync_custom
+
+norm() {
+  tr -d '\r' | $AWK '
+  { gsub(/^[ \t]+/,""); gsub(/[ \t]+$/,"")
+    if ($0=="" || $0 ~ /^[!\[@\/]/ || $0 ~ /##|#@#|#\?#|#\$#/) next
+    if ($0 ~ /^\|\|/) {
+      if ($0 !~ /^\|\|[A-Za-z0-9._-]+\^(\$important)?$/) next
+      d=$0; sub(/^\|\|/,"",d); sub(/\^.*/,"",d)
+    } else {
+      sub(/#.*/,""); gsub(/[ \t]+$/,""); if ($0=="") next
+      n=split($0,a,/[ \t]+/)
+      if (n>=2) { if (a[1] !~ /^(0\.0\.0\.0|127\.0\.0\.1|::1?|::)$/) next; d=a[2] } else d=a[1]
+      # domainset 格式（AdRules 等）：+.example.com = example.com 及子域；-.开头是排除项，跳过
+      if (d ~ /^-/) next
+      sub(/^\+\./,"",d)
+    }
+    d=tolower(d)
+    if (d ~ /^(localhost|localhost\.localdomain|local|broadcasthost|0\.0\.0\.0)$/ || d ~ /^ip6-/) next
+    if (d !~ /^[a-z0-9_.-]+\.[a-z0-9-]+$/) next
+    print d }'
+}
+
+# 白名单文本 → 规范化后的条目（每行一个：普通域名，或 *.example.com 这种通配），build 和 wl_save 共用
+wlnorm() {
+  tr -d '\r' < "$1" | $AWK '{ gsub(/^[ \t]+/,""); gsub(/[ \t]+$/,"")
+    if ($0=="" || $0 ~ /^#/) next
+    d=tolower($0)
+    if (d ~ /^\*\.[a-z0-9_.-]+$/) { print d; next }
+    if (d ~ /^[a-z0-9_.-]+\.[a-z0-9-]+$/) print d }'
+}
+
+TLSK=; WK=
+[ -f "$DATA/insecure_tls" ] && { TLSK=-k; WK=--no-check-certificate; }
+CURLOPT="--connect-timeout 10 --speed-limit 2048 --speed-time 30 --max-time 900"
+fetch() { # url out ：依次尝试 curl(默认) → curl(-4) → curl(DoH) → busybox wget → wget
+  u=$1; o=$2
+  if [ -n "$CURL" ]; then
+    $CURL -fsSL $TLSK $CURLOPT --retry 2 --retry-delay 2 -o "$o" "$u" </dev/null 2>/dev/null && return 0
+    $CURL -4 -fsSL $TLSK $CURLOPT -o "$o" "$u" </dev/null 2>/dev/null && return 0
+    if $CURL --help all 2>/dev/null | grep -q -- '--doh-url'; then
+      $CURL -fsSL $TLSK $CURLOPT --doh-url https://dns.alidns.com/dns-query -o "$o" "$u" </dev/null 2>/dev/null && return 0
+    fi
+  fi
+  if [ -n "$BB" ] && $BB --list 2>/dev/null | grep -qx wget; then $BB wget -q -T 25 $WK -O "$o" "$u" </dev/null 2>/dev/null && return 0; fi
+  command -v wget >/dev/null 2>&1 && wget -q -T 25 $WK -O "$o" "$u" </dev/null 2>/dev/null && return 0
+  return 1
+}
+# 拒绝 HTML 错误页 / 过小的文件 / 相比旧规则骤减 80% 以上的文件，避免坏数据覆盖好规则
+valid_list() { # file id
+  head -c 1024 "$1" | tr -d '\r' | grep -qiE '^[[:space:]]*<(!doctype|html|\?xml|head|body)' && return 1
+  n=$(( $(norm < "$1" | wc -l) + 0 )); [ "$n" -ge 10 ] || return 1
+  if [ -f "$LISTS/$2.txt" ]; then o=$(( $(norm < "$LISTS/$2.txt" | wc -l) + 0 )); [ "$o" -gt 1000 ] && [ $((n*5)) -lt "$o" ] && return 1; fi
+  return 0
+}
+# ===== 下载线路测速（v2.5 功能，之前迭代中丢了） =====
+# probe：并行测各镜像站，把「正常」且非 raw 的主机记进 $DATA/good_hosts；
+# urls_for 会优先排这些主机（见下面的 good_hosts 排序段）。
+host_of() { u=${1#*://}; printf '%s' "${u%%/*}"; }
+remember_good() { # 主机名
+  [ -n "$1" ] || return 0
+  { echo "$1"; grep -vx "$1" "$DATA/good_hosts" 2>/dev/null; } | head -n 6 > "$DATA/good_hosts.t" 2>/dev/null \
+    && cat "$DATA/good_hosts.t" > "$DATA/good_hosts" 2>/dev/null
+  rm -f "$DATA/good_hosts.t" 2>/dev/null
+}
+probe_one() { # 链接 → 主机|正常/失败|耗时
+  _h=$(host_of "$1")
+  if [ -n "$CURL" ]; then
+    _r=$($CURL -s -o /dev/null -w '%{http_code} %{time_total}' $TLSK --connect-timeout 6 --max-time 8 "$1" 2>/dev/null)
+    _c=${_r%% *}; _t=${_r#* }
+    case "$_c" in 000|'') echo "$_h|失败|-" ;; *) echo "$_h|正常|$_t" ;; esac
+  else
+    if fetch "$1" /dev/null 2>/dev/null; then echo "$_h|正常|-"; else echo "$_h|失败|-"; fi
+  fi
+}
+
+# 原始链接 + （GitHub raw 链接）jsDelivr 镜像 + 用户自定义代理前缀
+urls_for() { # 空格分隔的原始链接
+  for u in $1; do echo "$u"; done
+  for u in $1; do
+    case "$u" in https://raw.githubusercontent.com/*)
+      r=${u#https://raw.githubusercontent.com/}; usr=${r%%/*}; r=${r#*/}; repo=${r%%/*}; r=${r#*/}; br=${r%%/*}; path=${r#*/}
+      for h in gcore.jsdelivr.net fastly.jsdelivr.net cdn.jsdelivr.net; do echo "https://$h/gh/$usr/$repo@$br/$path"; done
+      [ -f "$DATA/mirrors.txt" ] && grep -v '^#' "$DATA/mirrors.txt" | while read -r pfx; do [ -n "$pfx" ] && echo "${pfx}${u}"; done ;;
+    */https://raw.githubusercontent.com/*)
+      # 代理包裹的 raw 链接（https://某代理/https://raw.githubusercontent.com/...）：
+      # 把内层链接也转成 jsDelivr 镜像，代理站拉不动时自动换路（busybox wget 拉不动部分代理站）
+      r=$(printf '%s' "$u" | sed -n 's#.*\(https://raw\.githubusercontent\.com/.*\)$#\1#p')
+      if [ -n "$r" ]; then
+        rr=${r#https://raw.githubusercontent.com/}; usr=${rr%%/*}; rr=${rr#*/}; repo=${rr%%/*}; rr=${rr#*/}; br=${rr%%/*}; path=${rr#*/}
+        for h in gcore.jsdelivr.net fastly.jsdelivr.net; do echo "https://$h/gh/$usr/$repo@$br/$path"; done
+      fi ;;
+    esac
+  done | good_first
+}
+
+# 把「测试下载线路」记下的主机排到最前（v2.5 行为）：
+# good_hosts 里的是上次实测能连通、最快的镜像，优先尝试能明显减少等待。
+good_first() {
+  if [ -s "$DATA/good_hosts" ] && [ -n "$AWK" ]; then
+    $AWK -v GF="$DATA/good_hosts" '
+      BEGIN { while ((getline l < GF) > 0) if (l != "") good[l] = 1 }
+      { h = $0; sub(/^[a-z]+:\/\//, "", h); sub(/\/.*/, "", h);
+        print ((h in good) ? 0 : 1) " " $0 }' 2>/dev/null | sort -s -k1,1n | cut -d' ' -f2-
+  else
+    cat
+  fi
+}
+
+write_hosts() { cat "$1" > "$HOSTS"; chmod 644 "$HOSTS"; chcon u:object_r:system_file:s0 "$HOSTS" 2>/dev/null; }
+
+flush_dns() {
+  # 三层清理，让规则改完立刻生效，不用重启目标 App：
+  # 1) netd 的解析缓存
+  ndc resolver flushdefaultif >/dev/null 2>&1
+  ndc resolver clearnetdns 0 >/dev/null 2>&1
+  # 2) 新版 Android 用 cmd netd / dnsresolver（不同 ROM 命令名不一样，能跑就跑）
+  cmd netd resolver flushdefaultif >/dev/null 2>&1
+  # 不用飞行模式开关：会断网几秒，容易被误认为手机出问题。
+  # 已建立的连接在 App 重新请求时会走新解析，不处理也不影响绝大多数场景。
+  return 0
+}
+
+# 挂载 hosts：开机时由 service.sh 做；更新规则后也调一次，避免「点了更新但要重启才生效」
+mount_now() {
+  # 禁用状态：只保证不再挂新规则，同时把可能残留的挂载卸掉（见 disable 分支的说明）
+  if [ -f "$DATA/disabled" ]; then
+    _n=0
+    while grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null && [ "$_n" -lt 5 ]; do
+      umount /system/etc/hosts 2>/dev/null || umount -l /system/etc/hosts 2>/dev/null || break
+      _n=$((_n+1))
+    done
+    return 0
+  fi
+  # 安装脚本里重新生成规则时（ADB_NO_MOUNT=1）只更新文件、不动挂载：重启后开机脚本会按新规则挂上。
+  # 安装过程中卸了挂不回去，手机会在重启前处于「没有拦截」的状态，不值得冒险
+  [ "${ADB_NO_MOUNT:-0}" = 1 ] && return 0
+  # 选定挂载源：模块内 hosts 只是 3 行模板（升级时跳过重建就会这样）时，
+  # 退回完整规则副本 $DATA/hosts.full，否则开机后一直 0 条规则（v3.9.4 实机复现）
+  _src=$HOSTS
+  if [ ! -f "$DATA/paused" ] && [ -s "$DATA/hosts.full" ]; then
+    _n1=$(grep -c '^0\.0\.0\.0' "$HOSTS" 2>/dev/null); _n1=${_n1:-0}
+    _n2=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _n2=${_n2:-0}
+    [ "$_n1" -lt 10 ] && [ "$_n2" -ge 10 ] && _src=$DATA/hosts.full
+  fi
+  [ -s "$_src" ] || return 1
+  # 已挂着且内容与目标完全一致：不用重挂，但必须清 DNS 缓存，
+  # 否则 App 还在用旧解析结果（帖子反馈的「更新规则后要重启 App 才生效」就是这个）。
+  # 注意：直接比对文件内容，不再只看规则条数——升级前后两套规则条数可能一样，
+  # 内容不一样；旧判据会把「挂着旧文件」误判成已生效，怎么重建都不更新
+  if [ "${_MOUNT_FORCE:-0}" != "1" ] && grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then
+    if cmp -s /system/etc/hosts "$_src" 2>/dev/null; then
+      # overlay 模式下挂载的是 upper 层副本：若源文件内容更新（回滚/重建），
+      # 必须同步进去，否则界面显示成功但实际还是旧规则
+      _ov=$DATA/ov
+      if [ -f "$_ov/upper/hosts" ] && [ -s "$_src" ]; then
+        cmp -s "$_src" "$_ov/upper/hosts" 2>/dev/null || {
+          cat "$_src" > "$_ov/upper/hosts" 2>/dev/null
+          chmod 644 "$_ov/upper/hosts" 2>/dev/null
+          chcon u:object_r:system_file:s0 "$_ov/upper/hosts" 2>/dev/null
+        }
+      fi
+      flush_dns
+      return 0
+    fi
+    # 重挂前备份当前生效内容（仅留作诊断对照）
+    cp -f /system/etc/hosts "$DATA/hosts.preforce" 2>/dev/null
+    umount /system/etc/hosts 2>/dev/null
+  elif [ "${_MOUNT_FORCE:-0}" = "1" ]; then
+    # 强制重挂：把现有挂载层（KSU magic mount / 旧 bind）逐层卸干净再挂。
+    # 之前强制模式只是跳过检查直接再 bind，一层层叠上去，越叠越多
+    cp -f /system/etc/hosts "$DATA/hosts.preforce" 2>/dev/null
+    _n=0
+    while grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null && [ "$_n" -lt 5 ]; do
+      umount /system/etc/hosts 2>/dev/null || break
+      _n=$((_n+1))
+    done
+  fi
+  if mount -o bind "$_src" /system/etc/hosts 2>/dev/null ||
+     mount --bind "$_src" /system/etc/hosts 2>/dev/null; then
+    flush_dns; return 0
+  fi
+  # bind 失败（多见于只读挂载点或被别的模块占用）：退回 overlay 双层
+  _ov=$DATA/ov
+  mkdir -p "$_ov/upper" "$_ov/work" 2>/dev/null
+  cat "$_src" > "$_ov/upper/hosts" 2>/dev/null && chmod 644 "$_ov/upper/hosts" 2>/dev/null
+  chcon u:object_r:system_file:s0 "$_ov/upper/hosts" 2>/dev/null
+  mount -t overlay -o "lowerdir=/system/etc,upperdir=$_ov/upper,workdir=$_ov/work" \
+    ksu_hosts /system/etc 2>/dev/null && { flush_dns; return 0; }
+  # 全部失败：什么都不改（旧版把备份写回规则文件，会把刚生成的规则毁掉）。
+  # /system/etc/hosts 退回系统原样（localhost 几行，不影响上网），下次开机或重试再挂
+  return 1
+}
+
+# 重建锁：自动更新、应用监控学习、界面操作都可能触发重建。两份重建同时跑会共用同一组
+# 临时文件（$DATA/build.*），互相覆盖 —— 规则翻倍、或缺文件后半途而废。
+# 后来的等前一个结束（最多约 60 秒）；持锁进程已经不在就直接接管
+build_lock() {
+  _bl=$DATA/build.lock; _i=0
+  while ! mkdir "$_bl" 2>/dev/null; do
+    _p=$(cat "$_bl/pid" 2>/dev/null); _dead=0
+    if [ -n "$_p" ]; then
+      # 记下的 pid 必须还活着、而且确实是本模块的脚本：重启后 pid 可能已经被别的程序占用，
+      # 只看「活着」会白等半分钟
+      { [ "$_p" != "$$" ] && kill -0 "$_p" 2>/dev/null && grep -qa adblock "/proc/$_p/cmdline" 2>/dev/null; } || _dead=1
+    elif [ "$_i" -ge 4 ]; then
+      _dead=1   # 锁建了两秒还没写进 pid：持锁进程已经没了
+    fi
+    [ "$_dead" = 1 ] && { rm -rf "$_bl"; continue; }
+    _i=$((_i+1)); [ "$_i" -ge 120 ] && { rm -rf "$_bl"; break; }
+    sleep 0.5 2>/dev/null || sleep 1
+  done
+  echo $$ > "$_bl/pid" 2>/dev/null
+}
+build_unlock() { rm -rf "$DATA/build.lock"; }
+
+build() {
+  build_lock
+  # 白名单初始化统一在脚本入口做（含「不覆盖用户内容」的保护），这里不再重复补
+  # 10007 官方的例外域名作为「独立白名单层」，不写进用户 wl.txt，
+  # 这样用户在界面清空白名单不会被强制恢复。是否生效跟着 ling10007 源走。
+  _except="$MODDIR/rules/ling10007_except.txt"
+  [ -f "$_except" ] || _except=""
+  t=$DATA/build
+  printf '# ksu_adblock\n127.0.0.1 localhost\n::1 localhost ip6-localhost\n' > $t.hosts
+  if [ ! -f $DATA/disabled ]; then
+    : > $t.all
+    : > "$WL.mid.raw"
+    CAP=$(cat $DATA/cap 2>/dev/null); case "$CAP" in ''|*[!0-9]*) CAP=200000 ;; esac
+    # 先把所有启用的源拼起来，统一去重后再按上限截断。
+    # 不再"按源整块截断"——anti-AD 一个源就有 11 万条，会把后面的源全挤掉。
+    # 截断时按域名排序取前 CAP 条，保证每个源都能贡献一部分。
+    : > $t.srcs
+    while IFS='|' read -r id en name url; do
+      case "$id" in ''|'#'*) continue;; esac
+      [ "$en" = 1 ] || continue
+      # 本地内置源优先：按 builtin: 里写的相对路径找，其次 rules/<id>.txt，最后下载缓存。
+      # 之前只找 rules/<id>.txt，导致 httpdns.list / force_block 这类带后缀的内置源永远加载不到。
+      _builtin=""
+      case "$url" in builtin:*) _builtin=${url#builtin:} ;; esac
+      f=""
+      if [ -n "$_builtin" ] && [ -f "$MODDIR/$_builtin" ]; then
+        f=$MODDIR/$_builtin
+      elif [ -f "$MODDIR/rules/$id.txt" ]; then
+        f=$MODDIR/rules/$id.txt
+      elif [ -f "$LISTS/$id.txt" ]; then
+        f=$LISTS/$id.txt
+      fi
+      [ -n "$f" ] && [ -f "$f" ] || continue
+      # 源解析缓存：norm+sort 是每个源最重的固定开销（tr+awk+sort 扫全文件）。
+      # 源文件没变（大小 + mtime 相同）就复用上次结果，切开关时只变配置、不重解析。
+      _ck=$DATA/cache/$id
+      _sg=$(stat -c "%s_%Y" "$f" 2>/dev/null)
+      if [ -s "$_ck.txt" ] && [ "$(cat "$_ck.sig" 2>/dev/null)" = "$_sg" ]; then
+        cp -f "$_ck.txt" "$t.s.$id" 2>/dev/null || norm < "$f" 2>/dev/null | sort -u > "$t.s.$id"
+      else
+        norm < "$f" 2>/dev/null | sort -u > "$t.s.$id"
+        mkdir -p "$DATA/cache" 2>/dev/null
+        [ -s "$t.s.$id" ] && { cp -f "$t.s.$id" "$_ck.txt" 2>/dev/null; echo "$_sg" > "$_ck.sig" 2>/dev/null; }
+      fi
+      # 10007 的 except 表是「给 10007 自己的规则做减法」，不是全局白名单。
+      # 以前它被并进全局白名单层，导致 builtin / anti-AD 等源里的同域名全被放行
+      #（ad.doubleclick.net、mmstat.com 等 26 个广告域名连黑名单都压不过）。
+      # 正确做法：只在该源启用时，对它「自己已解析出的域名表」做差集。
+      case "$id" in
+        ling10007|ling10007_reward)
+          if [ -n "$_except" ] && [ -f "$_except" ]; then
+            $AWK -v E="$_except" '
+                BEGIN{
+                  while ((getline l < E) > 0) {
+                    sub(/^[ \t]+/,"",l); sub(/[ \t]+$/,"",l)
+                    if (l=="" || l ~ /^#/) continue
+                    e[tolower(l)] = 1
+                  }
+                }
+                {
+                  d = $0
+                  hit = (d in e)
+                  if (!hit) {
+                    n = split(d, a, ".")
+                    for (i = 2; i <= n; i++) {
+                      pp = a[i]
+                      for (j = i+1; j <= n; j++) pp = pp "." a[j]
+                      if (pp in e) { hit = 1; break }
+                    }
+                  }
+                  if (!hit) print d
+                }' "$t.s.$id" > "$t.s.$id.n" 2>/dev/null
+            [ -s "$t.s.$id.n" ] && mv -f "$t.s.$id.n" "$t.s.$id" || rm -f "$t.s.$id.n"
+          fi
+          ;;
+      esac
+      [ -s "$t.s.$id" ] && printf '%s\n' "$id" >> $t.srcs
+      # 两条独立数据流，不能混（v3.9.71/72 就是混在 $t.all 里来回顶）：
+      #   $t.all ← except 过滤后的域名表（喂最终 $t.dom，让 10007 差集真正生效）
+      cat "$t.s.$id" >> $t.all
+      # @@||domain^ 例外：就地从这个源抽出来，不再把整个源文件再 cat 一遍。
+      # 以前每个源都要写两遍（$t.all + $t.raw），17 万条就是多写 4MB，
+      # 真机 f2fs 上这一步要几百毫秒。
+      $AWK '{ if (match($0,/^[ \t]*@@\|\|([A-Za-z0-9._-]+)\^/)) { d = substr($0, RSTART+4); sub(/\^.*/,"",d); print tolower(d) } }' "$f" 2>/dev/null >> "$WL.mid.raw"
+    done < "$CONF"
+    cat "$BL" >> $t.all
+    [ -f "$DATA/learned.txt" ] && cat "$DATA/learned.txt" >> $t.all
+    for f in "$DATA"/local/*.txt /sdcard/AdBlock/*.txt; do
+      [ -f "$f" ] || continue
+      cat "$f" >> $t.all
+      # 用户本地文件里的 @@ 也生效（量小，直接抽）
+      $AWK '{ if (match($0,/^[ \t]*@@\|\|([A-Za-z0-9._-]+)\^/)) { d = substr($0, RSTART+4); sub(/\^.*/,"",d); print tolower(d) } }' "$f" 2>/dev/null >> "$WL.mid.raw"
+    done
+    # Adblock 语法的 @@||domain^ 例外：当作白名单，优先级高于拦截。
+    # 以前是全量扫 $t.raw（把 17 万行重读一遍），现在拼源时已经就地抽好，这里只合并。
+    sort -u "$WL.mid.raw" > "$WL.mid" 2>/dev/null || : > "$WL.mid"
+    norm < $t.all | sort -u > $t.dom
+    # 去重后按上限截断：按源轮流取（round-robin），每个源都能分到份额
+    _total=$(wc -l < $t.dom | tr -d ' ')
+    if [ "${_total:-0}" -gt "$CAP" ]; then
+      $AWK -v cap="$CAP" -v list="$t.srcs" '
+        BEGIN {
+          while ((getline line < list) > 0) { if (line != "") order[++n] = line }
+          close(list)
+          # 原来这里还有个循环给 f 赋值但从未使用（且拼法是 list.s.id，实际应为 list 的
+          # 兄弟文件 $t.s.<id>），纯死代码，删掉避免误导
+        }
+        {
+          fn = FILENAME
+          sub(/^.*\.s\./, "", fn)
+          if ($0 in seen) next
+          seen[$0] = 1
+          arr[fn, ++cnt[fn]] = $0
+        }
+        END {
+          got = 0; r = 1
+          while (got < cap) {
+            moved = 0
+            for (i = 1; i <= n; i++) {
+              if (got >= cap) break
+              id = order[i]
+              if (r <= cnt[id]) { print arr[id, r]; got++; moved = 1 }
+            }
+            if (!moved) break
+            r++
+          }
+        }' $(cat $t.srcs | sed "s#^#$t.s.#") > $t.pick 2>/dev/null
+      if [ -s $t.pick ]; then
+        sort -u $t.pick > $t.dom.2 && mv $t.dom.2 $t.dom
+      else
+        head -n "$CAP" $t.dom > $t.dom.2 && mv $t.dom.2 $t.dom
+      fi
+      rm -f $t.pick
+      # 用户级规则（黑名单 / 学习结果 / 本地文件）不能被截断丢掉：
+      # round-robin 只从「规则源」里挑，它们不属于任何源，超限时会被整体丢弃。
+      # 这里把它们补回来（它们通常只有几百条，对总量影响很小）。
+      _keep=$t.mustkeep
+      : > "$_keep"
+      { cat "$BL" 2>/dev/null; cat "$DATA/learned.txt" 2>/dev/null;
+        for _f in "$DATA"/local/*.txt /sdcard/AdBlock/*.txt; do [ -f "$_f" ] && cat "$_f" 2>/dev/null; done
+      } | norm 2>/dev/null | sort -u > "$_keep"
+      if [ -s "$_keep" ]; then
+        cat "$_keep" $t.dom | sort -u > $t.dom.3 && mv $t.dom.3 $t.dom
+        echo "已补回用户规则 $(wc -l < "$_keep" | tr -d ' ' || echo 0) 条（黑名单/学习/本地，不受上限影响）" >&2
+      fi
+      rm -f "$_keep"
+      echo "去重后 $_total 条，超过上限 $CAP，已各源轮流保留" >&2
+    fi
+    rm -f $t.srcs $t.s.* "$WL.mid.raw"
+    # 白名单三层：用户 wl + 规则源里 @@ 例外 + （10007 源启用时）10007 官方例外
+    # ---- 白名单分两层 ----
+    # 手动层 = 当前 wl.txt 里、不在模块默认白名单中的条目（用户自己加的，或老版本留下的）
+    # 默认层 = 模块默认白名单 + 规则源 @@ 例外 + 10007 例外
+    # 两层只管普通规则；强制拦截名单见下面第 3 步
+    wlnorm "$WL" | sort -u > $t.wl.all
+    # 自动推导层 = 当前白名单 - 默认白名单
+    if [ -f "$MODDIR/rules/whitelist.default" ]; then
+      wlnorm "$MODDIR/rules/whitelist.default" | sort -u > $t.wl.def
+      $AWK 'NR==FNR{d[$1]=1;next} !($1 in d)' $t.wl.def $t.wl.all > $t.wl.auto
+    else
+      cp $t.wl.all $t.wl.auto
+      : > $t.wl.def
+    fi
+    # v3.9.24 起不再并上 whitelist.user.txt：它是旧版界面「保存白名单」时把文本框全文
+    # （含全部默认域名）原样存下来的一份，并不代表用户手动加过什么
+    sort -u $t.wl.auto > $t.wl.manual; rm -f $t.wl.auto
+    # 默认层：默认白名单 + 规则源里的 @@ 例外。
+    # 注意：10007 的 except 表**不在这里** —— 它只对 ling10007 源自己生效（见上面拼源处），
+    # 否则会变成全局豁免，把其他源的广告域名一起放行。
+    { cat $t.wl.def 2>/dev/null; [ -f "$WL.mid" ] && sort -u "$WL.mid"; } | sort -u > $t.wl.default
+    # 全量白名单（手动 + 默认），用于「列出哪些域名被放行」
+    cat $t.wl.manual $t.wl.default | sort -u > $t.wl
+    rm -f "$WL.mid"
+
+    # 1) 先用【默认层】过滤：默认白名单里的域名不拦
+    if [ -s $t.wl.default ]; then
+      $AWK 'NR==FNR{
+              w=$1
+              if (w ~ /^\*\./) { wild[substr(w,3)]=1 }
+              else { base[w]=1; wild[w]=1 }
+              next }
+            { d=$1; if (d in base) next; if (d in wild) next
+              t=d; while (sub(/^[^.]+\./,"",t)) { if (t in wild && index(t,".")>0) next }
+              print }' $t.wl.default $t.dom > $t.fin
+    else
+      cp $t.dom $t.fin
+    fi
+
+    # 2) 再用【手动层】过滤一次：白名单里默认名单之外的条目，同样不拦普通规则
+    if [ -s $t.wl.manual ]; then
+      $AWK 'NR==FNR{
+              w=$1
+              if (w ~ /^\*\./) { wild[substr(w,3)]=1 }
+              else { base[w]=1; wild[w]=1 }
+              next }
+            { d=$1; if (d in base) next; if (d in wild) next
+              t=d; while (sub(/^[^.]+\./,"",t)) { if (t in wild && index(t,".")>0) next }
+              print }' $t.wl.manual $t.fin > $t.fin3 && mv $t.fin3 $t.fin
+    fi
+
+    # 3) 强制拦截最后加：优先级高于默认白名单、10007 例外、以及白名单文本框里原有的条目。
+    #    只让位给「用户在界面里明确加过」的条目（whitelist.manual.txt，保存白名单时由 wl_save 记下）。
+    #    以前「手动层」能压过强制拦截，而手动层 = 白名单里不在当前默认名单中的条目 ——
+    #    老版本铺进去的默认域名、点「保存白名单」时整份默认名单，都会被算成手动层，
+    #    XSOF 那几个域名在真机上就是这样一直没拦住。
+    #    要放行某个强制域名：在白名单里加上它再保存
+    _fb=$DATA/force_block.txt
+    if [ -s "$_fb" ]; then
+      norm < "$_fb" | sort -u > $t.fb2
+      if [ -s $t.fb2 ]; then
+        # 先把结果里的强制域名全部剔掉，再加回没被用户明确放行的那些
+        $AWK 'NR==FNR{f[$1]=1;next} !($1 in f)' $t.fb2 $t.fin > $t.fin3 && mv $t.fin3 $t.fin
+        if wlnorm "$DATA/whitelist.manual.txt" 2>/dev/null | sort -u > $t.wl.user && [ -s $t.wl.user ]; then
+          # 和白名单过滤同一套判据：域名本身、它的上级域名、*.上级域名 任一在名单里就算放行
+          $AWK 'NR==FNR{ m[$1]=1; if ($1 ~ /^\*\./) m[substr($1,3)]=1; next }
+                { d=$1; if (d in m) next
+                  t=d; while (sub(/^[^.]+\./,"",t)) { if (t in m && index(t,".")>0) next }
+                  print }' $t.wl.user $t.fb2 > $t.fb3 && mv $t.fb3 $t.fb2
+        fi
+        rm -f $t.wl.user
+        cat $t.fin $t.fb2 | sort -u > $t.fin3 && mv $t.fin3 $t.fin
+      fi
+      rm -f $t.fb2
+    fi
+    rm -f $t.wl.all $t.wl.def $t.wl.manual $t.wl.default
+    $AWK '{print "0.0.0.0 " $1}' $t.fin >> $t.hosts
+  fi
+  # 最后一道保险：应用安装校验/系统关键域名永远不许进 hosts。
+  # 不管哪个源、哪个白名单逻辑出错，这里统一剔除，从根上杜绝「装不上 APK」。
+  # 以前是「每个域名跑一次 awk」，9 个域名 = 把 17 万行整个重写 9 遍（实测约 400ms，
+  # 手机上更久）。改成一次遍历、一次重写：把 9 个域名先装进数组，一趟过滤掉。
+  $AWK '
+    BEGIN {
+      n = split("api.installer.xiaomi.com app-installer-cn.heytapmobi.com preview-api.installer.xiaomi.com installer-drcn.hispace.dbankcloud.cn installer-drcn.hispace.dbankcloud.com installer-drcn.hispace.dbankcloud.eu installer-drcn.hispace.hihonorcloud.cn installer-drcn.hispace.hihonorcloud.com installer-drcn.hispace.hihonorcloud.eu", a, " ")
+      for (i = 1; i <= n; i++) crit[a[i]] = 1
+    }
+    !($2 in crit)' $t.hosts > $t.hosts.clean2 2>/dev/null && mv $t.hosts.clean2 $t.hosts
+  printf '127.0.0.1 localhost\n::1 localhost ip6-localhost\n' > $DATA/hosts.clean
+  chmod 644 $DATA/hosts.clean
+  # 保存完整规则副本（暂停/恢复时直接切换，不必重建；思路来自 v2.5）
+  cp -f $t.hosts $DATA/hosts.full 2>/dev/null
+  # 记下这份规则是哪一版生成逻辑产出的（升级安装时 customize.sh 据此决定要不要离线重建）
+  echo "$BUILDREV" > $DATA/build.rev
+  # 暂停状态下不覆盖实际生效的 hosts（保持干净版本），只更新 full 副本
+  if [ -f "$DATA/paused" ] && [ ! -f "$DATA/disabled" ]; then
+    write_hosts $DATA/hosts.clean
+  else
+    write_hosts $t.hosts
+  fi
+  rm -f $t.all $t.dom $t.wl $t.fin $t.hosts
+  flush_dns
+  build_unlock
+}
+
+cnt() { n=$(grep -c "$1" "$2" 2>/dev/null); echo ${n:-0}; }
+count_rules() { cnt '^0\.0\.0\.0 ' "$HOSTS"; }
+
+case "$1" in
+  rollback)
+    # 恢复上次更新前的规则（保存于 update 时；失败更新/误更新后使用）
+    if [ ! -s "$DATA/hosts.prev" ]; then
+      echo "没有可恢复的备份（还没成功更新过，或备份被清理）"
+      exit 0
+    fi
+    [ -f "$DATA/disabled" ] && { echo "拦截处于禁用状态，先启用再回滚"; exit 0; }
+    cp -f "$DATA/hosts.prev" "$HOSTS" 2>/dev/null || { echo "恢复失败"; exit 1; }
+    chmod 644 "$HOSTS"; chcon u:object_r:system_file:s0 "$HOSTS" 2>/dev/null
+    flush_dns; mount_now
+    echo "已恢复到 $(cat $DATA/hosts.prev.time 2>/dev/null || echo '上次更新前') 的规则（$(count_rules) 条）"
+    echo "注意：自动更新会在下个周期重新拉新规则，如不想被覆盖请关闭「每日自动更新」" ;;
+  pause)
+    # 暂停拦截（应用排除用）：就地写干净 hosts，**不动挂载**。
+    # 必须保持轻量：fgwatch 在每次应用切换时都会调一次，如果这里 umount/重挂，
+    # 切一次应用就是一轮挂载风暴（慢、还可能和系统解析器抢文件）。
+    # 要让「检测挂载」的 App 也看不到改动，用 suspend（下面那个），它才真卸载。
+    [ -f "$DATA/paused" ] && { echo ok; exit 0; }
+    touch $DATA/paused
+    [ -s "$DATA/hosts.clean" ] || printf '127.0.0.1 localhost\n::1 localhost ip6-localhost\n' > "$DATA/hosts.clean"
+    write_hosts "$DATA/hosts.clean"; flush_dns
+    echo ok ;;
+  resume)
+    # 恢复拦截。两种暂停来源，代价必须区分开：
+    #   · 应用排除（fgwatch 每次切 App 都调）：挂载一直都在，只需把 hosts 内容写回完整规则，
+    #     mount_now 发现内容和目标一致就直接返回，几乎零成本；
+    #   · 临时暂停 suspend：挂载被真卸掉了，必须重挂。
+    # 以前这里无条件 _MOUNT_FORCE 重挂，等于每次切出被排除的 App 都卸载重挂一遍（挂载风暴）
+    if [ ! -f "$DATA/paused" ] && [ "$(grep -c '^0\.0\.0\.0' /system/etc/hosts 2>/dev/null)" -gt 10 ]; then
+      echo ok; exit 0
+    fi
+    rm -f $DATA/paused
+    _mounted=0
+    grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null && _mounted=1
+    if [ -s "$DATA/hosts.full" ] && [ ! -f "$DATA/disabled" ]; then
+      if [ "$_mounted" = 1 ]; then
+        # 挂载还在：写回完整规则即可（写进 bind 的源文件，立即生效）
+        write_hosts "$DATA/hosts.full"; flush_dns
+        mount_now
+      else
+        # 挂载被 suspend 卸掉了：重新挂上
+        _MOUNT_FORCE=1 mount_now
+      fi
+    else
+      [ -f "$DATA/disabled" ] || { build; _MOUNT_FORCE=1 mount_now; }
+    fi
+    rm -f "$DATA/hosts.paused"
+    echo ok ;;
+  status)
+    [ -f $DATA/disabled ] && echo enabled=0 || echo enabled=1
+    echo rules=$(count_rules)
+    echo live=$(cnt '^0\.0\.0\.0 ' /etc/hosts)
+    if head -n1 /system/etc/hosts 2>/dev/null | grep -q '^# ksu_adblock'; then echo active=1; else echo active=0; fi
+    if grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then echo mounted=1; else echo mounted=0; fi
+    echo cap=$(cat $DATA/cap 2>/dev/null || echo 200000)
+    echo updated=$(cat $DATA/last_update 2>/dev/null || echo never)
+    [ -f $DATA/auto_update ] && echo auto=1 || echo auto=0
+    # watcher 现在表示 fgwatch（logcat 事件驱动）是否在跑
+    # pid 还得确实是 fgwatch.sh：重启后旧 pid 可能正被别的进程占着，只看「活着」会误报「守护运行中」
+    _fp=; [ -f $DATA/fgwatch.pid ] && read -r _fp < $DATA/fgwatch.pid 2>/dev/null
+    if [ -n "$_fp" ] && kill -0 "$_fp" 2>/dev/null && grep -qa /fgwatch.sh "/proc/$_fp/cmdline" 2>/dev/null; then echo watcher=1; else echo watcher=0; fi
+    [ -f $DATA/paused ] && echo paused=1 || echo paused=0
+    if command -v nsenter >/dev/null 2>&1 || { [ -n "$BB" ] && $BB nsenter --help >/dev/null 2>&1; }; then echo nsenter=1; else echo nsenter=0; fi
+    ;;
+  suspend)  # suspend [分钟]：临时卸载拦截，到期自动恢复（给检测挂载的 App 用）
+    # 支持小数（0.1 分钟 = 6 秒），界面允许用户填 0.1 这种值。
+    # 以前 case 只认纯数字，0.1 会被判成非法 → 静默改成 15 分钟。
+    _min=${2:-15}
+    case "$_min" in ''|*[!0-9.]*) _min=15 ;; esac
+    # 用 awk 做小数比较与秒数换算（不用 bc，手机不一定有）
+    _secs=$($AWK -v m="$_min" 'BEGIN{v=m+0; if(v<0.0167)v=0.0167; if(v>720)v=720; printf "%d", v*60}')
+    case "$_secs" in ''|*[!0-9]*) _secs=900 ;; esac
+    _min=$($AWK -v s="$_secs" 'BEGIN{printf "%.6g", s/60}')
+    touch "$DATA/suspended"
+    echo $(( $(date +%s) + _secs )) > "$DATA/suspend.until" 2>/dev/null
+    # suspend 才真正卸载挂载：这样银行/游戏反作弊看到的 /proc/mounts 是干净的
+    touch "$DATA/paused"
+    _n=0
+    while grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null && [ "$_n" -lt 5 ]; do
+      umount /system/etc/hosts 2>/dev/null || umount -l /system/etc/hosts 2>/dev/null || break
+      _n=$((_n+1))
+    done
+    flush_dns
+    # 回读真实结果：还在挂载说明实际没暂停成功，不能只报「已暂停」
+    if grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then
+      echo "suspended=$_min"
+      echo "warn=挂载没能卸掉（可能被其他模块占用），拦截实际仍生效"
+    else
+      echo "suspended=$_min"
+    fi
+    # 立即刷新 KSU 模块页描述（以前不刷，用户看到「已生效」以为没暂停成功）
+    sh "$SELF" status-desc >/dev/null 2>&1 ;;
+  unsuspend)  # 立即恢复
+    rm -f "$DATA/suspended" "$DATA/suspend.until"
+    rm -f "$DATA/paused"
+    # suspend 卸了挂载，这里必须重新挂上（resume 内部会 _MOUNT_FORCE 重挂）
+    _MOUNT_FORCE=1 sh "$SELF" resume >/dev/null 2>&1
+    sh "$SELF" status-desc >/dev/null 2>&1
+    echo ok ;;
+  suspend-status)
+    if [ -f "$DATA/suspended" ]; then
+      _u=$(cat "$DATA/suspend.until" 2>/dev/null); _now=$(date +%s)
+      _left=0; case "${_u:-x}" in ''|*[!0-9]*) _left=0 ;; *) _left=$(( _u - _now )) ;; esac
+      [ "$_left" -lt 0 ] && _left=0
+      echo suspended=1; echo left=$_left
+    else echo suspended=0; echo left=0; fi ;;
+  appwatch)
+    # 兼容旧调用：现在统一交给 guard 管理（fgwatch 事件驱动，不再轮询）
+    sh $MODDIR/scripts/guard.sh ensure >/dev/null 2>&1
+    echo ok ;;
+  brand)
+    # 品牌检测：小米系优先用 ro.miui.ui.version.name（更准），
+    # 再退到 manufacturer / brand / product 三重判断，覆盖更多 ROM
+    if [ -n "$(getprop ro.miui.ui.version.name 2>/dev/null)" ]; then
+      echo xiaomi
+      exit 0
+    fi
+    case "$(getprop ro.product.brand 2>/dev/null | tr 'A-Z' 'a-z')" in
+      xiaomi|redmi|poco|blackshark) echo xiaomi; exit 0 ;;
+      honor) echo huawei; exit 0 ;;
+      realme|oneplus) echo oppo; exit 0 ;;
+      iqoo) echo vivo; exit 0 ;;
+    esac
+    b=$(getprop ro.product.manufacturer 2>/dev/null | tr 'A-Z' 'a-z')
+    case "$b" in
+      xiaomi*|redmi*|poco*|blackshark*) echo xiaomi ;;
+      huawei*|honor*) echo huawei ;;
+      oppo*|realme*|oneplus*) echo oppo ;;
+      vivo*|iqoo*) echo vivo ;;
+      samsung*) echo samsung ;;
+      *) echo ;;
+    esac ;;
+  enable)  rm -f $DATA/disabled; build; mount_now; echo ok ;;
+  disable)
+    # 关闭拦截必须真的把挂载卸掉：
+    # ① 只把 hosts 写成 3 行、挂载还留着的话，/proc/mounts 里那条 bind 一直在，
+    #    部分 App（银行、游戏反作弊、环境检测类）看到就是「系统被改」，会直接拒绝启动或报「检测到挂载」；
+    # ② 环境检测类 App 要么彻底卸载模块，要么先「关闭拦截」——后者必须真的干净
+    touch $DATA/disabled
+    build
+    _n=0
+    while grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null && [ "$_n" -lt 5 ]; do
+      umount /system/etc/hosts 2>/dev/null || umount -l /system/etc/hosts 2>/dev/null || break
+      _n=$((_n+1))
+    done
+    # overlay 模式留下的 upper 层副本也一并清掉
+    rm -rf "$DATA/ov" 2>/dev/null
+    flush_dns
+    echo ok ;;
+  auto)    [ "$2" = 1 ] && touch $DATA/auto_update || rm -f $DATA/auto_update ;;
+  rebuild)
+    build
+    # 规则刚重建：强制真正重挂，否则 ksu magic mount 的副本仍是旧规则。
+    # 三种情况必须跳过挂载：
+    #   1) ADB_NO_MOUNT=1 —— 安装期/后台重建只更新文件，重启或后面由调用方挂
+    #   2) suspended —— 用户主动暂停中，重挂会破坏暂停（银行/反作弊 App 又要报挂载）
+    #   3) disabled  —— mount_now 内部已只会卸载，这里跳过更明确
+    if [ "${ADB_NO_MOUNT:-0}" = 1 ] || [ -f "$DATA/suspended" ] || [ -f "$DATA/disabled" ]; then
+      :
+    else
+      _MOUNT_FORCE=1 mount_now
+    fi
+    sh "$SELF" status-desc >/dev/null 2>&1
+    echo "Rules: $(count_rules)"
+    # 重建后回读生效文件，若还有关键域名残留就明确报出来（而不是让自检一直红）
+    _live_n=$(grep -c '^0\.0\.0\.0' /system/etc/hosts 2>/dev/null); _live_n=${_live_n:-0}
+    echo "Live: $_live_n"
+    _bad=0
+    for _c in api.installer.xiaomi.com app-installer-cn.heytapmobi.com; do
+      grep -qwF "0.0.0.0 $_c" /system/etc/hosts 2>/dev/null && _bad=$((_bad+1))
+    done
+    [ "$_bad" -gt 0 ] && echo "WARN: 生效 hosts 里仍有 $_bad 个安装校验域名，请重启手机后再次自检" ;;
+  sources)
+    while IFS='|' read -r id en name url; do
+      case "$id" in ''|'#'*) continue;; esac
+      # 与 build 用同一套路径解析：builtin: 里写的相对路径优先，
+      # 否则 baseline / splashdom 这类文件名不叫 <id>.txt 的源会一直显示「未下载」
+      _b=""; case "$url" in builtin:*) _b=${url#builtin:} ;; esac
+      if [ -n "$_b" ] && [ -f "$MODDIR/$_b" ]; then c=$(cnt . "$MODDIR/$_b")
+      elif [ -f "$MODDIR/rules/$id.txt" ]; then c=$(cnt . "$MODDIR/rules/$id.txt")
+      elif [ -f "$LISTS/$id.txt" ]; then c=$(cnt . "$LISTS/$id.txt")
+      else c=0; fi
+      # 自定义源多带一栏链接：界面按它认出哪几行是自定义的、删除时也按它删，不再自己给清单编号
+      case "$id" in custom_*) echo "$id|$en|$name|$c|$url" ;; *) echo "$id|$en|$name|$c" ;; esac
+    done < "$CONF"
+    # 清单里不合法的行（缺名称 / 缺链接）：报给界面，带上删按钮，否则成了删不掉的幽灵条目
+    if [ -s "$DATA/custom_sources.txt" ]; then
+      _tmp=$DATA/.csync.$$
+      cs_norm < "$DATA/custom_sources.txt" > "$_tmp" 2>/dev/null
+      while IFS= read -r line || [ -n "$line" ]; do
+        [ -n "$line" ] || continue
+        cs_parse "$line"
+        [ "$CS_OK" = 1 ] || printf '_ghost|0|%s|0|ghost\n' "$(printf '%s' "$line" | base64 | tr -d '\n')"
+      done < "$_tmp"
+      rm -f "$_tmp"
+    fi ;;
+  source_set)
+    $AWK -F'|' -v OFS='|' -v id="$2" -v v="$3" '$1==id{$2=v}1' "$CONF" > "$CONF.new" && cat "$CONF.new" > "$CONF"; rm -f "$CONF.new" ;;
+  mount)
+    if _MOUNT_FORCE=1 mount_now; then
+      sh "$SELF" status-desc >/dev/null 2>&1
+      echo ok
+    else
+      echo fail
+    fi ;;
+  fetch)
+    # 只下载一个源（品牌规则等场景用）：已下载过就直接重建生效，不碰其他规则
+    _id=$2
+    [ -n "$_id" ] || { echo "✗ 缺少规则源编号，请刷新页面后再试"; exit 1; }
+    _found=0; _need=0
+    while IFS='|' read -r id en name url; do
+      [ "$id" = "$_id" ] || continue
+      _found=1
+      case "$url" in
+        builtin:*) echo "内置源无需下载，直接生效"; _need=1 ;;
+        *)
+          if [ -s "$LISTS/$_id.txt" ]; then
+            echo "$name 已下载过，直接生效（要重新下载请用「下载最新规则」）"; _need=1
+          else
+            echo "下载 $name …"
+            got=0
+            for u in $(urls_for "$url"); do
+              h=${u#*://}; h=${h%%/*}; printf '  %s … ' "$h"
+              rm -f "$LISTS/$_id.tmp"
+              if fetch "$u" "$LISTS/$_id.tmp" && valid_list "$LISTS/$_id.tmp" "$_id"; then
+                mv "$LISTS/$_id.tmp" "$LISTS/$_id.txt"; echo 成功; got=1
+                date '+%F' > "$DATA/lists/.$_id.date" 2>/dev/null; break
+              else echo 失败; fi
+            done
+            rm -f "$LISTS/$_id.tmp"
+            if [ $got = 1 ]; then _need=1
+            else echo "✗ 下载失败，可稍后用首页「下载最新规则」重试"; fi
+          fi ;;
+      esac
+      break
+    done < "$CONF"
+    # 编号对不上（比如刚被删掉）时明确报出来：以前什么都不下载却照样重建、输出 DONE，界面以为成功了
+    [ "$_found" = 1 ] || { echo "✗ 没找到这个规则源，请刷新页面后再试"; exit 1; }
+    # 没下到新东西就不重建（十几万条规则重建一次要十几秒），规则维持原样
+    [ "$_need" = 1 ] || exit 1
+    # 换源必须重新合并全部已启用源（规则是合并去重后的结果集），这一步无法只算一个源；
+    # 但可以先告诉用户预计耗时，避免以为卡死
+    _srcn=$(grep -c '^0\.0\.0\.0' "$HOSTS" 2>/dev/null)
+    [ "${_srcn:-0}" -ge 50000 ] && echo "正在合并全部规则（当前 ${_srcn} 条，约 20~40 秒）…"
+    build
+    # 用户关掉了拦截（disabled）时只更新规则文件，不挂载
+    [ -f "$DATA/disabled" ] || _MOUNT_FORCE=1 mount_now
+    echo "当前规则数：$(count_rules)"
+    echo DONE ;;
+  refresh)
+    # 每日自动更新用：只下载 + 重建 + 就地刷新（不重挂，inode 不变时无缝生效）
+    _lock=$DATA/update.lock
+    if [ -d "$_lock" ] && kill -0 "$(cat "$_lock/pid" 2>/dev/null)" 2>/dev/null; then
+      echo "skip: 已有更新在跑"; exit 0
+    fi
+    sh "$SELF" update > "$DATA/auto-update.log" 2>&1
+    echo "done $(date '+%F %T')" ;;
+  auto-time)
+    if [ -f "$DATA/auto_update" ]; then
+      echo enabled=1
+      echo last=$(cat "$DATA/auto-last" 2>/dev/null || echo never)
+    else
+      echo enabled=0
+    fi ;;
+
+  custom)
+    # 保存自定义源：入口 sync_custom 已做同步，这里报个数
+    n=$(grep -c '^custom_' "$CONF" 2>/dev/null); n=${n:-0}
+    echo "已保存 $n 个自定义源" ;;
+  custom_add) # custom_add <base64 的「名称|链接」>：校验 + 查重 + 写入，输出 status= 和 id=
+    # 界面不再自己读写清单：查重和编号都在这里做，列表里看到的和实际生效的永远是同一条
+    _l=$(printf '%s' "$2" | base64 -d 2>/dev/null | cs_norm)
+    cs_parse "$_l"
+    [ "$CS_OK" = 1 ] || { echo "status=invalid"; exit 0; }
+    _anm=$CS_NM; _aurl=$CS_URL
+    _cf=$DATA/custom_sources.txt
+    _ex=0
+    if [ -s "$_cf" ]; then
+      _tmp=$DATA/.csync.$$
+      cs_norm < "$_cf" > "$_tmp" 2>/dev/null
+      while IFS= read -r line || [ -n "$line" ]; do
+        [ -n "$line" ] || continue
+        cs_parse "$line"
+        [ "$CS_OK" = 1 ] && [ "$CS_URL" = "$_aurl" ] && _ex=1
+      done < "$_tmp"
+      rm -f "$_tmp"
+    fi
+    if [ "$_ex" = 1 ]; then
+      cs_lookup "$_aurl"
+      echo "status=exists"; echo "id=$CS_ID"; echo "name=$CS_NM"
+      exit 0
+    fi
+    # 旧文件末尾没有换行时先补一个，免得新条目粘到上一行后面
+    [ -s "$_cf" ] && [ -n "$(tail -c1 "$_cf" 2>/dev/null)" ] && echo >> "$_cf"
+    printf '%s\n' "$_l" >> "$_cf" || { echo "status=fail"; exit 0; }
+    sync_custom
+    # 同步后配置里必须能找到这一条，否则界面拿着空编号去下载会提示成功
+    if cs_lookup "$_aurl"; then echo "status=added"; echo "id=$CS_ID"; echo "name=$CS_NM"
+    else echo "status=fail"; fi ;;
+  custom_del) # custom_del <base64 链接或整行>：从清单删掉这一条；下载的规则文件由同步清理
+    _l=$(printf '%s' "$2" | base64 -d 2>/dev/null | cs_norm)
+    _cf=$DATA/custom_sources.txt
+    [ -f "$_cf" ] || { echo "status=none"; exit 0; }
+    _tmp=$DATA/.csync.$$; _hit=0
+    cs_norm < "$_cf" > "$_tmp" 2>/dev/null
+    : > "$_tmp.keep"
+    while IFS= read -r line || [ -n "$line" ]; do
+      [ -n "$line" ] || continue
+      _del=0
+      if [ "$line" = "$_l" ]; then _del=1
+      else cs_parse "$line"; [ "$CS_OK" = 1 ] && [ "$CS_URL" = "$_l" ] && _del=1; fi
+      if [ "$_del" = 1 ]; then _hit=1; else printf '%s\n' "$line" >> "$_tmp.keep"; fi
+    done < "$_tmp"
+    cat "$_tmp.keep" > "$_cf"; rm -f "$_tmp" "$_tmp.keep"
+    [ "$_hit" = 1 ] || { echo "status=none"; exit 0; }
+    sync_custom
+    echo "status=deleted" ;;
+  wl_save) # wl_save <base64 文本>：保存白名单并重新生成；顺手记下「这次明确新加的」条目
+    # 强制拦截名单只让位给 whitelist.manual.txt 里记下的条目（见 build 第 3 步）。
+    # 只记「新内容里有、旧内容和默认名单里都没有的」：老版本沿袭下来的默认域名、文本框里原有的条目
+    # 都不算 —— 以前点一次「保存白名单」，整份名单都会被当成手动加的，把强制拦截压掉
+    _tmp=$DATA/.wl.$$
+    printf '%s' "$2" | base64 -d 2>/dev/null > "$_tmp.raw" || { rm -f "$_tmp.raw"; echo "✗ 内容解码失败，没有保存"; exit 1; }
+    wlnorm "$_tmp.raw" | sort -u > "$_tmp.new"
+    : > "$_tmp.old"; [ -f "$WL" ] && wlnorm "$WL" | sort -u > "$_tmp.old"
+    : > "$_tmp.def"; [ -f "$MODDIR/rules/whitelist.default" ] && wlnorm "$MODDIR/rules/whitelist.default" | sort -u > "$_tmp.def"
+    : > "$_tmp.man"; [ -f "$DATA/whitelist.manual.txt" ] && sort -u "$DATA/whitelist.manual.txt" > "$_tmp.man"
+    cat "$_tmp.old" "$_tmp.def" | sort -u > "$_tmp.known"
+    if [ -s "$_tmp.new" ]; then
+      if [ -s "$_tmp.known" ]; then
+        $AWK 'NR==FNR{k[$1]=1;next} !($1 in k)' "$_tmp.known" "$_tmp.new" >> "$_tmp.man"
+      else
+        cat "$_tmp.new" >> "$_tmp.man"
+      fi
+    fi
+    cat "$_tmp.raw" > "$WL" || { rm -f "$_tmp".*; echo "✗ 白名单写入失败"; exit 1; }
+    # 这是用户的明确选择：之后的初始化不再往里补默认名单（哪怕保存的是空的）
+    : > "$DATA/whitelist.init"
+    # 只留还在白名单里的：用户删掉的条目不再算数
+    sort -u "$_tmp.man" > "$_tmp.m2"
+    if [ -s "$_tmp.new" ]; then
+      $AWK 'NR==FNR{k[$1]=1;next} ($1 in k)' "$_tmp.new" "$_tmp.m2" > "$_tmp.out"
+    else
+      : > "$_tmp.out"
+    fi
+    cat "$_tmp.out" > "$DATA/whitelist.manual.txt"
+    rm -f "$_tmp".*
+    build
+    # 用户关掉了拦截（disabled）时只更新规则文件，不挂载
+    [ -f "$DATA/disabled" ] || _MOUNT_FORCE=1 mount_now
+    echo "Rules: $(count_rules)" ;;
+  forceblock)
+    # forceblock <域名...>：加入强制拦截名单，优先级高于白名单/例外
+    _fb=$DATA/force_block.txt
+    mkdir -p "$DATA"
+    shift
+    for _d in "$@"; do
+      case "$_d" in ''|*[!a-z0-9.-]*) continue ;; esac
+      grep -qxF "$_d" "$_fb" 2>/dev/null || echo "$_d" >> "$_fb"
+    done
+    sort -u "$_fb" -o "$_fb" 2>/dev/null
+    sh "$SELF" rebuild >/dev/null 2>&1
+    echo "forced=$(grep -c . "$_fb" 2>/dev/null || echo 0)" ;;
+  forceblock-list)
+    cat $DATA/force_block.txt 2>/dev/null ;;
+  forceblock-clear)
+    : > $DATA/force_block.txt; sh "$SELF" rebuild >/dev/null 2>&1; echo ok ;;
+  home)
+    # 首页专用：把 status + 暂态 + 统计 一次输出完。
+    # 管理器执行 WebUI 命令是串行的，首屏发 4 条要排队 4 次，实测合计约 0.5 秒（真机更久），
+    # 数值就是「慢慢弹出来」。合成一条后只剩 1 次往返。
+    [ -f $DATA/disabled ] && echo enabled=0 || echo enabled=1
+    echo rules=$(count_rules)
+    echo live=$(cnt '^0\.0\.0\.0 ' /etc/hosts)
+    if head -n1 /system/etc/hosts 2>/dev/null | grep -q '^# ksu_adblock'; then echo active=1; else echo active=0; fi
+    if grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then echo mounted=1; else echo mounted=0; fi
+    echo cap=$(cat $DATA/cap 2>/dev/null || echo 200000)
+    echo updated=$(cat $DATA/last_update 2>/dev/null || echo never)
+    [ -f $DATA/auto_update ] && echo auto=1 || echo auto=0
+    _fp=; [ -f $DATA/fgwatch.pid ] && read -r _fp < $DATA/fgwatch.pid 2>/dev/null
+    if [ -n "$_fp" ] && kill -0 "$_fp" 2>/dev/null && grep -qa /fgwatch.sh "/proc/$_fp/cmdline" 2>/dev/null; then echo watcher=1; else echo watcher=0; fi
+    [ -f $DATA/paused ] && echo paused=1 || echo paused=0
+    if [ -f "$DATA/suspended" ]; then
+      _u=$(cat "$DATA/suspend.until" 2>/dev/null); _now=$(date +%s)
+      _left=0; case "${_u:-x}" in ''|*[!0-9]*) _left=0 ;; *) _left=$(( _u - _now )) ;; esac
+      [ "$_left" -lt 0 ] && _left=0
+      echo suspended=1; echo left=$_left
+    else echo suspended=0; echo left=0; fi
+    echo st_total=$(cat $DATA/stats/total 2>/dev/null || echo 0)
+    echo st_skips=$(cat $DATA/stats/skips 2>/dev/null || echo 0)
+    _td=$($AWK -v d="$(date +%F)" '$1==d{print $2}' "$DATA/stats/days.log" 2>/dev/null | tail -n 1)
+    echo st_today=${_td:-0}
+    # 取最近 30 天（图表只画 7 天，多取一些便于排查"历史是不是真没了"）
+    _dl=$(tail -n 30 "$DATA/stats/days.log" 2>/dev/null | tr '\n' ';' | tr ' ' ':')
+    echo st_days=$_dl
+    echo st_days_rows=$(grep -c . "$DATA/stats/days.log" 2>/dev/null || echo 0) ;;
+  status-desc)
+    # 把运行状态写回 module.prop 的 description，管理器模块页可直接看到
+    # （XGuard 也是这么做的；只改 description 行，失败不影响任何功能）
+    _p=$MODDIR/module.prop
+    [ -f "$_p" ] || exit 0
+    _r=$(cnt '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _r=${_r:-0}
+    [ "$_r" -gt 0 ] || _r=$(count_rules)
+    _u=$(cat $DATA/last_update 2>/dev/null || echo "从未")
+    _s=已关闭
+    # 临时暂停（suspend）：真正卸了挂载，优先级最高 —— 以前完全没处理，
+    # 用户在 WebUI 点了暂停，KSU 模块页仍显示「已生效」（用户反馈不同步）
+    if [ -f "$DATA/suspended" ]; then
+      _left=0
+      _u2=$(cat "$DATA/suspend.until" 2>/dev/null)
+      case "${_u2:-x}" in ''|*[!0-9]*) _left=0 ;; *) _left=$(( _u2 - $(date +%s) )) ;; esac
+      [ "$_left" -lt 0 ] && _left=0
+      if [ "$_left" -ge 60 ]; then
+        _s="已暂停·$(( (_left + 59) / 60 )) 分钟后自动恢复"
+      elif [ "$_left" -gt 0 ]; then
+        _s="已暂停·${_left} 秒后自动恢复"
+      else
+        _s=已暂停·即将恢复
+      fi
+    elif [ -f "$DATA/paused" ] && [ ! -f "$DATA/disabled" ]; then
+      _s=已暂停·排除应用前台
+    fi
+    if [ -f "$DATA/disabled" ]; then
+      _s=已关闭·拦截未启用
+    elif [ "$_s" = "已关闭" ]; then
+      if [ "$_s" != "已暂停·排除应用前台" ] && head -n1 /system/etc/hosts 2>/dev/null | grep -q '^# ksu_adblock' && \
+         [ "$(grep -c '^0\.0\.0\.0' /system/etc/hosts 2>/dev/null)" -gt 10 ]; then
+        _s=已生效
+      else
+        _s=待挂载
+      fi
+    fi
+    _d="净网 · 去广告｜$_s · 规则 $_r 条｜更新 $_u｜点「打开」进 WebUI 自检与更新"
+    _tmp=$_p.tmp.$$
+    $AWK -v d="$_d" 'BEGIN{done=0} /^description=/{print "description=" d; done=1; next} {print} END{if(!done) print "description=" d}' "$_p" > "$_tmp" 2>/dev/null \
+      && [ -s "$_tmp" ] && cat "$_tmp" > "$_p"
+    rm -f "$_tmp"
+    echo "desc=$_d" ;;
+  repair)  # 一键修复：只处理「能验证结果」的确定故障（不联网、不删用户数据）
+    # 原则：每一项都必须「先发现问题 → 修 → 再验证」，验证通过才算修好。
+    # 以前 guard ensure 只要退出码是 0 就计入修复，导致自检明明全绿、
+    # 一键修复还是报「已修复 1 项」（用户反馈两功能互相矛盾）。
+    _fixed=0; _probe=0; _fail=0
+    # 1) hosts 没挂上 → 重新挂，并回读确认。
+    #    但用户主动「关闭拦截」或「临时暂停」时不该挂 —— 那不是故障，是用户的意图。
+    if [ -f "$DATA/disabled" ] || [ -f "$DATA/suspended" ] || [ -f "$DATA/paused" ]; then
+      :
+    elif ! grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then
+      _probe=$((_probe+1))
+      _MOUNT_FORCE=1; mount_now >/dev/null 2>&1
+      if grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then echo "fixed=mount"; _fixed=$((_fixed+1)); else echo "fail=mount"; _fail=$((_fail+1)); fi
+    fi
+    # 2) 规则副本为空或过少 → 用已下载的源离线重建，并回读条数
+    _n=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _n=${_n:-0}
+    if [ "$_n" -lt 10 ]; then
+      _probe=$((_probe+1))
+      ADB_NO_MOUNT=1 rebuild >/dev/null 2>&1
+      _n=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _n=${_n:-0}
+      if [ "$_n" -ge 10 ]; then echo "fixed=rebuild($_n)"; _fixed=$((_fixed+1)); else echo "fail=rebuild"; _fail=$((_fail+1)); fi
+    fi
+    # 3) 守护进程：先查真实状态，没跑才拉起，拉起后再查一次
+    if [ -x "$MODDIR/scripts/guard.sh" ]; then
+      _g=$(sh "$MODDIR/scripts/guard.sh" status 2>/dev/null | sed -n 's/^guard=//p' | head -n1)
+      if [ "$_g" != "1" ]; then
+        _probe=$((_probe+1))
+        sh "$MODDIR/scripts/guard.sh" ensure >/dev/null 2>&1
+        sleep 1
+        _g=$(sh "$MODDIR/scripts/guard.sh" status 2>/dev/null | sed -n 's/^guard=//p' | head -n1)
+        if [ "$_g" = "1" ]; then echo "fixed=guard"; _fixed=$((_fixed+1)); else echo "fail=guard"; _fail=$((_fail+1)); fi
+      fi
+    fi
+    # 4) 残留的更新锁（只在真的有锁时报，删除也算修好）
+    if [ -d "$DATA/update.lock" ]; then
+      _probe=$((_probe+1)); rm -rf "$DATA/update.lock"
+      [ ! -d "$DATA/update.lock" ] && { echo "fixed=stale-lock"; _fixed=$((_fixed+1)); }
+    fi
+    echo "probed=$_probe"
+    echo "repaired=$_fixed"
+    echo "failed=$_fail"
+    if [ "$_fail" -gt 0 ] && [ "$_fixed" -gt 0 ]; then
+      echo "已修复 $_fixed 项，另有 $_fail 项修复失败（见上面 fail= 行）"
+    elif [ "$_fail" -gt 0 ]; then
+      echo "发现 $_fail 项问题但修复失败，见上面 fail= 行"
+    elif [ "$_fixed" -gt 0 ]; then
+      echo "已修复 $_fixed 项，建议再跑一次自检确认"
+    else
+      echo "没有发现需要修复的问题（和自检结果一致）"
+    fi
+    echo DONE ;;
+  conflicts)
+    # 检测其他同样改 /system/etc/hosts 的模块（同时启用会互相覆盖）
+    _hits=""
+    _mods=${MODULES_DIR:-/data/adb/modules}
+    for _m in "$_mods"/*; do
+      [ -d "$_m" ] || continue
+      _id=${_m##*/}
+      [ "$_id" = "ksu_adblock" ] && continue
+      _mid=$(grep -m1 '^id=' "$_m/module.prop" 2>/dev/null | cut -d= -f2)
+      [ "$_mid" = "ksu_adblock" ] && continue
+      case "$_m" in *ksu_adblock*) continue ;; esac
+      if [ -f "$_m/disable" ] || [ -f "$_m/remove" ]; then continue; fi
+      for _f in "$_m/hosts" "$_m/system/etc/hosts" "$_m/Host/all"; do
+        [ -f "$_f" ] || continue
+        _n=$(grep -vcE '^[[:space:]]*(#|$)' "$_f" 2>/dev/null); _n=${_n:-0}
+        [ "$_n" -ge 100 ] || continue
+        _nm=$(grep -m1 '^name=' "$_m/module.prop" 2>/dev/null | cut -d= -f2)
+        _hits="$_hits$_id|${_nm:-$_id}|$_n
+"
+        break
+      done
+    done
+    if [ -n "$_hits" ]; then echo conflict=1; printf '%s' "$_hits"; else echo conflict=0; fi ;;
+  check)
+    d=$(echo "$2" | tr 'A-Z' 'a-z')
+    # 用 grep -F 做字面匹配，避免域名里的「.」被当成正则通配符误判
+    if grep -qxF "0.0.0.0 $d" "$HOSTS"; then echo "BLOCKED"; else echo "ALLOWED"; fi ;;
+  probe)  # 测试各下载线路，记住最快的几条
+    echo "正在测试下载线路（并行，每条最多 8 秒）…"
+    _P=$DATA/probe.tmp
+    rm -rf "$_P"; mkdir -p "$_P"
+    _i=0
+    for u in https://raw.githubusercontent.com/ https://hagezi-mirror.dnsbunker.org/ \
+             https://cdn.jsdelivr.net/ https://fastly.jsdelivr.net/ https://gcore.jsdelivr.net/ \
+             https://testingcf.jsdelivr.net/ https://gitlab.com/ https://codeberg.org/ \
+             https://anti-ad.net/ https://adaway.org/ \
+             $(grep -v '^#' "$DATA/mirrors.txt" 2>/dev/null); do
+      _i=$((_i+1))
+      ( probe_one "$u" > "$_P/$_i" 2>/dev/null ) &
+    done
+    wait
+    cat "$_P"/* 2>/dev/null | sort -t'|' -k2,2 -k3,3n > "$_P/all"
+    cat "$_P/all"
+    grep '|正常|' "$_P/all" 2>/dev/null | grep -v '^raw.githubusercontent.com|' | cut -d'|' -f1 | head -n 6 > "$_P/good"
+    if [ -s "$_P/good" ]; then
+      cat "$_P/good" > "$DATA/good_hosts"
+      echo "已记住最快的线路，下次更新优先使用。"
+    else
+      echo "没有任何线路连通：请检查网络 / VPN；也可以把规则文件放进 /sdcard/AdBlock/ 离线导入。"
+    fi
+    rm -rf "$_P"
+    echo DONE ;;
+  urls) urls_for "$2" ;;
+  update)
+    # update         = 全量更新（重新下载所有源，用户明确要求时才跑）
+    # update quick   = 增量更新（跳过今天已下载过的源）
+    QUICK=0
+    [ "${2:-}" = "quick" ] && QUICK=1
+    LOCK=$DATA/update.lock
+    if [ -d "$LOCK" ] && kill -0 "$(cat "$LOCK/pid" 2>/dev/null)" 2>/dev/null; then echo "已有更新任务正在运行，请稍后再试"; echo DONE; exit 0; fi
+    rm -rf "$LOCK"; mkdir "$LOCK" 2>/dev/null; echo $$ > "$LOCK/pid"; trap 'rm -rf "$LOCK"' EXIT INT TERM
+    echo "正在更新规则…"
+    if [ -n "$CURL" ]; then echo "下载工具：curl"
+    elif [ -n "$BB" ] && $BB --list 2>/dev/null | grep -qx wget; then echo "下载工具：busybox wget"
+    elif command -v wget >/dev/null 2>&1; then echo "下载工具：wget"
+    else echo "⚠ 未找到 curl / wget，无法联网下载（可把规则文件放进 /sdcard/AdBlock/ 后点「重新生成」）"; fi
+    ok=0; tried=0; skipped=0; _fn=''
+    _today=$(date '+%F')
+    : > "$DATA/update.miss"
+    while IFS='|' read -r id en name url; do
+      case "$id" in ''|'#'*) continue;; esac
+      [ "$en" = 1 ] || continue
+      [ "$url" = "-" ] && continue
+      # 内置源（builtin: 前缀）不联网，跳过，避免被当成 URL 下载报「失败」
+      case "$url" in builtin:*) continue ;; esac
+      # 只有用户明确选了「快速更新」才跳过今天已下载过的源；
+      # 默认全量更新永远重新下载，由用户自己决定要不要更新
+      _stamp=$DATA/lists/.$id.date
+      if [ "$QUICK" = 1 ] && [ -s "$LISTS/$id.txt" ] && [ "$(cat "$_stamp" 2>/dev/null)" = "$_today" ]; then
+        skipped=$((skipped+1)); continue
+      fi
+      tried=$((tried+1)); echo "$name"; got=0
+      for u in $(urls_for "$url"); do
+        h=${u#*://}; h=${h%%/*}; printf '  %s … ' "$h"
+        rm -f "$LISTS/$id.tmp"
+        if fetch "$u" "$LISTS/$id.tmp" && valid_list "$LISTS/$id.tmp" "$id"; then
+          mv "$LISTS/$id.tmp" "$LISTS/$id.txt"; echo 成功; got=1; ok=$((ok+1))
+          date '+%F' > "$DATA/lists/.$id.date" 2>/dev/null; break
+        else echo 失败; fi
+      done
+      rm -f "$LISTS/$id.tmp"
+      if [ $got = 0 ]; then if [ -f "$LISTS/$id.txt" ]; then echo "  ✗ 下载失败，已保留旧规则"; else echo "  ✗ 下载失败"; _fn="$_fn「$name」"; fi; fi
+    done < "$CONF"
+    [ $ok -gt 0 ] && date '+%F %T' > $DATA/last_update
+    date '+%F %T' > $DATA/auto-last
+    # 更新前备份当前 hosts（规则回滚用，思路来自 XGuard recovery，简化版：
+    # 只存一份、无签名校验，回滚后需手动再点更新才会拉新规则）
+    if [ -s "$HOSTS" ] && [ ! -f "$DATA/disabled" ]; then
+      cp -f "$HOSTS" "$DATA/hosts.prev" 2>/dev/null
+      date '+%F %T' > "$DATA/hosts.prev.time" 2>/dev/null
+    fi
+    if [ "$skipped" -gt 0 ]; then
+      echo ""
+      echo "另有 $skipped 个源今天已下载过，快速更新已跳过它们。"
+    fi
+    if [ $tried -gt 0 ] && [ $ok -lt $tried ]; then
+      echo ""
+      echo "本次 $tried 个源中 $ok 个成功，$((tried-ok)) 个失败。"
+    fi
+    if [ $tried -gt 0 ] && [ $ok -eq 0 ]; then
+      # 带上失败的源名：只更新一个自定义源时，光写「全部下载失败」看上去像所有规则都坏了
+      echo "全部下载失败${_fn:+：}$_fn。可以尝试："
+      echo " 1) 换网络，或开/关 VPN 后重试"
+      echo " 2) 在 $DATA/mirrors.txt 里添加 GitHub 代理前缀（每行一个）"
+      echo " 3) 把规则文件放进 /sdcard/AdBlock/（.txt），再点「重新生成」"
+      echo " 4) 检查手机时间是否正确（当前 $(date '+%F %T')）"
+    fi
+    build
+    # 下载完新规则必须真正重挂：模块文件曾被升级换过 inode 时，
+    # 就地写入到不了正在生效的那份，只有强制重挂才能换上
+    _MOUNT_FORCE=1 mount_now
+    echo "当前规则数：$(count_rules)"
+    sh "$SELF" status-desc >/dev/null 2>&1
+    echo DONE ;;
+  *) echo "usage: adblock.sh urls|probe|brand|appwatch|status|home|enable|disable|auto|pause|resume|rollback|rebuild|mount|fetch|conflicts|status-desc|custom|custom_add|custom_del|wl_save|forceblock|forceblock-list|forceblock-clear|refresh|auto-time|sources|source_set|check|update|suspend|unsuspend|suspend-status|repair" ;;
+esac

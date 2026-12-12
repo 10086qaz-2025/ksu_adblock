@@ -1,0 +1,32 @@
+# 开屏广告 SDK 主机（来源：XGuard v0.9.5 实机观察，作者 Xuan）
+# 只列精确广告接口，不含学习/云盘/下载的业务 API
+api-auth.flysleep.cn
+cdn-api-auth.flysleep.cn
+fdl.flysleep.cn
+devc.flysleep.cn
+upc.flysleep.cn
+errc.flysleep.cn
+cfgc.flysleep.cn
+api-auth.zztfly.com
+cdn-api-auth.zztfly.com
+fdl.zztfly.com
+devc.zztfly.com
+errc.zztfly.com
+cfgc.zztfly.com
+m-adnet.dutils.com
+sdk-push.dutils.com
+abroad-sdk-push.dutils.com
+sdk-push.hiaiabc.com
+abroad-sdk-push.hiaiabc.com
+ad.mcloud.139.com
+adx-cfg-u1.ubixioe.com
+entry-su1.ubixioe.com
+md-cfg-u1.ubixioe.com
+sdkconf.buluken.com
+bid.buluken.com
+adx.roiplusad.com
+csj-sp.csjdeveloper.com
+e-u1.ubixioe.com
+md-data-u1.ubixioe.com
+mg-api.mddlsa.com
+sl.buluken.com

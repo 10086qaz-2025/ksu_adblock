@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0b1020">
+<title>净网 · 去广告 — KernelSU / Magisk / APatch 通用去广告模块</title>
+<meta name="description" content="纯 hosts 方案的去广告模块：域名拦截、开屏跳过、缓存锁定、系统监控屏蔽、组件上传拦截。不装 VPN、不占 53 端口、零常驻服务。">
+<style>
+:root{
+  color-scheme:dark light;
+  --bg:#0b1020; --bg2:#121a33; --panel:#161f3d; --line:rgba(255,255,255,.12);
+  --tx:#f2f5ff; --mut:rgba(230,238,255,.66); --ac:#6fb1ff; --ac2:#a98bff;
+  --ok:#5ee6a0; --warn:#ffc760;
+}
+@media (prefers-color-scheme:light){
+  :root{--bg:#f6f8ff;--bg2:#eef3ff;--panel:#ffffff;--line:rgba(20,40,90,.12);
+        --tx:#101828;--mut:rgba(30,50,90,.62);--ac:#2b7cff;--ac2:#7a5cff;--ok:#0aa06a;--warn:#b8730a}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;font:16px/1.75 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--tx);
+  background:
+    radial-gradient(1100px 620px at 12% -8%,color-mix(in srgb,var(--ac) 26%,transparent),transparent 60%),
+    radial-gradient(900px 540px at 92% 4%,color-mix(in srgb,var(--ac2) 22%,transparent),transparent 62%),
+    var(--bg);
+  -webkit-font-smoothing:antialiased;
+}
+a{color:var(--ac);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:960px;margin:0 auto;padding:0 20px}
+header{padding:26px 0 8px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;letter-spacing:.2px}
+.logo svg{width:26px;height:26px;flex:none}
+.hero{padding:44px 0 34px;text-align:center}
+.hero h1{
+  margin:0 0 14px;font-size:clamp(30px,7vw,50px);line-height:1.16;font-weight:850;letter-spacing:-.5px;
+  background:linear-gradient(120deg,var(--tx),var(--ac) 58%,var(--ac2));
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.hero .sub{color:var(--mut);font-size:clamp(15px,3.6vw,18px);max-width:640px;margin:0 auto 26px}
+.badges{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:28px}
+.badge{
+  font-size:12.5px;padding:5px 12px;border-radius:999px;border:1px solid var(--line);
+  background:color-mix(in srgb,var(--panel) 72%,transparent);color:var(--mut);white-space:nowrap
+}
+.cta{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.btn{
+  display:inline-flex;align-items:center;gap:8px;padding:13px 26px;border-radius:15px;font-weight:700;
+  font-size:15.5px;border:1px solid transparent;transition:.16s;
+}
+.btn.primary{
+  color:#fff;background:linear-gradient(140deg,var(--ac),var(--ac2));
+  box-shadow:0 12px 28px -12px var(--ac);
+}
+.btn.primary:hover{filter:brightness(1.06);text-decoration:none;transform:translateY(-1px)}
+.btn.ghost{color:var(--tx);border-color:var(--line);background:color-mix(in srgb,var(--panel) 62%,transparent)}
+.btn.ghost:hover{background:color-mix(in srgb,var(--panel) 88%,transparent);text-decoration:none}
+section{padding:34px 0}
+h2{font-size:clamp(21px,4.6vw,27px);margin:0 0 6px;letter-spacing:-.3px}
+h2 + .lead{color:var(--mut);margin:0 0 22px;font-size:15px}
+.card{
+  border:1px solid var(--line);border-radius:20px;padding:20px 22px;
+  background:color-mix(in srgb,var(--panel) 78%,transparent);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+}
+.grid{display:grid;gap:14px}
+@media(min-width:720px){.grid.c3{grid-template-columns:repeat(3,1fr)}.grid.c2{grid-template-columns:repeat(2,1fr)}}
+.card h3{margin:0 0 7px;font-size:16.5px;letter-spacing:-.1px}
+.card p{margin:0;color:var(--mut);font-size:14.5px;line-height:1.7}
+.nums{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+@media(min-width:720px){.nums{grid-template-columns:repeat(4,1fr)}}
+.num{text-align:center;padding:18px 10px;border-radius:16px;border:1px solid var(--line);
+     background:color-mix(in srgb,var(--panel) 70%,transparent)}
+.num b{display:block;font-size:clamp(21px,5vw,27px);font-weight:820;letter-spacing:-.6px;
+       background:linear-gradient(120deg,var(--ac),var(--ac2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.num span{color:var(--mut);font-size:12.5px}
+.steps{counter-reset:s;display:grid;gap:14px}
+.step{display:flex;gap:15px;align-items:flex-start}
+.step:before{
+  counter-increment:s;content:counter(s);flex:none;width:32px;height:32px;border-radius:11px;
+  display:grid;place-items:center;font-weight:800;font-size:14.5px;color:#fff;
+  background:linear-gradient(140deg,var(--ac),var(--ac2));box-shadow:0 8px 18px -9px var(--ac)
+}
+.step div{flex:1;min-width:0}
+.step b{display:block;margin-bottom:2px}
+.step p{margin:0;color:var(--mut);font-size:14.5px}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-weight:600;font-size:13px;white-space:nowrap}
+td.ok{color:var(--ok);font-weight:650}
+td.warn{color:var(--warn);font-weight:650}
+details{border:1px solid var(--line);border-radius:14px;padding:0 16px;margin-bottom:10px;
+        background:color-mix(in srgb,var(--panel) 66%,transparent)}
+details[open]{padding-bottom:12px}
+summary{cursor:pointer;padding:14px 0;font-weight:650;list-style:none;display:flex;justify-content:space-between;gap:12px}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"+";color:var(--mut);font-weight:400;flex:none}
+details[open] summary:after{content:"−"}
+details p{margin:0 0 4px;color:var(--mut);font-size:14.5px}
+.note{
+  border-left:3px solid var(--warn);padding:12px 16px;border-radius:0 12px 12px 0;
+  background:color-mix(in srgb,var(--warn) 10%,transparent);color:var(--mut);font-size:14.5px
+}
+code{
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em;
+  background:color-mix(in srgb,var(--panel) 82%,transparent);border:1px solid var(--line);
+  padding:1.5px 6px;border-radius:6px
+}
+footer{margin-top:26px;padding:28px 0 44px;border-top:1px solid var(--line);color:var(--mut);font-size:13.5px;text-align:center;line-height:1.9}
+footer a{color:var(--mut);text-decoration:underline}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+<header>
+  <div class="logo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3l8 3v6c0 4.6-3.2 8-8 9-4.8-1-8-4.4-8-9V6l8-3z"/>
+      <path d="M8.5 12l2.4 2.4 4.6-4.8"/>
+    </svg>
+    净网 · 去广告
+  </div>
+</header>
+
+<div class="hero">
+  <h1>装好就拦，随时可关</h1>
+  <p class="sub">KernelSU / Magisk / APatch 通用去广告模块。纯 hosts 方案——不装 VPN、不占 53 端口、不跑常驻服务。</p>
+  <div class="badges">
+    <span class="badge">v3.9.83</span>
+    <span class="badge">KernelSU</span>
+    <span class="badge">Magisk</span>
+    <span class="badge">APatch</span>
+    <span class="badge">零常驻服务</span>
+    <span class="badge">离线可用</span>
+    <span class="badge">3 MB</span>
+  </div>
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/">下载最新版</a>
+    <a class="btn ghost" href="#faq">先看限制</a>
+  </div>
+</div>
+
+<section>
+  <div class="nums">
+    <div class="num"><b>76,761</b><span>内置基线规则</span></div>
+    <div class="num"><b>28</b><span>可选规则源</span></div>
+    <div class="num"><b>3,558</b><span>广告缓存路径</span></div>
+    <div class="num"><b>0</b><span>第三方二进制</span></div>
+  </div>
+</section>
+
+<section>
+  <h2>它做什么</h2>
+  <p class="lead">七个能力，装完都在一个 WebUI 里。</p>
+  <div class="grid c3">
+    <div class="card"><h3>域名拦截</h3><p>合并去重 28 个规则源写入 hosts，内置基线 7.6 万条随包分发，不联网也能拦。</p></div>
+    <div class="card"><h3>开屏广告跳过</h3><p>免装 APK：事件驱动 + 自动找「跳过」按钮，找不到退坐标点击。</p></div>
+    <div class="card"><h3>缓存锁定</h3><p>锁死开屏素材目录，App 写不进、删不掉，开屏就没东西可放。</p></div>
+    <div class="card"><h3>路径锁定</h3><p>3558 条固定缓存路径 + 38 条通配。清空前先移进回收站保留 7 天。</p></div>
+    <div class="card"><h3>系统监控屏蔽</h3><p>小米 / 华为 / OPPO / vivo / 三星的系统广告开关、统计组件、采集组件。</p></div>
+    <div class="card"><h3>组件上传拦截</h3><p>端口模式拦住预装组件的云端上报，共享 UID 自动跳过，含备份还原。</p></div>
+    <div class="card"><h3>应用广告监控</h3><p>翻安装包和缓存找广告域名，找到可批量拦截、也可撤销上一步。</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>为什么选它</h2>
+  <p class="lead">和「塞一整个 DNS 服务进去」的路线不同，这台模块只做一件事：改 hosts。</p>
+  <table>
+    <tr><th>项目</th><th>本模块</th><th>常见 DNS 方案</th></tr>
+    <tr><td>包大小</td><td class="ok">3 MB</td><td>15–20 MB</td></tr>
+    <tr><td>第三方二进制</td><td class="ok">0</td><td>数十 MB（DNS 引擎）</td></tr>
+    <tr><td>常驻服务 / 端口</td><td class="ok">无</td><td>需占 53 或本机端口</td></tr>
+    <tr><td>离线可用</td><td class="ok">内置 7.6 万条</td><td>多数需先联网拉规则</td></tr>
+    <tr><td>与 VPN 冲突</td><td class="ok">不抢 DNS，可共存</td><td>需专门做避让</td></tr>
+    <tr><td>卸载残留</td><td class="ok">自动还原挂载与锁定</td><td>视实现而定</td></tr>
+  </table>
+  <p class="note" style="margin-top:16px">代价：hosts 方案对「同域广告」「自有 API 广告」「加密 DNS」无效。<a href="#faq">见下方限制</a>。</p>
+</section>
+
+<section>
+  <h2>三步开始</h2>
+  <p class="lead">已 Root 的 Android 设备，刷入后重启即可。</p>
+  <div class="steps">
+    <div class="step"><div><b>刷入模块</b><p>在 KernelSU / Magisk / APatch 中安装 ZIP，重启手机。</p></div></div>
+    <div class="step"><div><b>打开 WebUI</b><p>KernelSU / APatch 从管理器直接打开；Magisk 需兼容 <code>ksu.exec</code> 的 WebUI 宿主。</p></div></div>
+    <div class="step"><div><b>拉规则 + 自检</b><p>点「下载最新规则」等日志出现 <code>DONE</code>，再点「一键自检」确认 9 项全绿。</p></div></div>
+  </div>
+  <p class="note" style="margin-top:16px">首次安装只有内置 191 条基础规则。拉完规则约 17 万条。升级会触发一次后台重建，<b>重启后等几十秒</b>规则数才稳定，属正常现象。</p>
+</section>
+
+<section>
+  <h2>安全设计</h2>
+  <p class="lead">去广告模块最怕两件事：装不上 App、卸载留垃圾。这两条都做了硬约束。</p>
+  <div class="grid c2">
+    <div class="card"><h3>安装校验域名永不拦截</h3><p>9 个应用安装校验域名最后统一剔除，不管哪个规则源出错都不会导致装不上 APK。</p></div>
+    <div class="card"><h3>双层白名单</h3><p>你手动加的 + 模块自带 205 条（FCM 推送 / 支付 / 应用商店）。改动先确认，不静默改。</p></div>
+    <div class="card"><h3>规则骤减护栏</h3><p>单源新数据比旧数据少 80% 且超 1000 条就拒绝，防上游返回错误页把规则清零。</p></div>
+    <div class="card"><h3>共享 UID 保护</h3><p>系统 uid 小于 10000 的组件永不按 UID 拦截，避免掐断整个系统出口。</p></div>
+    <div class="card"><h3>原子写入</h3><p>统计与配置都写临时文件后原子替换，断电不会写坏，历史统计不会丢。</p></div>
+    <div class="card"><h3>可回滚</h3><p>规则有备份可一键恢复；锁定的目录有回收站保留 7 天；所有开关都能关。</p></div>
+  </div>
+</section>
+
+<section id="faq">
+  <h2>已知限制</h2>
+  <p class="lead">以下都是 hosts 方案的硬边界，不是 bug。先看清楚再装。</p>
+
+  <details><summary>微信公众号的广告能拦吗？</summary>
+  <p><b>只能拦第三方广告联盟，拦不到微信自有广告。</b>公众号文末广告与正文共用 <code>mp.weixin.qq.com</code>，广告图与正文图同在 <code>mmbiz.qpic.cn</code>。硬拦的结果是文章打不开、图片全裂，广告还在。这类需要 Xposed 模块。</p></details>
+
+  <details><summary>为什么有些 App 的广告拦不掉？</summary>
+  <p>App 把广告和内容放在同一个接口里返回时，DNS 层无法区分——它只能看到域名，看不到响应内容。</p></details>
+
+  <details><summary>开了加密 DNS 就没效果？</summary>
+  <p>DoH / DoT / HTTPDNS 不走系统解析，会绕过 hosts。规则里有「加密 DNS 绕过」源可以打开，但如果系统开了「私人 DNS」，需要先关掉。</p></details>
+
+  <details><summary>银行 / 游戏检测到挂载怎么办？</summary>
+  <p>部分反作弊看到 <code>/proc/mounts</code> 里的 bind 会拒绝启动。用首页「临时暂停」——它真正卸载挂载，支持 0.1 分钟到 12 小时，到点自动恢复。</p></details>
+
+  <details><summary>规则越多越好吗？</summary>
+  <p>不是。建议总量 15 万条以内，太多会拖慢解析。默认「均衡」组合约 16 万条。</p></details>
+
+  <details><summary>耗电吗？</summary>
+  <p>默认状态只有两个 60 秒的 shell 循环，每分钟约几十毫秒 CPU，一天约 1–2 分钟。只有在配了「排除的应用」「开屏跳过」或开了「实时域名观察」时开销才会上升。</p></details>
+
+  <details><summary>怎么核对下载的包没被改？</summary>
+  <p>每个版本附一个 <code>.sha256</code> 文件。下载后计算哈希比对：</p>
+  <p><code>sha256sum 净网去广告-v3.9.83.zip</code></p>
+  <p>和 <code>.sha256</code> 里的字符串一致即可。</p></details>
+</section>
+
+<section>
+  <h2>数据只存在本机</h2>
+  <p class="lead">没有账号、没有云端、没有统计上报。</p>
+  <div class="card">
+    <p>所有运行数据在 <code>/data/adb/ksu_adblock/</code>，卸载时整个删除。模块本身不发起任何网络请求——<b>唯一联网行为是下载你选中的规则源</b>。反馈报告在你主动点「生成并分享」时才生成，白名单域名会自动打码。</p>
+  </div>
+</section>
+
+<footer>
+  <p><b>净网 · 去广告</b> · 基于「去广告 v2.5」整合优化</p>
+  <p>作者：BaiLin + Xuan(惜故里丶) + coolapk10007 + 阿灵 + 临渊羡鱼 + 明月清心 + dsh + AI 助手</p>
+  <p>参考：XGuard v0.9.5 · 隐私护盾 v1.7 · 去广告特别版 · XSOF Free</p>
+  <p>规则源：AdAway / StevenBlack / anti-AD / GOODBYEADS / AdRules / Hagezi / 1Hosts / AdGuard DNS 等，版权归原作者</p>
+  <p style="margin-top:14px">仅限个人学习与使用。拦截可能导致个别 App 功能异常、登录失败或支付失败，风险自负。</p>
+</footer>
+</div>
+</body>
+</html>

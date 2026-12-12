@@ -1,0 +1,55 @@
+#!/system/bin/sh
+# 前台应用监听：「应用排除」与「开屏跳过」共用同一条事件流。
+# 阻塞式读取 logcat 事件日志——没有前台切换时进程完全休眠，不轮询、不创建子进程。
+SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
+MODDIR=${SELF%/scripts/*}
+DATA=${ADB_DATA:-/data/adb/ksu_adblock}
+EX=$DATA/excluded_apps.txt; SK=$DATA/skip_apps.txt; PIDF=$DATA/fgwatch.pid
+AB="sh $MODDIR/scripts/adblock.sh"
+# pid 文件里记的进程还活着、而且确实是 fgwatch.sh，才算「已经在跑」。
+# 手机重启后 pid 从头分配，旧 pid 很容易被别的进程占着；只看「活着」的话，
+# 新的监听一起来就以为有前辈在跑、立刻退出 —— 应用排除和开屏跳过整轮开机都不工作
+other_running() {
+  [ -f "$PIDF" ] || return 1; read -r op < "$PIDF" 2>/dev/null
+  [ -n "$op" ] && [ "$op" != "$$" ] && kill -0 "$op" 2>/dev/null && grep -qa /fgwatch.sh "/proc/$op/cmdline" 2>/dev/null
+}
+if other_running; then exit 0; fi
+echo $$ > "$PIDF"
+
+# 以下函数全部使用 shell 内建命令，处理事件时不 fork
+in_list() { # 包名 列表文件
+  while IFS= read -r l; do [ "$l" = "$1" ] && return 0; done < "$2" 2>/dev/null
+  return 1
+}
+parse() { # 事件行 → PKG（形如 [0,com.pkg/.Activity,reason] 或 [0,123,4,com.pkg/.Act]）
+  PKG=; rest=${1#*\[}; [ "$rest" = "$1" ] && return 1; rest=${rest%\]*}
+  oldifs=$IFS; IFS=,; set -f; set -- $rest; IFS=$oldifs; set +f
+  for t in "$@"; do
+    case $t in
+      */*) c=${t%%/*}; case $c in ''|*[!A-Za-z0-9_.]*) ;; *.*) PKG=$c; return 0;; esac ;;
+    esac
+  done
+  return 1
+}
+
+while true; do
+  t0=$(date +%s); last=
+  logcat -b events -v brief -T 1 wm_set_resumed_activity:I wm_resume_activity:I am_resume_activity:I '*:S' 2>/dev/null | while IFS= read -r line; do
+    parse "$line" || continue
+    [ "$PKG" = "$last" ] && continue                 # 同一应用内的页面切换：忽略
+    last=$PKG
+    # —— 应用排除：排除的应用在前台时暂停拦截，离开后恢复
+    if in_list "$PKG" "$EX"; then [ -f "$DATA/paused" ] || $AB pause >/dev/null 2>&1
+    elif [ -f "$DATA/paused" ]; then $AB resume >/dev/null 2>&1; fi
+    # —— 开屏跳过：只在「切换进入」所选应用时触发，且同一应用 45 秒内最多一次
+    if in_list "$PKG" "$SK"; then
+      now=$(date +%s); ts=0; read -r ts < "$DATA/skip_ts.$PKG" 2>/dev/null
+      if [ $((now - ${ts:-0})) -ge 45 ]; then
+        echo "$now" > "$DATA/skip_ts.$PKG"
+        ( sh "$MODDIR/scripts/skip.sh" routine "$PKG" >/dev/null 2>&1 ) &
+      fi
+    fi
+  done
+  # 读不到事件日志时不要空转：等一会儿再试
+  t1=$(date +%s); if [ $((t1 - t0)) -lt 5 ]; then sleep 60; else sleep 2; fi
+done
