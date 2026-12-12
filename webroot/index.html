@@ -201,7 +201,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;font-size:15px;font-weight:700}
 #suspendNote{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.88</div>
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.89</div>
 <h1 id="ttl">首页</h1>
 <div id="bad"></div>
 <section class="tab active" id="tab-home">
@@ -351,7 +351,16 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
   <div class="btns"><button id="sSkip">保存</button></div>
   <details class="note"><summary>ⓘ 说明</summary><div class="mut">拦不住的开屏广告用「自动点跳过」兜底：选中的 App 打开后 9 秒内，自动找到「跳过」按钮点掉。<br>⚠ 点的那一瞬间，其他无障碍服务（李跳跳、读屏软件）可能被暂停，也有小概率误点，只给真需要的 App 开。</div></details>
 
-  <h2 style="margin-top:16px">无障碍跳过（可选，能力更强）</h2>
+  </div>
+</div>
+
+<div class="card" id="apkSkipCard"><h2>无障碍跳过（能力更强，可选）</h2>
+  <div class="mut" style="line-height:1.75;margin-bottom:6px">
+    兜底只在 App 切前台时看 8 秒；想覆盖更久就得用<b>无障碍服务</b>（GKD / 李跳跳 走的就是这条路）。
+    模块自带一个 17 KB 的 APK 做这件事，开了只多一层，关掉随时可退。
+  </div>
+  <div class="btns"><button class="sec" data-nc="1" id="apkToggle">展开设置与说明</button></div>
+  <div id="apkBody" hidden>
   <div class="mut" style="line-height:1.8;margin-bottom:8px">
     上面那个兜底只在 App 切前台时看 8 秒。想覆盖更久、更多弹窗，就得用<b>无障碍服务</b>——
     这也是 GKD / 李跳跳 的做法。<br><br>
@@ -369,30 +378,46 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
     <button class="sec" data-nc="1" id="apkOff">关闭无障碍</button>
     <button class="sec" data-nc="1" id="apkSync">同步规则</button>
   </div>
-  <h2 style="margin-top:16px">自定义规则</h2>
+  </div>
+</div>
+
+<div class="card" id="ruleCard"><h2>自定义规则</h2>
+  <div class="btns"><button class="sec" data-nc="1" id="ruleToggle">展开规则编辑</button></div>
+  <div id="ruleBody" hidden>
+  <div class="mut" style="line-height:1.75;margin-bottom:6px">
+    每行一条。<code>包名|关键词</code> 按文字/描述/资源 ID 匹配；<code>包名|@0.90,0.06</code> 是按屏幕比例点坐标。
+    这两处规则<b>同时给「开屏兜底」和「无障碍 APK」用</b>，保存后会自动同步过去。
+  </div>
   <textarea id="krules" placeholder="每行一条，例如：&#10;com.example.app|skip_btn&#10;com.example.app|@0.90,0.06"></textarea>
   <div class="btns"><button id="sKR">保存规则</button><button class="sec" id="bKLog">查看最近记录</button></div>
-  <div class="btns"><button class="sec" data-nc="1" id="bJtj">导入李跳跳规则</button></div>
+  <pre id="klog" hidden></pre>
+</div>
+</div>
+
+<div class="card" id="jtjCard"><h2>导入李跳跳规则</h2>
+  <div class="mut" style="line-height:1.75;margin-bottom:8px">
+    可以把李跳跳导出的 JSON 规则转成这里的格式。<b>先说清能力边界：</b><br>
+    <b style="color:#ff9a9a">只能覆盖「开屏广告」和 App 启动瞬间的弹窗，不是所有弹窗都能跳过。</b>
+  </div>
+  <div class="btns"><button class="sec" data-nc="1" id="bJtj">展开导入</button></div>
   <div id="jtjBox" hidden style="margin-top:8px">
     <div class="mut" style="margin-bottom:6px;line-height:1.75">
-      <b style="color:#ff9a9a">⚠ 能力边界先说清楚：这里只能跳过「开屏广告」和「App 启动瞬间的弹窗」，<br>
-      不是所有弹窗都能跳过。</b><br><br>
-      原因：本模块不用无障碍服务，只在应用切到前台时读界面（最多 5 次、不超过 8 秒）。
-      用了几分钟后才弹的广告、游戏内广告、二级页面弹窗，都捕获不到 —— 那些需要常驻无障碍的
-      工具（GKD、李跳跳本体）才能做到。<br>
-      好消息是本模块不占无障碍服务，能和它们同时用，不抢。<br><br>
-      粘贴李跳跳导出的规则（形如 <code>[{"-34617839":"{...popup_rules...}"}]</code>），
-      点转换后会按已安装应用把 uid 换成包名，并把 id / action 提成关键词。<br>
-      <b>另外：</b>李跳跳的「找到 A 再点 B」是成对语义，这里会退化成「任一关键词命中就点」，
-      有误点可能。<b>转换结果只写进下面的文本框</b>，你确认无误后再点「保存规则」。
+      粘贴李跳跳导出的 JSON（形如 <code>[{"-2145732654":"{...popup_rules...}"}]</code>）。
+      李跳跳的键是<b>包名的 hashCode</b> 或包名本身，转换时用已安装应用列表反查，
+      再把 id / action 提成关键词。<br>
+      <b>已知折损：</b>它「找到 A 再点 B」是成对语义，这里退化成「任一关键词命中就点」，有误点可能。
+      结果只追加到「自定义规则」的文本框，<b>不会自动生效</b>。
     </div>
     <textarea id="jtjIn" placeholder="在这里粘贴李跳跳的 JSON 规则"></textarea>
     <div class="btns"><button id="jtjDo">转换</button><button class="sec" data-nc="1" id="jtjCancel">取消</button></div>
     <pre id="jtjOut" hidden></pre>
   </div>
-  <details class="note"><summary>ⓘ 规则写法</summary><div class="mut">「包名|关键词」：按文字、描述或资源 ID 匹配（不分大小写）。「包名|@0.90,0.06」：找不到按钮时，约 2 秒后按屏幕宽、高的比例点击一次。默认已匹配文字含「跳过」/ skip，或资源 ID 含 skip 的小控件。</div></details>
-  <pre id="klog" hidden></pre>
-  </div></div>
+  <details class="note"><summary>ⓘ 格式说明</summary><div class="mut">
+    李跳跳的键有两种：包名（<code>com.coolapk.market</code>）或包名的 hashCode（<code>-2145732654</code>）。
+    转换时会用「已安装应用列表」反查，两种都能认。转换结果只追加到「自定义规则」的文本框，
+    <b>不会自动生效</b>，检查无误后再去那一栏点保存。
+  </div></details>
+</div>
 
 <div class="card" id="spCard"><h2>开屏广告缓存锁定</h2>
   <div class="mut" id="sstat" style="margin-bottom:6px">加载中…</div>
@@ -1723,14 +1748,28 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
   let arr;
   try{arr=JSON.parse(raw)}catch(x){toast('JSON 格式不对，请检查是否复制完整','bad');return}
   if(!Array.isArray(arr)){arr=[arr]}
-  // 建 uid → 包名 映射
+  // 建映射。李跳跳的键有两种：
+  //   ① 包名（如 com.coolapk.market）—— 直接用
+  //   ② 包名的 Java String.hashCode()（如 -2145732654）—— 要算出来反查
+  // 以前只按 Android uid 反查，所以这种规则一条也匹配不上（用户反馈导入失败）。
   let mapText='';
   try{mapText=await exec('pm list packages -U 2>/dev/null')}catch(x){}
-  const uid2pkg={};
+  const uid2pkg={}, hash2pkg={};
+  // Java 的 String.hashCode：h = h*31 + charCode，按 int32 溢出
+  const jhash=str=>{let h=0;for(let i=0;i<str.length;i++)h=(h*31+str.charCodeAt(i))|0;return String(h)};
   String(mapText||'').split('\n').forEach(l=>{
-    const p=l.match(/package:([^\s]+)/), u=l.match(/uid:(\d+)/);
-    if(p&&u)uid2pkg[u[1]]=p[1];
+    const p=l.match(/package:([^\s]+)/);
+    if(!p)return;
+    const pkg=p[1];
+    const u=l.match(/uid:(\d+)/);
+    if(u)uid2pkg[u[1]]=pkg;
+    hash2pkg[jhash(pkg)]=pkg;
   });
+  // 兜底：pm 没输出（权限异常）时至少能让「包名键」的规则通过
+  const resolve=k=>{
+    if(/^-?\d+$/.test(k))return uid2pkg[k]||hash2pkg[k]||'';
+    return k;                                   // 本身就是包名
+  };
   const out=[], skipped=[], dup=new Set();
   const add=(pkg,kw)=>{
     if(!pkg||!kw)return;
@@ -1747,7 +1786,7 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
   arr.forEach(obj=>{
     if(!obj||typeof obj!=='object')return;
     Object.keys(obj).forEach(uidKey=>{
-      const pkg=uid2pkg[uidKey];
+      const pkg=resolve(uidKey);
       let inner=obj[uidKey];
       if(typeof inner==='string'){
         try{inner=JSON.parse(inner)}catch(x){return}
@@ -1907,6 +1946,8 @@ $('#bProbe').onclick=e=>busy(e.currentTarget,async()=>{
 bindFold('#exToggle','#exBody',()=>{loadApps()});
 bindFold('#mToggle','#mBody',()=>{renderCands()});
 bindFold('#kToggle','#kBody',()=>{loadSkipRules()});
+bindFold('#apkToggle','#apkBody',()=>{apkRefresh();});
+bindFold('#ruleToggle','#ruleBody',()=>{});
 bindFold('#plToggle','#plBody',()=>{loadPathlock()});
 // 开屏列表默认不渲染（48 条 + 说明很重），点「展开」才加载
 let _spOpen=false,_spLoaded=false;
