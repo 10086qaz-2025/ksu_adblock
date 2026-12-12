@@ -201,7 +201,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;font-size:15px;font-weight:700}
 #suspendNote{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.95</div>
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.96</div>
 <h1 id="ttl">首页</h1>
 <div id="bad"></div>
 <section class="tab active" id="tab-home">
@@ -345,56 +345,68 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
 <div class="card" id="skipCard"><h2>开屏广告跳过</h2>
   <div class="mut" id="kstat" style="margin-bottom:4px">加载中…</div>
   <div class="mut" id="apkStat" style="margin-bottom:8px">正在读取状态…</div>
-  <div class="btns"><button class="sec" data-nc="1" id="kToggle">开始设置</button></div>
-  <div id="kBody" hidden>
 
-    <!-- ① 应用 -->
-    <div class="sh"><b>①</b><span>要跳过哪些应用</span></div>
-    <input type="text" id="kq" placeholder="搜索应用…" autocapitalize="none" autocomplete="off" spellcheck="false">
+  <!-- ① 规则来源：二选一 -->
+  <div class="sh"><b>①</b><span>规则来源（二选一，避免两套规则互相抢着点）</span></div>
+  <div class="btns" style="margin-bottom:8px">
+    <button class="sec srcbtn" data-nc="1" data-src="jtj" id="srcJtj">李跳跳</button>
+    <button class="sec srcbtn" data-nc="1" data-src="gkd" id="srcGkd">GKD</button>
+  </div>
+  <div class="mut" id="srcHint" style="margin-bottom:8px">未选择来源</div>
+
+  <div id="ruleList"></div>
+
+  <div class="btns">
+    <button id="bImp">导入规则</button>
+    <button class="sec" data-nc="1" id="bAddSub">添加订阅链接</button>
+  </div>
+  <div id="subBox" hidden style="margin-top:8px">
+    <input type="text" id="subUrl" placeholder="订阅地址（https://…，内容是「包名|关键词」每行一条）" autocapitalize="none" autocomplete="off" spellcheck="false">
+    <div class="btns"><button id="subOk">下载并导入</button><button class="sec" data-nc="1" id="subCancel">取消</button></div>
+  </div>
+
+  <div id="jtjBox" hidden style="margin-top:8px">
+    <div class="mut" style="margin-bottom:6px;line-height:1.7" id="impTip">
+      粘贴导出的 JSON，点转换后本地生成一条规则。规则内容不会显示，只存本机。
+    </div>
+    <textarea id="jtjIn" placeholder="在这里粘贴规则 JSON"></textarea>
+    <div class="btns"><button id="jtjDo">转换并保存</button><button class="sec" data-nc="1" id="jtjCancel">取消</button></div>
+    <pre id="jtjOut" hidden></pre>
+  </div>
+
+  <div class="mut" style="margin-top:10px;line-height:1.7">
+    规则只存在本机 <code>/data/adb/ksu_adblock/ruleset/</code>，界面不显示规则内容。
+    导入的第三方规则只提取文字关键词，原本「找到 A 再点 B」的成对判断会退化成「命中就点」，
+    有误点可能；支付/购买/删除/卸载等危险词不会点。
+  </div>
+  <pre id="klog" hidden></pre>
+
+  <!-- ② 兜底：默认收起、默认不开启 -->
+  <div class="sh"><b>②</b><span>兜底跳过（不推荐，默认关闭）</span></div>
+  <div class="mut" style="line-height:1.7;margin-bottom:8px">
+    只有在没网、或者上面规则没生效时才需要。它靠系统手势点屏幕，只覆盖应用切到前台后 8 秒，
+    点的那一下可能和别的无障碍服务打架。
+  </div>
+  <div class="btns"><button class="sec" data-nc="1" id="fdToggle">展开兜底设置</button>
+    <button class="sec" id="bKLog2">最近记录</button></div>
+  <div id="fdBody" hidden style="margin-top:8px">
+    <input type="text" id="kq" placeholder="搜索要兜底的应用…" autocapitalize="none" autocomplete="off" spellcheck="false">
     <div class="apps" id="kapps"><div class="mut" style="padding:8px 0">展开后加载</div></div>
     <div class="btns"><button id="sSkip">保存应用</button></div>
-
-    <!-- ② 规则 -->
-    <div class="sh"><b>②</b><span>用什么规则（可留空，默认只认「跳过 / skip」）</span></div>
-    <textarea id="krules" placeholder="每行一条，例如：&#10;com.example.app|skip_btn&#10;com.example.app|@0.90,0.06"></textarea>
-    <div class="btns">
-      <button id="sKR">保存规则</button>
-      <button class="sec" id="bKLog">最近记录</button>
-      <button class="sec" data-nc="1" id="bJtj">导入李跳跳</button>
-      <button class="sec" data-nc="1" id="bGkd">导入 GKD</button>
-    </div>
-    <div id="jtjBox" hidden style="margin-top:8px">
-      <div class="mut" style="margin-bottom:6px;line-height:1.7">
-        粘贴导出的 JSON，点转换后结果会<b>追加到上面的规则框</b>，检查无误再点「保存规则」。
-      </div>
-      <textarea id="jtjIn" placeholder="在这里粘贴规则 JSON"></textarea>
-      <div class="btns"><button id="jtjDo">转换</button><button class="sec" data-nc="1" id="jtjCancel">取消</button></div>
-      <pre id="jtjOut" hidden></pre>
-    </div>
-    <details class="note"><summary>ⓘ 规则写法与限制</summary><div class="mut">
-      「包名|关键词」按文字、描述或资源 ID 匹配（不分大小写）；「包名|@0.90,0.06」是按屏幕比例点坐标。<br>
-      导入的第三方规则（李跳跳/GKD）只提取文字关键词，原本「找到 A 再点 B」的成对判断会退化成
-      「命中就点」，有误点可能；内置危险词黑名单（支付/购买/删除/卸载等）不会点。
-    </div></details>
-    <pre id="klog" hidden></pre>
-
-    <!-- ③ 点击方式 -->
-    <div class="sh"><b>③</b><span>谁来点（两种方式可选，别对同一个应用同时开）</span></div>
-    <div class="mut" style="line-height:1.7;margin-bottom:8px">
-      <b>兜底</b>：不用授权，应用切前台后 8 秒内用系统手势点一次。<br>
-      <b>无障碍</b>：要单独授权，能力更强、能覆盖更多弹窗。装了 GKD/李跳跳 的不建议再开。
-    </div>
-    <div class="btns">
-      <button class="sec" data-nc="1" id="apkInstall">安装无障碍组件</button>
-      <button class="sec" data-nc="1" id="apkOn">开启无障碍</button>
-      <button class="sec" data-nc="1" id="apkOff">关闭无障碍</button>
-      <button class="sec" data-nc="1" id="apkSync">同步规则</button>
-    </div>
-    <div class="mut" style="margin-top:8px;line-height:1.7">
-      改了应用或规则后如果状态里的「规则 N 条」没变，点一次「同步规则」。
-    </div>
-
   </div>
+
+  <!-- ③ 无障碍 -->
+  <div class="sh"><b>③</b><span>点击方式：无障碍（可选，能力更强）</span></div>
+  <div class="mut" style="line-height:1.7;margin-bottom:8px">
+    要单独授权，开了才能覆盖更多弹窗。装了 GKD / 李跳跳 本体的话不建议再开。
+  </div>
+  <div class="btns">
+    <button class="sec" data-nc="1" id="apkInstall">安装无障碍组件</button>
+    <button class="sec" data-nc="1" id="apkOn">开启无障碍</button>
+    <button class="sec" data-nc="1" id="apkOff">关闭无障碍</button>
+    <button class="sec" data-nc="1" id="apkSync">同步规则</button>
+  </div>
+
 </div>
 
 <div class="card" id="spCard"><h2>开屏广告缓存锁定</h2>
@@ -587,6 +599,24 @@ const SRCDESC={
   wechat_ads:'腾讯广点通系广告域名（全部取自内置基线，非推测）。\n⚠ 只能拦第三方广告：公众号文末/文中的「微信自有广告」和正文同域名（mp.weixin.qq.com），广告图与正文图同在 mmbiz.qpic.cn，hosts 拦不到，硬拦会让文章打不开、图片全裂。\n彻底去公众号广告请用微信净化类 Xposed 模块。'
 };
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// 文字输入弹窗（askInput 是数字用的，改名/命名要用这个）
+function askText(title, def){
+  return new Promise(r=>{
+    const box=$('#mmsg');box.textContent='';
+    const p=document.createElement('div');p.textContent=title;
+    const inp=document.createElement('input');inp.type='text';
+    inp.value=def||'';inp.maxLength=40;
+    inp.style.cssText='margin-top:10px;width:100%;font:16px/1.4 inherit;padding:10px 12px;border-radius:14px;border:1px solid var(--edge);background:var(--glass);color:var(--tx)';
+    box.appendChild(p);box.appendChild(inp);
+    $('#modal').classList.add('show');
+    setTimeout(()=>{inp.focus();inp.select()},60);
+    window.__askCancelled=false;
+    const done=v=>{$('#modal').classList.remove('show');$('#mok').onclick=$('#mno').onclick=null;box.textContent='';r(v)};
+    $('#mok').onclick=()=>done(inp.value.trim());
+    $('#mno').onclick=()=>{window.__askCancelled=true;done(null)};
+    inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();done(inp.value.trim())}});
+  });
+}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // 让浏览器真正画一帧再继续。
 // 关键：多数管理器的 ksu.exec 是**同步阻塞**桥接，调用后 JS 线程被占住，
@@ -1705,7 +1735,7 @@ async function skipStatus(){
     'working':'正常工作',
     'unknown':'状态未知，点「查看最近记录」看日志'
   };
-  let s=(k.daemon==='1'?'自动跳过运行中':'自动跳过未运行')
+  let s=(k.daemon==='1'?'兜底运行中':'兜底未开启')
     +' · 已选 '+(k.apps||0)+' 个应用'
     +' · 已跳过 '+(k.skips||0)+' 次';
   if(k.events==='0') s+=' · ⚠ 无法读取前台事件';
@@ -1714,7 +1744,7 @@ async function skipStatus(){
   if(w && k.why!=='working') s+='\n'+w;
   $('#kstat').textContent=s;
 }
-async function loadSkipRules(){$('#krules').value=await exec(`cat ${DATA}/skip_rules.txt`)}
+async function loadSkipRules(){ if(typeof rulesLoad==='function') await rulesLoad(); }
 $('#sSkip').onclick=e=>busy(e.currentTarget,async()=>{
   const body=SKIP.size?[...SKIP].join('\n')+'\n':'';
   // 开屏跳过与「应用排除」共用同一条 logcat 事件流（fgwatch），交给 guard 统一拉起
@@ -1723,26 +1753,145 @@ $('#sSkip').onclick=e=>busy(e.currentTarget,async()=>{
   // 否则「先存规则、后勾应用」这个顺序会让 APK 一直拿到空规则。
   try{await exec(`sh ${MOD}/scripts/skipapk.sh sync`)}catch(x){}
   await sleep(600);await skipStatus();toast('已保存（'+SKIP.size+' 个应用）')});
-$('#bJtj').onclick=()=>{
-  const box=$('#jtjBox');box.hidden=!box.hidden;
-  if(!box.hidden){$('#jtjIn').value='';$('#jtjOut').hidden=true;$('#jtjIn').focus()}
+// 规则集：来源二选一 + 每条独立开关/改名/删除
+const SR=`sh ${MOD}/scripts/skiprules.sh`;
+// 把转换出来的规则直接存成一条规则集（内容只落本地，界面不显示）
+async function saveRuleSet(lines, src, name){
+  const body=lines.join('\n')+'\n';
+  const r=(await exec(`printf '%s' '${b64(body)}' | base64 -d | sh ${MOD}/scripts/skiprules.sh add ${src} 'b64:${b64(name)}'`,120000)).trim();
+  const m=r.match(/added:(r\d+):(\d+)/);
+  if(m){
+    await rulesLoad(); await skipStatus(); await apkRefresh();
+    toast('已保存「'+name+'」共 '+m[2]+' 个关键词','ok');
+  }else if(r.indexOf('empty')>=0){
+    toast('没有转换出可用规则，未保存','warn');
+  }else{
+    toast('保存失败：'+(r||'未知错误'),'bad');
+  }
+}
+let RULESET=[], CURSRC='';
+async function rulesLoad(){
+  let t='';
+  try{t=(await exec(`${SR} list`,20000))||''}catch(x){}
+  RULESET=String(t).split('\n').filter(Boolean).map(l=>{
+    const a=l.split('|');
+    return {id:a[0],name:a[1]||a[0],src:a[2]||'',on:a[3]==='1',n:Number(a[4]||0)};
+  });
+  try{CURSRC=(await exec(`${SR} src`,15000)).trim()}catch(x){CURSRC=''}
+  rulesRender();
+}
+function rulesRender(){
+  // 来源按钮高亮
+  document.querySelectorAll('.srcbtn').forEach(b=>{
+    b.classList.toggle('on',b.dataset.src===CURSRC);
+  });
+  const hint=$('#srcHint');
+  const mine=RULESET.filter(r=>r.src===CURSRC);
+  if(!CURSRC){
+    if(hint)hint.textContent='未选择来源。选一个来源后再导入对应格式的规则，两套规则不会同时生效。';
+  }else if(!mine.length){
+    if(hint)hint.textContent=(CURSRC==='jtj'?'李跳跳':'GKD')+' 来源下还没有规则，点下面「导入规则」。';
+  }else{
+    const on=mine.filter(r=>r.on).reduce((a,b)=>a+b.n,0);
+    if(hint)hint.textContent=(CURSRC==='jtj'?'李跳跳':'GKD')+'：'+mine.length+' 条规则，启用中合计 '+on+' 个关键词。';
+  }
+  const box=$('#ruleList');
+  if(!box)return;
+  if(!RULESET.length){box.innerHTML='<div class="mut" style="margin:8px 0">还没有任何规则。</div>';return}
+  box.innerHTML=RULESET.map(r=>{
+    const other = CURSRC && r.src!==CURSRC;      // 非当前来源：灰掉，说明不生效
+    const cls = (!r.on||other)?'ruleitem off':'ruleitem';
+    const tag = other?'（当前来源是 '+(CURSRC==='jtj'?'李跳跳':'GKD')+'，这条不生效）':'';
+    return '<div class="'+cls+'" data-rid="'+r.id+'">'+
+      '<div class="rn"><span class="rname" data-rid="'+r.id+'" title="点一下改名">'+esc(r.name)+'</span>'+
+      '<span class="racts">'+
+        '<button class="sec" data-nc="1" data-act="toggle" data-rid="'+r.id+'" data-on="'+(r.on?1:0)+'">'+(r.on?'已启用':'已关闭')+'</button>'+
+        '<button class="sec" data-nc="1" data-act="del" data-rid="'+r.id+'">删除</button>'+
+      '</span></div>'+
+      '<div class="rmeta">'+r.n+' 个关键词 · '+(r.src==='jtj'?'李跳跳':'GKD')+' '+tag+'</div>'+
+    '</div>';
+  }).join('');
+}
+bindFold('#fdToggle','#fdBody',()=>{try{pSkip.init()}catch(e){}});
+// 最近记录第二个按钮（在兜底那行）
+$('#bKLog2')&&($('#bKLog2').onclick=e=>busy(e.currentTarget,async()=>{
+  const t=(await exec(`${KS} log`)).trim();
+  const p=$('#klog');p.hidden=false;
+  p.textContent=t||'暂无记录';
+  p.scrollIntoView({block:'nearest'});
+}));
+
+// 来源切换
+document.querySelectorAll('.srcbtn').forEach(b=>{
+  b.onclick=e=>busy(e.currentTarget,async()=>{
+    await exec(`${SR} src ${b.dataset.src}`,30000);
+    await rulesLoad();await skipStatus();await apkRefresh();
+    toast('已切换到'+(b.dataset.src==='jtj'?'李跳跳':'GKD')+'规则，另一套自动停用','ok');
+  });
+});
+// 列表里的开关 / 删除
+$('#ruleList').addEventListener('click',async ev=>{
+  const t=ev.target;
+  const rn=t.closest('.rname');
+  if(rn){
+    const id=rn.dataset.rid, cur=rn.textContent;
+    const nv=await askText('给这条规则改个名字',cur);
+    if(nv===null)return;
+    const r=(await exec(`${SR} rename ${id} 'b64:${b64(nv)}'`,20000)).trim();
+    if(r.indexOf('ok')>=0){await rulesLoad();toast('已改名','ok')}
+    else toast('改名失败','bad');
+    return;
+  }
+  const b=t.closest('button[data-act]');
+  if(!b)return;
+  const id=b.dataset.rid;
+  if(b.dataset.act==='toggle'){
+    await busy(b,async()=>{await exec(`${SR} toggle ${id} ${b.dataset.on==='1'?0:1}`,30000);
+      await rulesLoad();await skipStatus();await apkRefresh();toast('已切换','ok')});
+  }else if(b.dataset.act==='del'){
+    if(!await ask('删除这条规则？\n\n删掉后它不再参与匹配，其他规则不受影响。'))return;
+    await busy(b,async()=>{await exec(`${SR} del ${id}`,30000);
+      await rulesLoad();await skipStatus();await apkRefresh();toast('已删除','ok')});
+  }
+});
+
+// 导入入口：按当前来源决定是李跳跳还是 GKD
+$('#bImp').onclick=()=>{
+  if(!CURSRC){toast('先在上面选一个来源（李跳跳 / GKD）','warn');return}
+  const box=$('#jtjBox');
+  const isJ=CURSRC==='jtj';
+  if(!box.hidden){box.hidden=true;return}
+  box.hidden=false; box.dataset.mode=isJ?'jtj':'gkd';
+  $('#jtjIn').value=''; $('#jtjOut').hidden=true;
+  $('#jtjIn').placeholder=isJ?'在这里粘贴李跳跳导出的 JSON':'在这里粘贴 GKD 订阅 JSON（json5 也行）';
+  const tip=$('#impTip');
+  if(tip)tip.innerHTML=isJ
+    ? '粘贴李跳跳导出的 JSON，点转换后本地生成一条规则。规则内容不会显示，只存本机。'
+    : '粘贴 GKD 订阅 JSON（含 apps 的那份，json5 也认），点转换后本地生成一条规则。';
+  $('#jtjIn').focus();
 };
 $('#jtjCancel').onclick=()=>{$('#jtjBox').hidden=true};
+// 订阅链接导入
+$('#bAddSub').onclick=()=>{
+  if(!CURSRC){toast('先在上面选一个来源（李跳跳 / GKD）','warn');return}
+  const b=$('#subBox');b.hidden=!b.hidden;if(!b.hidden)$('#subUrl').focus();
+};
+$('#subCancel').onclick=()=>{$('#subBox').hidden=true};
+$('#subOk').onclick=e=>busy(e.currentTarget,async()=>{
+  const u=($('#subUrl').value||'').trim();
+  if(!/^https?:\/\//i.test(u)){toast('请填 http(s) 开头的订阅地址','warn');return}
+  const nm=await askText('给这条订阅起个名字','订阅规则');
+  if(nm===null)return;
+  const r=(await exec(`${SR} add ${CURSRC} 'b64:${b64(nm)}' '${u}'`,120000)).trim();
+  if(r.indexOf('added:')>=0){
+    $('#subBox').hidden=true;$('#subUrl').value='';
+    await rulesLoad();await skipStatus();await apkRefresh();
+    toast('已导入 '+r.split(':').pop()+' 个关键词','ok');
+  }else if(r.indexOf('dl-fail')>=0) toast('下载失败：检查链接是否能直连','bad');
+  else toast('导入失败：'+(r||'内容为空或格式不对'),'bad');
+});
 // GKD 导入：它的规则是「高级选择器」，我们只从中提取文字/资源 ID 当关键词。
 // 格式：{categories:[{apps:[{id:'com.xxx', groups:[{rules:[{matches:'[text="跳过"]'}]}]}]}]}
-$('#bGkd')&&($('#bGkd').onclick=()=>{
-  const b=$('#jtjBox');
-  if(b.hidden){b.hidden=false;b.dataset.mode='gkd';$('#jtjIn').value='';$('#jtjOut').hidden=true;
-    $('#jtjIn').placeholder='在这里粘贴 GKD 订阅 JSON（含 categories/apps/groups 的那份）';$('#jtjIn').focus();
-  }else if(b.dataset.mode==='gkd'){b.hidden=true}
-  else{b.dataset.mode='gkd';$('#jtjIn').value='';$('#jtjOut').hidden=true}
-});
-$('#bJtj')&&($('#bJtj').onclick=()=>{
-  const b=$('#jtjBox');
-  if(b.hidden){b.hidden=false;b.dataset.mode='jtj';$('#jtjIn').value='';$('#jtjOut').hidden=true;
-    $('#jtjIn').placeholder='在这里粘贴李跳跳导出的 JSON';$('#jtjIn').focus();
-  }else{b.dataset.mode='jtj';}
-});
 // GKD 订阅是 json5（键没引号、字符串用单引号/反引号），JSON.parse 会直接失败。
 // 这里做一次字符级重写：字符串统一成双引号并转义，裸标识符键补引号，顺手跳掉注释。
 function json5ish(src){
@@ -1871,10 +2020,9 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
       out.slice(0,120).join('\n')+(out.length>120?'\n…（共 '+out.length+' 条，全部已追加到规则框）':'')+
       '\n\n⚠ 只提取了文字/资源 ID，GKD 的结构判断（层级、childCount、可点击性）全部丢失。\n'+
       '⚠ 同样只在开屏和 App 启动瞬间生效。';
-    const ta=$('#krules');
-    if(ta){const cur=(ta.value||'').trimEnd();ta.value=(cur?cur+'\n':'')+out.join('\n');}
-    toast('已追加 '+out.length+' 条到规则框，请检查后保存','ok');
-    focusRules();
+    const nm=await askText('给这条规则起个名字','GKD 规则');
+    if(nm===null)return;
+    await saveRuleSet(out,'gkd',nm);
     return;
   }
 
@@ -1946,25 +2094,11 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
     out.join('\n')+'\n\n'+
     '⚠ 以上是「关键词」匹配，不是李跳跳的成对规则，可能误点。\n'+
     '⚠ 只在开屏和 App 启动瞬间生效，App 内后续弹窗拦不到。确认后再保存。';
-  // 自动追加到规则文本框（不覆盖已有内容）
-  const ta=$('#krules');
-  if(ta){
-    const cur=(ta.value||'').trimEnd();
-    ta.value=(cur?cur+'\n':'')+out.join('\n');
-    toast('已追加 '+out.length+' 条到规则框，请检查后保存','ok');
-    focusRules();
-  }
+  // 直接落盘成一条规则（内容不进界面）
+  const nm=await askText('给这条规则起个名字',(mode==='gkd'?'GKD':'李跳跳')+' 规则');
+  if(nm===null)return;
+  await saveRuleSet(out, CURSRC||mode, nm);
 });
-// 导入转换完把规则框滚进视野并闪一下，省得用户到处找
-function focusRules(){
-  const ta=$('#krules'); if(!ta)return;
-  try{ ta.scrollIntoView({behavior:'smooth',block:'center'}); }catch(e){ try{ta.scrollIntoView()}catch(x){} }
-  const old=ta.style.boxShadow;
-  ta.style.transition='box-shadow .3s';
-  ta.style.boxShadow='0 0 0 2px var(--accent)';
-  setTimeout(()=>{ ta.style.boxShadow=old||'' },1400);
-}
-
 // ---- 无障碍跳过 APK ----
 const APK=`sh ${MOD}/scripts/skipapk.sh`;
 async function apkRefresh(){
@@ -2017,13 +2151,6 @@ $('#apkSync')&&($('#apkSync').onclick=e=>busy(e.currentTarget,async()=>{
 }));
 if($('#apkStat'))setTimeout(apkRefresh,300);
 
-$('#sKR').onclick=e=>busy(e.currentTarget,async()=>{
-  await exec(`echo '${b64($('#krules').value)}' | base64 -d > ${DATA}/skip_rules.txt`);
-  // 装了无障碍 APK 的话把规则同步过去，否则它读不到新规则
-  try{await exec(`sh ${MOD}/scripts/skipapk.sh sync`)}catch(x){}
-  toast('规则已保存')
-});
-$('#bKLog').onclick=e=>busy(e.currentTarget,async()=>{const t=(await exec(`${KS} log`)).trim();const p=$('#klog');p.hidden=false;p.textContent=t||'暂无记录'});
 // ---- 开屏广告缓存锁定 ----
 async function splashStatus(){
   const k=kv(await exec(`${SP} status`));
@@ -2099,9 +2226,9 @@ $('#bProbe').onclick=e=>busy(e.currentTarget,async()=>{
 });
 bindFold('#exToggle','#exBody',()=>{loadApps()});
 bindFold('#mToggle','#mBody',()=>{renderCands()});
-bindFold('#kToggle','#kBody',()=>{loadSkipRules();apkRefresh();});
 
-bindFold('#ruleToggle','#ruleBody',()=>{});
+
+
 bindFold('#plToggle','#plBody',()=>{loadPathlock()});
 // 开屏列表默认不渲染（48 条 + 说明很重），点「展开」才加载
 let _spOpen=false,_spLoaded=false;
@@ -2444,7 +2571,7 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
   // 应用页各项状态：启动后先在后台各拉一次；进页面时只补「还没成功的」，不重复起进程。
   // （以前每次进应用页都把这 9 个状态命令重跑一遍，和应用列表抢 CPU，页面下方一片空白）
   const APP_JOBS={
-    mon:()=>monStatus().then(()=>loadCands()),skip:()=>skipStatus().then(()=>loadSkipRules()),
+    mon:()=>monStatus().then(()=>loadCands()),skip:()=>skipStatus().then(()=>loadSkipRules()).then(()=>apkRefresh()),
     splash:()=>splashStatus(),observe:()=>observeStatus().then(()=>loadObserve()),
     sys:()=>sysStatus(),imp:()=>impStatus(),pl:()=>plStatus(),fw:()=>fwStatus(),exc:()=>loadPlExc()};
   const AJ_DONE={},AJ_RUN={};

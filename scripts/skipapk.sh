@@ -17,7 +17,7 @@ RULES=$DATA/skip_rules.txt
 # 走真实挂载点：/sdcard 与 /storage/emulated/0 是 FUSE 视图，
 # root 在个别 ROM 上写 FUSE 会失败或权限异常；/data/media/0 是底层真实路径
 # （splash.sh 的 @sdcard: 已按同样方式处理）。
-EXT=/data/media/0/Android/data/$PKG/files
+EXT=${ADB_EXT:-/data/media/0/Android/data/$PKG/files}
 mkdir -p "$DATA"
 
 # 已知会抢「跳过」的第三方无障碍应用。
@@ -70,48 +70,29 @@ detect() {
 
 # 把模块规则同步到 APK 能读的位置（应用自己的外部目录）
 #
-# ⚠ 必须按「应用选择」过滤：
-#   兜底路径（skip.sh）只看 skip_apps.txt 里选中的 App；
-#   而 APK 原来的逻辑只看规则文件里有没有这个包的关键词。
-#   结果两边语义不一致：没选中的应用只要有自定义规则，APK 照样会去点。
-#   这里在同步时按 skip_apps.txt 裁剪，让两边判断一致。
+# ⚠ 语义（v3.9.96 改）：
+#   规则行自带包名（包名|关键词），本身就是「对哪个应用生效」的完整声明，
+#   所以同步时**原样照抄**，不再按应用选择裁剪。
+#
+#   以前按 skip_apps.txt 裁剪是为了让兜底路径和 APK 判断一致，但那造成一个
+#   严重问题：用户导入规则后如果一个应用都没勾，同步出去就是空文件，
+#   规则看起来完全没生效。现在两条路径彻底分开：
+#     兜底（skip.sh）：看 skip_apps.txt 选中的应用
+#     APK（本函数）：看规则文件自己的包名
 sync() {
-  [ -s "$RULES" ] || return 1
+  [ -s "$RULES" ] || { : > "$EXT/skip_rules.txt" 2>/dev/null; return 1; }
   mkdir -p "$EXT" 2>/dev/null
-  _apps=$DATA/skip_apps.txt
-  if [ -s "$_apps" ]; then
-    # 只保留「选中的应用」那几行
-    : > "$EXT/skip_rules.txt.tmp" 2>/dev/null
-    while IFS= read -r _p; do
-      [ -n "$_p" ] || continue
-      awk -F'|' -v p="$_p" '$1==p' "$RULES" 2>/dev/null >> "$EXT/skip_rules.txt.tmp"
-    done < "$_apps"
-    if [ -s "$EXT/skip_rules.txt.tmp" ]; then
-      mv -f "$EXT/skip_rules.txt.tmp" "$EXT/skip_rules.txt" 2>/dev/null || \
-        { cp -f "$EXT/skip_rules.txt.tmp" "$EXT/skip_rules.txt" 2>/dev/null; rm -f "$EXT/skip_rules.txt.tmp"; }
-    else
-      # 选了应用但一条规则都没有 → 写空文件，APK 就不会乱点
-      : > "$EXT/skip_rules.txt"
-      rm -f "$EXT/skip_rules.txt.tmp"
-    fi
-  else
-    # 一个应用都没选：APK 应该完全不动手
-    : > "$EXT/skip_rules.txt"
-  fi
-  _u=$(app_uid)
-  if [ -n "$_u" ] && [ "$_u" != 0 ]; then
-    chown "$_u:$_u" "$EXT" "$EXT/skip_rules.txt" 2>/dev/null
-    chmod 770 "$EXT" 2>/dev/null
+  cp -f "$RULES" "$EXT/skip_rules.txt.tmp" 2>/dev/null
+  if [ -s "$EXT/skip_rules.txt.tmp" ]; then
+    mv -f "$EXT/skip_rules.txt.tmp" "$EXT/skip_rules.txt" 2>/dev/null || \
+      { cp -f "$EXT/skip_rules.txt.tmp" "$EXT/skip_rules.txt" 2>/dev/null; rm -f "$EXT/skip_rules.txt.tmp"; }
+    # 规则文件可被 app 读取
     chmod 660 "$EXT/skip_rules.txt" 2>/dev/null
-  fi
-  # 模块暂停/关闭时让 APK 也停手
-  if [ -f "$DATA/disabled" ] || [ -f "$DATA/suspended" ]; then
-    : > "$EXT/skip_off" 2>/dev/null
-    [ -n "$_u" ] && [ "$_u" != 0 ] && chown "$_u:$_u" "$EXT/skip_off" 2>/dev/null
+    chown "$(stat -c '%u:%g' "$EXT" 2>/dev/null)" "$EXT/skip_rules.txt" 2>/dev/null
   else
-    rm -f "$EXT/skip_off" 2>/dev/null
+    : > "$EXT/skip_rules.txt"
+    rm -f "$EXT/skip_rules.txt.tmp"
   fi
-  echo ok
 }
 
 case "$1" in
