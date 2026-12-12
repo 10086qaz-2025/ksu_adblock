@@ -10,7 +10,7 @@ BL=$DATA/blacklist.txt
 # 规则生成逻辑的版本号：改了 build 的过滤规则就跟着版本号一起加。
 # 升级安装时 customize.sh 发现和手机上记录的不一致，会离线重新生成一次 ——
 # 旧版生成的规则副本不会自己变（例如强制拦截被旧白名单逻辑放行），不重建要等下次更新才换
-BUILDREV=122
+BUILDREV=123
 
 BB=
 for p in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/*/bin/busybox; do
@@ -1196,9 +1196,19 @@ case "$1" in
     fi
     echo DONE ;;
   conflicts)
-    # 检测其他同样改 /system/etc/hosts 的模块（同时启用会互相覆盖）
+    # 找「同样会改 /system/etc/hosts」的模块。同时启用会互相覆盖：
+    # 后挂的赢，表现为「规则数正常但广告还在」，很难排查。
+    #
+    # 三层判断，任一层命中都算：
+    #   ① 运行时证据：/proc/mounts 里 /system/etc/hosts 的源不是我们 → 铁证
+    #   ② 静态证据：模块目录里有 ≥100 条规则的 hosts 类文件
+    #   ③ 名称证据：模块 id/名称带 hosts/adblock/净网/去广告 等字样
+    #      （这类模块常在开机时才生成 hosts，光看文件会漏）
     _hits=""
     _mods=${MODULES_DIR:-/data/adb/modules}
+
+    # ---- ① + ② + ③ ----
+    # ① 运行时挂载在末尾统一取（while 会开子 shell，放这里取不到值）
     for _m in "$_mods"/*; do
       [ -d "$_m" ] || continue
       _id=${_m##*/}
@@ -1206,18 +1216,63 @@ case "$1" in
       _mid=$(grep -m1 '^id=' "$_m/module.prop" 2>/dev/null | cut -d= -f2)
       [ "$_mid" = "ksu_adblock" ] && continue
       case "$_m" in *ksu_adblock*) continue ;; esac
-      if [ -f "$_m/disable" ] || [ -f "$_m/remove" ]; then continue; fi
-      for _f in "$_m/hosts" "$_m/system/etc/hosts" "$_m/Host/all"; do
-        [ -f "$_f" ] || continue
-        _n=$(grep -vcE '^[[:space:]]*(#|$)' "$_f" 2>/dev/null); _n=${_n:-0}
-        [ "$_n" -ge 100 ] || continue
-        _nm=$(grep -m1 '^name=' "$_m/module.prop" 2>/dev/null | cut -d= -f2)
-        _hits="$_hits$_id|${_nm:-$_id}|$_n
+      [ -f "$_m/disable" ] && continue
+      [ -f "$_m/remove" ] && continue
+
+      _nm=$(grep -m1 '^name=' "$_m/module.prop" 2>/dev/null | cut -d= -f2)
+      _nm=${_nm:-$_id}
+
+      # ② 找 hosts 类文件：文件名含 hosts，最多两层，≥100 条规则
+      _n=0
+      _f=$(find "$_m" -maxdepth 3 -type f \( -iname '*hosts*' -o -iname 'Host' -o -iname 'all' \) \
+             -size +2k 2>/dev/null | head -20 | while IFS= read -r _c; do
+             _k=$(grep -vcE '^[[:space:]]*(#|$)' "$_c" 2>/dev/null); _k=${_k:-0}
+             if [ "$_k" -ge 100 ]; then echo "$_k|$_c"; break; fi
+           done)
+      case "$_f" in
+        # ⚠ mksh 坑：${x%%|*} 里的 | 不加引号会被当成「或」，结果把整个字符串剥空。
+        # 必须写成 ${_f%%"|"*}
+        *'|'*) _n=${_f%%"|"*} ;;
+      esac
+
+      # ③ 名称启发：这类模块开机才生成 hosts，文件可能是空的
+      _sus=0
+      case "$_id $_nm $_mid" in
+        *[Hh]osts*|*[Aa]d[Bb]lock*|*[Aa]d[Aa]way*|*[Aa]d[Gg]uard*|*[Aa]d[Bb]yby*|*净网*|*去广告*|*广告*)
+          _sus=1 ;;
+      esac
+
+      if [ "${_n:-0}" -ge 100 ]; then
+        _hits="${_hits}mod=$_id|${_nm}|${_n}
 "
-        break
-      done
+      elif [ "$_sus" = 1 ]; then
+        _hits="${_hits}mod=$_id|${_nm}|name
+"
+      fi
     done
-    if [ -n "$_hits" ]; then echo conflict=1; printf '%s' "$_hits"; else echo conflict=0; fi ;;
+
+    # 合并运行时命中（上面的 while 在子 shell 里，需要重跑一次取结果）
+    # 只认「看起来像模块/文件」的源：排除 /dev/block/* 这类块设备，
+    # 否则 proot / 容器环境里宿主自己的 /etc/hosts 挂载会被误报成冲突。
+    _live=$(grep -E ' /(system/)?etc/hosts ' /proc/mounts 2>/dev/null | awk '{print $1}' | \
+            grep -v -e ksu_adblock -e "$DATA" -e '^/dev/block/' -e '^/dev/root' 2>/dev/null | \
+            grep -E '^(/data/|/storage/|/sdcard/|/mnt/)' 2>/dev/null | head -5)
+    _liveout=""
+    if [ -n "$_live" ]; then
+      printf '%s\n' "$_live" | while IFS= read -r _src; do
+        [ -n "$_src" ] || continue
+        echo "live=$_src"
+      done > /tmp/.ksu_conf_$$ 2>/dev/null
+      _liveout=$(cat /tmp/.ksu_conf_$$ 2>/dev/null); rm -f /tmp/.ksu_conf_$$
+    fi
+
+    if [ -n "$_hits" ] || [ -n "$_liveout" ]; then
+      echo conflict=1
+      [ -n "$_liveout" ] && printf '%s\n' "$_liveout"
+      [ -n "$_hits" ] && printf '%s' "$_hits"
+    else
+      echo conflict=0
+    fi ;;
   check)
     d=$(echo "$2" | tr 'A-Z' 'a-z')
     # 用 grep -F 做字面匹配，避免域名里的「.」被当成正则通配符误判

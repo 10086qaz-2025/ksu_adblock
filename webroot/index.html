@@ -201,7 +201,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;font-size:15px;font-weight:700}
 #suspendNote{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.91</div>
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.92</div>
 <h1 id="ttl">首页</h1>
 <div id="bad"></div>
 <section class="tab active" id="tab-home">
@@ -841,11 +841,16 @@ async function refresh(){
     exec(`${SH} conflicts`,20000).then(t=>{
       const lines=(t||'').split('\n').filter(Boolean);
       if(lines[0]==='conflict=1'){
-        const others=lines.slice(1).map(l=>{const a=l.split('|');return (a[1]||a[0])}).join('、');
-        if(w){
-          w.style.display='block';
-          w.textContent='检测到也在改 hosts 的模块：'+others+'。同时开着会互相覆盖，建议只留一个。';
-        }
+        const mods=[], live=[];
+        lines.slice(1).forEach(l=>{
+          if(l.indexOf('live=')===0){live.push(l.slice(5));return}
+          const r=l.replace(/^mod=/,'').split('|');
+          mods.push(r[1]||r[0]);
+        });
+        let msg='';
+        if(live.length) msg+='当前系统 hosts 的挂载来自 '+live[0]+'，不是本模块 —— 你看到的多半是那个模块的规则。';
+        if(mods.length) msg+=(msg?' ':'')+'检测到同样会改 hosts 的模块：'+mods.join('、')+'。同时开着会互相覆盖，建议只留一个。';
+        if(w&&msg){w.style.display='block';w.textContent=msg}
       }
     }).catch(()=>{});
   }

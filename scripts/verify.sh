@@ -257,8 +257,21 @@ conf=$(sh "$MODDIR/scripts/adblock.sh" conflicts 2>/dev/null)
 case "$conf" in
   conflict=1*)
     p "  $N 发现其他模块也在改 hosts："
-    printf '%s\n' "$conf" | tail -n +2 | while IFS='|' read -r id nm n; do
-      printf '     · %s（%s 条）\n' "${nm:-$id}" "$n"
+    printf '%s\n' "$conf" | tail -n +2 | while IFS= read -r _l; do
+      case "$_l" in
+        live=*)
+          # 运行时证据：这条最硬，说明当前生效的 hosts 根本不是我们挂的
+          printf '     · 当前挂载来自 %s（不是本模块）\n' "${_l#live=}" ;;
+        mod=*)
+          _r=${_l#mod=}
+          IFS='|' read -r _id _nm _n <<__R
+$_r
+__R
+          case "$_n" in
+            name) printf '     · %s（模块疑似去广告，未找到规则文件）\n' "${_nm:-$_id}" ;;
+            *)    printf '     · %s（%s 条规则）\n' "${_nm:-$_id}" "$_n" ;;
+          esac ;;
+      esac
     done
     p "     它们会互相覆盖，建议只留一个"
     bad=$((bad+1)) ;;
