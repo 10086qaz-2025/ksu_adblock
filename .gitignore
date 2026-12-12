@@ -13,3 +13,7 @@
 *.tmp
 *.bak
 *~
+
+# 官网页提供下载用（仅 docs/ 下）
+!docs/*.zip
+!docs/*.zip.sha256
