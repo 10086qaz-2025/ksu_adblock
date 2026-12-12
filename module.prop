@@ -1,7 +1,7 @@
 id=ksu_adblock
 name=净网 · 去广告
-version=v3.9.96
-versionCode=171
+version=v3.9.97
+versionCode=172
 updateJson=https://raw.githubusercontent.com/10086qaz-2025/ksu_adblock/main/docs/update.json
 author=BaiLin + Xuan(惜故里丶) + coolapk10007 + 阿灵 + 临渊羡鱼 + 明月清心 + dsh + AI 助手
 description=净网 · 去广告｜已生效 · 规则 272 条｜更新 从未｜点「打开」进 WebUI 自检与更新

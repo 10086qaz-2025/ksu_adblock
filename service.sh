@@ -10,6 +10,8 @@ echo 0 > $DATA/boot_count
 # 守护会误以为「自己已经在跑」而不再启动（各脚本里还会再核对一次命令行，这里是第一道保险）。
 # 这个时候本轮的守护都还没启动，删掉的一定是旧文件
 for _n in guard fgwatch learn stats skip appwatch observe; do rm -f $DATA/$_n.pid; done
+# 规则自愈每个开机周期允许重试一次
+rm -f $DATA/.autoheal.tried 2>/dev/null
 
 # 上次开机若停在「应用排除暂停」状态（paused 且没有 suspended），恢复完整规则。
 # 用户主动的定时暂停必须跨重启保持到期：此时不能 resume，也不能在下面重新 mount。
@@ -21,27 +23,45 @@ fi
 # 注意：挂载会让 /proc/mounts 出现 /system/etc/hosts 的一条 bind，部分 App（银行/游戏反作弊/
 # 环境检测）看到就拒绝启动或报「检测到挂载」。这是 hosts 类模块的固有代价，不是本模块的故障；
 # 遇到这类 App，先在首页关掉「启用拦截」（现在会真正卸载），用完再打开。
-if [ ! -f "$DATA/disabled" ] && [ ! -f "$DATA/suspended" ]; then
-  sh "$MODDIR/scripts/adblock.sh" mount >/dev/null 2>&1
-fi
-# ---- 安装期排入的后台重建（BUILDREV 变更 / 规则副本缺失）----
-# 安装时不再做几十秒的重建（会把安装界面卡住），改到这里后台跑完再挂载。
-# 必须在 mount 之前完成，否则挂上去的是旧规则。
+# ---- 顺序很重要：先补齐规则副本，再挂载 ----
+# v3.9.96 及以前是「先 mount、后台再 rebuild」，而那个后台是裸 `( … ) &` 子 shell，
+# 会跟着 service.sh 一起被系统杀掉。结果重建从没跑完、hosts.full 一直是空的、
+# 模块自带的 hosts 也还是 3 行模板 —— 界面就显示「规则 0 条」，
+# 必须手动点「一键修复」才恢复（用户反复反馈的那个现象）。
 if [ -f "$DATA/rebuild.pending" ]; then
-  (
-    _want=$(cat "$DATA/rebuild.pending" 2>/dev/null)
-    ADB_NO_MOUNT=1 sh "$MODDIR/scripts/adblock.sh" rebuild >/dev/null 2>&1
-    # 只在真的生成出规则后才清标记，失败留着下次开机再试
-    _now=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _now=${_now:-0}
-    if [ "$_now" -ge 10 ]; then
-      rm -f "$DATA/rebuild.pending"
-      # 重建完重挂，让新规则马上生效 —— 但用户主动暂停/禁用时不能挂
-      if [ ! -f "$DATA/suspended" ] && [ ! -f "$DATA/disabled" ] && [ ! -f "$DATA/paused" ]; then
-        sh "$MODDIR/scripts/adblock.sh" mount >/dev/null 2>&1
-      fi
-      sh "$MODDIR/scripts/adblock.sh" status-desc >/dev/null 2>&1
+  _cnt0=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _cnt0=${_cnt0:-0}
+  if [ "$_cnt0" -lt 10 ]; then
+    # 副本是空的：这一步同步做，因为挂载要等它。已下载过源的话十几秒内完成。
+    ( ADB_NO_MOUNT=1 sh "$MODDIR/scripts/adblock.sh" rebuild ) >/dev/null 2>&1
+    _cnt1=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _cnt1=${_cnt1:-0}
+    if [ "$_cnt1" -ge 10 ]; then rm -f "$DATA/rebuild.pending"; fi
+  else
+    # 副本有旧规则：挂载可以先挂旧的（不至于 0 条），重建用 spawn.sh 真正脱离会话再跑。
+    if [ ! -f "$DATA/disabled" ] && [ ! -f "$DATA/suspended" ]; then
+      sh "$MODDIR/scripts/adblock.sh" mount >/dev/null 2>&1
     fi
-  ) </dev/null >/dev/null 2>&1 &
+    sh "$MODDIR/scripts/spawn.sh" "$DATA/rebuild.log" sh -c '
+      D=${ADB_DATA:-/data/adb/ksu_adblock}
+      ADB_NO_MOUNT=1 sh "$1/scripts/adblock.sh" rebuild >/dev/null 2>&1
+      n=$(grep -c "^0\.0\.0\.0" "$D/hosts.full" 2>/dev/null); n=${n:-0}
+      echo "rebuild: $n rules"
+      if [ "$n" -ge 10 ]; then
+        rm -f "$D/rebuild.pending"
+        if [ ! -f "$D/suspended" ] && [ ! -f "$D/disabled" ] && [ ! -f "$D/paused" ]; then
+          sh "$1/scripts/adblock.sh" mount >/dev/null 2>&1
+        fi
+        sh "$1/scripts/adblock.sh" status-desc >/dev/null 2>&1
+        echo "rebuild: mounted, pending cleared"
+      fi
+    ' _ "$MODDIR" >/dev/null 2>&1
+    # 旧副本已经挂上了，下面不再重复挂
+    _SKIP_MOUNT=1
+  fi
+fi
+if [ "${_SKIP_MOUNT:-0}" != 1 ]; then
+  if [ ! -f "$DATA/disabled" ] && [ ! -f "$DATA/suspended" ]; then
+    sh "$MODDIR/scripts/adblock.sh" mount >/dev/null 2>&1
+  fi
 fi
 
 # 把运行状态写回 module.prop，管理器模块页能直接看到「已生效 · 规则 N 条」

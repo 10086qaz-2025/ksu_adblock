@@ -127,12 +127,28 @@ case "$1" in
     if [ -n "$_url" ]; then
       # 订阅格式：下载后按本模块格式解析
       _raw=$RS/.dl.$$
+      # 依次试 curl / wget / busybox wget，并带 UA（部分图床/订阅站会拒默认 UA）。
+      # 三者都没有时明确报 no-downloader，而不是笼统的下载失败。
+      _UA='Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36'
+      _got=0
       if command -v curl >/dev/null 2>&1; then
-        curl -fsSL --max-time 60 "$_url" -o "$_raw" 2>/dev/null
-      elif command -v wget >/dev/null 2>&1; then
-        wget -q -T 60 -O "$_raw" "$_url" 2>/dev/null
+        curl -fsSL -A "$_UA" --max-time 90 "$_url" -o "$_raw" 2>/dev/null && _got=1
+      fi
+      if [ "$_got" = 0 ] && command -v wget >/dev/null 2>&1; then
+        wget -q -T 90 -U "$_UA" -O "$_raw" "$_url" 2>/dev/null && _got=1
+      fi
+      if [ "$_got" = 0 ] && [ -n "$BB" ] && $BB wget --help >/dev/null 2>&1; then
+        $BB wget -q -T 90 -O "$_raw" "$_url" 2>/dev/null && _got=1
+      fi
+      if [ "$_got" = 0 ] && ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
+        rm -f "$_raw"; echo "no-downloader"; exit 1
       fi
       if [ ! -s "$_raw" ]; then rm -f "$_raw"; echo "dl-fail"; exit 1; fi
+      # JSON（李跳跳 / GKD）只能由浏览器端解析（那边有 json5 和 hashCode 反查），
+      # shell 没有 JSON 解析器，直接说清楚，别假装「内容为空」。
+      case "$(head -c 200 "$_raw" | tr -d ' \t\r\n')" in
+        '['*|'{'*) rm -f "$_raw"; echo "need-browser"; exit 1 ;;
+      esac
       _n=$(parse_any < "$_raw" | wc -l)
       parse_any < "$_raw" > "$RS/$_id.txt" 2>/dev/null
       rm -f "$_raw"

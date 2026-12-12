@@ -201,7 +201,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;font-size:15px;font-weight:700}
 #suspendNote{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.96</div>
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.97</div>
 <h1 id="ttl">首页</h1>
 <div id="bad"></div>
 <section class="tab active" id="tab-home">
@@ -346,8 +346,8 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
   <div class="mut" id="kstat" style="margin-bottom:4px">加载中…</div>
   <div class="mut" id="apkStat" style="margin-bottom:8px">正在读取状态…</div>
 
-  <!-- ① 规则来源：二选一 -->
-  <div class="sh"><b>①</b><span>规则来源（二选一，避免两套规则互相抢着点）</span></div>
+  <!-- 规则来源：二选一 -->
+  <div class="sh"><span>规则来源</span><em>二选一，避免两套规则互相抢着点</em></div>
   <div class="btns" style="margin-bottom:8px">
     <button class="sec srcbtn" data-nc="1" data-src="jtj" id="srcJtj">李跳跳</button>
     <button class="sec srcbtn" data-nc="1" data-src="gkd" id="srcGkd">GKD</button>
@@ -381,8 +381,8 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
   </div>
   <pre id="klog" hidden></pre>
 
-  <!-- ② 兜底：默认收起、默认不开启 -->
-  <div class="sh"><b>②</b><span>兜底跳过（不推荐，默认关闭）</span></div>
+  <!-- 兜底：默认收起、默认不开启 -->
+  <div class="sh"><span>兜底跳过</span><em>不推荐，默认关闭；只在没网或规则没生效时用</em></div>
   <div class="mut" style="line-height:1.7;margin-bottom:8px">
     只有在没网、或者上面规则没生效时才需要。它靠系统手势点屏幕，只覆盖应用切到前台后 8 秒，
     点的那一下可能和别的无障碍服务打架。
@@ -395,8 +395,8 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
     <div class="btns"><button id="sSkip">保存应用</button></div>
   </div>
 
-  <!-- ③ 无障碍 -->
-  <div class="sh"><b>③</b><span>点击方式：无障碍（可选，能力更强）</span></div>
+  <!-- 无障碍 -->
+  <div class="sh"><span>无障碍点击</span><em>可选，能力更强；需要单独授权</em></div>
   <div class="mut" style="line-height:1.7;margin-bottom:8px">
     要单独授权，开了才能覆盖更多弹窗。装了 GKD / 李跳跳 本体的话不建议再开。
   </div>
@@ -430,10 +430,10 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
 </div>
 
 <div class="card" id="sysCard"><h2>系统广告与隐私组件</h2>
-  <div class="mut" style="margin-bottom:6px;line-height:1.6"><b>① 系统广告开关</b></div>
+  <div class="mut" style="margin-bottom:6px;line-height:1.6"><b>系统广告开关</b></div>
   <div class="mut" id="systat" style="margin-bottom:6px">加载中…</div>
   <div class="btns"><button data-nc="1" id="sysOff">关闭系统广告</button><button class="sec" data-nc="1" id="sysOn">恢复系统广告</button></div>
-  <div class="mut" style="margin:12px 0 6px;line-height:1.6"><b>② XSOF 涉诈检测组件</b>（和上面互不影响）</div>
+  <div class="mut" style="margin:12px 0 6px;line-height:1.6"><b>XSOF 涉诈检测组件</b>（和上面互不影响）</div>
   <div class="mut" id="xsofstat" style="margin-bottom:6px"></div>
   <div class="btns three"><button class="sec" data-nc="1" id="xsofOff">禁用 XSOF</button><button class="sec" data-nc="1" id="xsofOn">恢复 XSOF</button><button class="sec" data-nc="1" id="xsofPurge">清空行为库</button></div>
   <details class="note"><summary>ⓘ 说明</summary><div class="mut"><b>关闭系统广告</b>：只改小米系统自带的广告开关（系统广告总开关、主题广告、统计组件），可一键恢复，不碰 XSOF。<br><b>禁用 XSOF</b>：只禁用小米的涉诈检测组件（会截图、录屏、记装机记录）并清空本地记录，不碰上面的系统广告开关。代价：反诈预警失效，手机管家个别页面可能报错。<br>两项互相独立：各开各的，也各恢复各的；开机后按各自上次的选择重跑，不会互相重置。<br>卸载模块不会自动还原这两项，想还原请先点对应的「恢复」再卸载。</div></details>
@@ -1877,18 +1877,53 @@ $('#bAddSub').onclick=()=>{
   const b=$('#subBox');b.hidden=!b.hidden;if(!b.hidden)$('#subUrl').focus();
 };
 $('#subCancel').onclick=()=>{$('#subBox').hidden=true};
+// 订阅下载：先用浏览器 fetch —— 不需要设备上有 curl/wget，而且走手机自己的网络和 VPN。
+// 拿到文本后直接喂给下面的解析流程；只有 fetch 被拦（无 CORS/断网）才退回 shell 下载。
+async function subFetch(url, ms){
+  const ctl=(typeof AbortController!=='undefined')?new AbortController():null;
+  const timer=setTimeout(()=>{try{ctl&&ctl.abort()}catch(e){}},ms||60000);
+  try{
+    const r=await fetch(url,{signal:ctl?ctl.signal:undefined,redirect:'follow',cache:'no-store'});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const txt=await r.text();
+    if(!txt||txt.length<8)throw new Error('内容为空');
+    return {ok:true,text:txt};
+  }catch(x){
+    return {ok:false,why:(x&&x.name==='AbortError')?'超时':((x&&x.message)||'网络错误')};
+  }finally{clearTimeout(timer)}
+}
 $('#subOk').onclick=e=>busy(e.currentTarget,async()=>{
   const u=($('#subUrl').value||'').trim();
   if(!/^https?:\/\//i.test(u)){toast('请填 http(s) 开头的订阅地址','warn');return}
-  const nm=await askText('给这条订阅起个名字','订阅规则');
+  const got=await subFetch(u,60000);
+  if(got.ok){
+    // 复用导入流程：文本塞进输入框，再走同一个解析器
+    const box=$('#jtjBox'), ta=$('#jtjIn'), tip=$('#impTip');
+    if(!CURSRC){toast('先选一个规则来源（李跳跳 / GKD）','warn');return}
+    box.hidden=false; box.dataset.mode=(CURSRC==='gkd'?'gkd':'jtj');
+    ta.value=got.text;
+    if(tip)tip.innerHTML='已从链接下载 '+(got.text.length/1024).toFixed(0)+' KB，点「转换并保存」写入本机。';
+    $('#subBox').hidden=true;
+    try{ta.scrollIntoView({block:'center'})}catch(x){}
+    toast('已下载，点「转换并保存」','ok');
+    return;
+  }
+  // 浏览器拿不到 → 退回 shell 下载（有些链接禁止跨域，但服务器允许命令行抓）
+  const nm=await askText('浏览器取不到（'+got.why+'）。改用后台下载，给这条规则起个名字','订阅规则');
   if(nm===null)return;
-  const r=(await exec(`${SR} add ${CURSRC} 'b64:${b64(nm)}' '${u}'`,120000)).trim();
+  const r=(await exec(`${SR} add ${CURSRC} 'b64:${b64(nm)}' '${u}'`,180000)).trim();
   if(r.indexOf('added:')>=0){
     $('#subBox').hidden=true;$('#subUrl').value='';
     await rulesLoad();await skipStatus();await apkRefresh();
     toast('已导入 '+r.split(':').pop()+' 个关键词','ok');
-  }else if(r.indexOf('dl-fail')>=0) toast('下载失败：检查链接是否能直连','bad');
-  else toast('导入失败：'+(r||'内容为空或格式不对'),'bad');
+    return;
+  }
+  let why='导入失败';
+  if(r.indexOf('no-downloader')>=0) why='设备上既没有 curl 也没有 wget，无法后台下载；换个能直连的链接或改用「导入规则」粘贴';
+  else if(r.indexOf('need-browser')>=0) why='这是 JSON 格式的规则，只能用浏览器取；请检查手机网络后重试';
+  else if(r.indexOf('dl-fail')>=0) why='后台下载失败（网络或链接问题）';
+  else if(r.indexOf('empty')>=0) why='下载到了，但没有可识别的规则';
+  toast(why,'bad');
 });
 // GKD 导入：它的规则是「高级选择器」，我们只从中提取文字/资源 ID 当关键词。
 // 格式：{categories:[{apps:[{id:'com.xxx', groups:[{rules:[{matches:'[text="跳过"]'}]}]}]}]}
@@ -2029,8 +2064,8 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
   // ---------- 李跳跳 ----------
   if(!Array.isArray(arr)){arr=[arr]}
   // 建映射。李跳跳的键有两种：
-  //   ① 包名（如 com.coolapk.market）—— 直接用
-  //   ② 包名的 Java String.hashCode()（如 -2145732654）—— 要算出来反查
+  //   一、包名（如 com.coolapk.market）—— 直接用
+  //   二、包名的 Java String.hashCode()（如 -2145732654）—— 要算出来反查
   // 以前只按 Android uid 反查，所以这种规则一条也匹配不上（用户反馈导入失败）。
   let mapText='';
   try{mapText=await exec('pm list packages -U 2>/dev/null')}catch(x){}

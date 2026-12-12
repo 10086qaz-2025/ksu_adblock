@@ -83,6 +83,38 @@ ensure_all() {
   fi
   # hosts 挂载看门狗：规则启用但没挂上（被别的模块抢挂 / 挂载丢失）就自动重挂
   mount_watchdog
+  rule_heal
+}
+
+# 规则副本自愈：hosts.full 空了、但「已经下载过源」——说明是重建没跑完（被杀/断电），
+# 不是用户没下规则。后台补一次，每开机周期最多一次，避免反复空转。
+# 这是「升级后规则一直 0、必须手动一键修复」的最后一道保险。
+rule_heal() {
+  [ -f "$DATA/disabled" ] && return 0
+  [ -f "$DATA/suspended" ] && return 0
+  [ -f "$DATA/rebuild.pending" ] && return 0
+  [ -d "$DATA/build.lock" ] && return 0
+  [ -f "$DATA/.autoheal.tried" ] && return 0
+  _rf=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _rf=${_rf:-0}
+  [ "$_rf" -ge 10 ] && return 0
+  _has=0
+  for _f in "$DATA"/lists/*.txt "$DATA"/local/*.txt; do
+    [ -s "$_f" ] && { _has=1; break; }
+  done
+  [ "$_has" = 1 ] || return 0
+  touch "$DATA/.autoheal.tried" 2>/dev/null
+  glog "规则副本为空但已下载过源，后台自愈重建"
+  sh "$MODDIR/scripts/spawn.sh" "$DATA/rebuild.log" sh -c '
+    D=${ADB_DATA:-/data/adb/ksu_adblock}
+    ADB_NO_MOUNT=1 sh "$1/scripts/adblock.sh" rebuild >/dev/null 2>&1
+    n=$(grep -c "^0\.0\.0\.0" "$D/hosts.full" 2>/dev/null); n=${n:-0}
+    echo "autoheal: $n rules"
+    if [ "$n" -ge 10 ] && [ ! -f "$D/suspended" ] && [ ! -f "$D/disabled" ] && [ ! -f "$D/paused" ]; then
+      sh "$1/scripts/adblock.sh" mount >/dev/null 2>&1
+      sh "$1/scripts/adblock.sh" status-desc >/dev/null 2>&1
+      echo "autoheal: mounted"
+    fi
+  ' _ "$MODDIR" >/dev/null 2>&1
 }
 
 # 挂载健康检查：只在「未禁用、未暂停」时管，避免和禁用/排除状态打架
