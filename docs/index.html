@@ -381,15 +381,15 @@ footer a{color:var(--muted);text-decoration:underline}
   <h1 class="rise d1">装好就拦，随时可关</h1>
   <p class="sub rise d2">纯 hosts 方案的去广告模块。不装 VPN、不占 53 端口、不跑常驻服务，改的只是系统里那个 hosts 文件。</p>
   <div class="badges rise d2">
-    <span class="badge">v3.9.98</span>
+    <span class="badge">v3.9.99</span>
     <span class="badge">零常驻服务</span>
     <span class="badge">离线可用</span>
     <span class="badge">3 MB</span>
     <span class="badge">76,761 条内置规则</span>
   </div>
   <div class="cta2 rise d3">
-    <a class="btn primary" href="https://gcore.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.98.zip">下载安装包</a>
-    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.97/ksu_adblock-v3.9.98.zip">备用线路</a>
+    <a class="btn primary" href="https://gcore.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.99.zip">下载安装包</a>
+    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.99/ksu_adblock-v3.9.99.zip">备用线路</a>
     <a class="btn ghost" href="#changes">版本与下载</a>
   </div>
 </div>
@@ -543,7 +543,7 @@ footer a{color:var(--muted);text-decoration:underline}
   <p class="lead">每个版本改了什么、要下哪个包，都在一起。倒序排列，最新的在最上面；要退回旧版，展开对应版本直接下载即可。</p>
   <div id="verlist"></div>
   <p class="note" style="margin-top:20px">
-    每个版本都同时提供 <a href="./ksu_adblock-v3.9.98.zip.sha256">校验</a> 值，下载后建议核对。
+    每个版本都同时提供 <a href="./ksu_adblock-v3.9.99.zip.sha256">校验</a> 值，下载后建议核对。
     主下载按钮走 jsDelivr Gcore 节点，域名不含 github.com，不会被「GitHub 加速」类插件改写。
     更早的完整历史见 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。
   </p>
@@ -625,6 +625,10 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <script>
 const VERSIONS=[
+{v:`v3.9.99`,h:`<h4>补：WebUI 主题改造最终版入包</h4>
+<p>上一版发布的界面是早期主题稿：无障碍还混在开屏卡里、自动明暗也没铺全。本版换成最终版——无障碍独立成卡、开屏卡精简，Material 3 / 中性黑白 / 极光三套配色，明暗完整自动跟随系统。</p>
+<h4>官网</h4>
+<p>版本更新与历史下载合并到一处：最新版直接下，旧版展开即取。浅色模式下界面示意图改白底，不再刺眼。</p>`},
 {v:`v3.9.98`,h:`<h4>🔴 修：装了新版仍然「规则 0 条，必须一键修复」</h4>
 <p>上一个版本只处理了「有待重建标记」的分支，漏了更常见的一种：<b>包里自带的 <code>system/etc/hosts</code> 是 3 行模板</b>（<code>pack.py</code> 打包时写死的），而 <code>customize.sh</code> 只有在 <code>hosts.full</code> ≥10 条时才会用它覆盖模板。于是 <code>hosts.full</code> 空的时候，KSU 直接把模板挂上去 —— 界面就是 0 条。</p>
 <p>修法：<code>service.sh</code> 在 mount 之前加最后一道保险——<b>模块 hosts 和 hosts.full 都只有模板时，先同步重建一次再挂</b>，成功了顺手清掉 <code>rebuild.pending</code>。</p>
