@@ -16,6 +16,14 @@
   --ok:#0a8f5b; --warn:#b45309;
   --shadow:0 18px 50px rgba(24,24,27,.08);
   --shadow-sm:0 2px 8px rgba(24,24,27,.06);
+  /* 界面示意图（手机屏内 UI）配色：浅色=白底 */
+  --shot-bg:#ffffff; --shot-card:#f5f6f8; --shot-card-bd:#e6e8ec;
+  --shot-t:#3a3f4b; --shot-val:#2563eb; --shot-val-strong:#1d4ed8; --shot-sub:#8a909c;
+  --shot-row:#41454e; --shot-row-bd:#ececf0; --shot-title:#1b1b1f;
+  --shot-badge-c:#0a8f5b; --shot-badge-bg:rgba(10,143,91,.10); --shot-ok:#0a8f5b;
+  --shot-sw-off:rgba(0,0,0,.13); --shot-soft:#eef1f6; --shot-soft-t:#4a5160;
+  --shot-red:#cf2f2f; --shot-warn:#a15c00;
+  --shot-tap:rgba(37,99,235,.30); --shot-tap-bd:rgba(37,99,235,.85); --shot-tap-ring:rgba(37,99,235,.30);
 }
 @media (prefers-color-scheme:dark){
   :root{
@@ -25,6 +33,14 @@
     --ok:#34d399; --warn:#fbbf24;
     --shadow:0 18px 50px rgba(0,0,0,.4);
     --shadow-sm:0 2px 8px rgba(0,0,0,.3);
+    /* 界面示意图：深色=深底（原样） */
+    --shot-bg:#0d1117; --shot-card:rgba(255,255,255,.055); --shot-card-bd:rgba(255,255,255,.075);
+    --shot-t:#e8edfa; --shot-val:#8fb4ff; --shot-val-strong:#fff; --shot-sub:rgba(220,230,255,.5);
+    --shot-row:rgba(228,236,255,.82); --shot-row-bd:rgba(255,255,255,.055); --shot-title:#eef2ff;
+    --shot-badge-c:#5ee6a0; --shot-badge-bg:rgba(94,230,160,.14); --shot-ok:#5ee6a0;
+    --shot-sw-off:rgba(255,255,255,.14); --shot-soft:rgba(255,255,255,.09); --shot-soft-t:#dbe4f7;
+    --shot-red:#ff8a8a; --shot-warn:#ffc760;
+    --shot-tap:rgba(255,255,255,.55); --shot-tap-bd:rgba(255,255,255,.9); --shot-tap-ring:rgba(255,255,255,.14);
   }
 }
 *{box-sizing:border-box}
@@ -109,7 +125,7 @@ header{padding:24px 0 6px;display:flex;align-items:center;justify-content:space-
   content:"";position:absolute;top:14px;left:50%;transform:translateX(-50%);
   width:52px;height:5px;border-radius:3px;background:rgba(255,255,255,.22);
 }
-.shotbox{position:relative;border-radius:20px;overflow:hidden;background:#0d1117;height:418px}
+.shotbox{position:relative;border-radius:20px;overflow:hidden;background:var(--shot-bg);height:418px}
 .screen{
   position:absolute;inset:0;padding:24px 11px 12px;
   display:flex;flex-direction:column;gap:7px;
@@ -149,9 +165,9 @@ header{padding:24px 0 6px;display:flex;align-items:center;justify-content:space-
 .tapwrap{position:relative}
 .tapdot{
   position:absolute;left:50%;top:50%;width:17px;height:17px;margin:-8.5px 0 0 -8.5px;
-  border-radius:50%;background:rgba(255,255,255,.55);
-  border:1.5px solid rgba(255,255,255,.9);
-  box-shadow:0 0 0 3px rgba(255,255,255,.14);
+  border-radius:50%;background:var(--shot-tap);
+  border:1.5px solid var(--shot-tap-bd);
+  box-shadow:0 0 0 3px var(--shot-tap-ring);
   animation:tapmove 2.6s cubic-bezier(.4,0,.3,1) infinite;pointer-events:none;z-index:3;
 }
 .tapdot:after{
@@ -163,9 +179,9 @@ header{padding:24px 0 6px;display:flex;align-items:center;justify-content:space-
 
 /* 开关自己拨动（每屏不同动作，别都用同一个点击） */
 @keyframes swit{
-  0%,18%{background:rgba(255,255,255,.14)}
+  0%,18%{background:var(--shot-sw-off)}
   22%,58%{background:#3b82f6}
-  62%,74%{background:rgba(255,255,255,.14)}
+  62%,74%{background:var(--shot-sw-off)}
   78%,100%{background:#3b82f6}
 }
 @keyframes swknob{
@@ -179,9 +195,9 @@ header{padding:24px 0 6px;display:flex;align-items:center;justify-content:space-
 
 /* 数字自己跳（首页今日拦截） */
 @keyframes countpulse{
-  0%,10%{color:#8fb4ff;transform:none}
-  30%{color:#fff;transform:scale(1.06)}
-  55%,100%{color:#8fb4ff;transform:none}
+  0%,10%{color:var(--shot-val);transform:none}
+  30%{color:var(--shot-val-strong);transform:scale(1.06)}
+  55%,100%{color:var(--shot-val);transform:none}
 }
 .scard .v.demo{animation:countpulse 2.6s ease-in-out infinite}
 
@@ -224,38 +240,38 @@ header{padding:24px 0 6px;display:flex;align-items:center;justify-content:space-
 /* 数字滚动 */
 .num b{font-variant-numeric:tabular-nums}
 .scr-title{display:flex;align-items:center;justify-content:space-between;padding:0 2px 3px}
-.scr-title b{color:#eef2ff;font-size:12.5px;font-weight:700;letter-spacing:.01em}
+.scr-title b{color:var(--shot-title);font-size:12.5px;font-weight:700;letter-spacing:.01em}
 .scr-title i{
-  font-style:normal;font-size:9px;font-weight:700;color:#5ee6a0;
-  background:rgba(94,230,160,.14);padding:2px 6px;border-radius:5px;
+  font-style:normal;font-size:9px;font-weight:700;color:var(--shot-badge-c);
+  background:var(--shot-badge-bg);padding:2px 6px;border-radius:5px;
 }
 .scard{
-  background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.075);
+  background:var(--shot-card);border:1px solid var(--shot-card-bd);
   border-radius:11px;padding:8px 9px;
 }
-.scard .t{color:#e8edfa;font-size:10.5px;font-weight:650;margin-bottom:4px}
-.scard .v{color:#8fb4ff;font-size:17px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
-.scard .s{color:rgba(220,230,255,.5);font-size:9px;margin-top:1px}
+.scard .t{color:var(--shot-t);font-size:10.5px;font-weight:650;margin-bottom:4px}
+.scard .v{color:var(--shot-val);font-size:17px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.scard .s{color:var(--shot-sub);font-size:9px;margin-top:1px}
 .sbar{display:flex;gap:3px;align-items:flex-end;height:26px;margin-top:6px}
 .sbar i{flex:1;background:linear-gradient(180deg,#6fb1ff,#4a7fe0);border-radius:2px 2px 0 0;display:block}
-.srow{display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.055)}
+.srow{display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--shot-row-bd)}
 .srow:last-child{border-bottom:0}
-.srow span{color:rgba(228,236,255,.82);font-size:9.5px}
+.srow span{color:var(--shot-row);font-size:9.5px}
 .sw{
-  width:26px;height:14px;border-radius:999px;background:rgba(255,255,255,.14);position:relative;flex:none;
+  width:26px;height:14px;border-radius:999px;background:var(--shot-sw-off);position:relative;flex:none;
 }
-.sw:after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:#fff;opacity:.7}
+.sw:after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:#fff;opacity:.7;box-shadow:0 1px 2px rgba(0,0,0,.18)}
 .sw.on{background:#3b82f6}
 .sw.on:after{left:14px;opacity:1}
 .sbtn{
   background:#2563eb;color:#fff;font-size:10px;font-weight:700;text-align:center;
   padding:6px;border-radius:8px;
 }
-.sbtn.g{background:rgba(255,255,255,.09);color:#dbe4f7}
+.sbtn.g{background:var(--shot-soft);color:var(--shot-soft-t)}
 .slist{display:flex;gap:4px;margin-top:5px}
 .slist b{
   flex:1;font-size:8.5px;font-weight:650;text-align:center;padding:5px 2px;border-radius:6px;
-  background:rgba(255,255,255,.07);color:rgba(228,236,255,.8);
+  background:var(--shot-card);color:var(--shot-row);
 }
 .slist b.act{background:#2563eb;color:#fff}
 .cap{text-align:center;color:var(--muted);font-size:12.5px;margin-top:14px}
@@ -331,19 +347,10 @@ code{
 #verlist p{margin:0 0 5px;color:var(--muted);font-size:13.6px;line-height:1.72}
 #verlist ul{margin:5px 0 9px;padding-left:19px;color:var(--muted);font-size:13.6px;line-height:1.75}
 #verlist li{margin:2px 0}
-#history table td:last-child{white-space:nowrap}
-@media(max-width:620px){
-  #history table,#history tbody,#history tr,#history td{display:block;width:100%}
-  #history table tr{
-    border:1px solid var(--line);border-radius:13px;padding:12px 14px;
-    margin-bottom:9px;background:var(--surface);
-  }
-  #history table tr:first-child{display:none}
-  #history table td{border:0;padding:0}
-  #history table td:first-child{font-weight:750;font-size:15px;margin-bottom:3px}
-  #history table td:nth-child(2){color:var(--muted);font-size:13.4px;line-height:1.65;margin-bottom:8px}
-  #history table td:last-child{white-space:normal;font-size:13.4px}
-}
+#verlist .vdl{display:flex;gap:16px;align-items:center;margin:0 0 13px;font-size:13.6px}
+#verlist .vdl a{color:var(--accent);font-weight:650;text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--accent) 35%,transparent);padding-bottom:1px}
+#verlist .vdl a:hover{border-bottom-color:var(--accent)}
+#verlist summary{cursor:pointer}
 footer{
   margin-top:32px;padding:30px 0 46px;border-top:1px solid var(--line);
   color:var(--muted);font-size:13px;text-align:center;line-height:1.9;
@@ -383,8 +390,7 @@ footer a{color:var(--muted);text-decoration:underline}
   <div class="cta2 rise d3">
     <a class="btn primary" href="https://gcore.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.98.zip">下载安装包</a>
     <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.97/ksu_adblock-v3.9.98.zip">备用线路</a>
-    <a class="btn ghost" href="#changes">更新说明</a>
-    <a class="btn ghost" href="#history">历史版本</a>
+    <a class="btn ghost" href="#changes">版本与下载</a>
   </div>
 </div>
 
@@ -419,8 +425,8 @@ footer a{color:var(--muted);text-decoration:underline}
           <div class="srow"><span>QQ 浏览器</span><span class="sw"></span></div>
         </div>
         <div class="scard"><div class="t">广告缓存锁定</div>
-          <div class="srow"><span>已锁定目录</span><span style="color:#5ee6a0;font-size:9.5px">3,558</span></div>
-          <div class="srow"><span>通配规则</span><span style="color:#5ee6a0;font-size:9.5px">38</span></div>
+          <div class="srow"><span>已锁定目录</span><span style="color:var(--shot-ok);font-size:9.5px">3,558</span></div>
+          <div class="srow"><span>通配规则</span><span style="color:var(--shot-ok);font-size:9.5px">38</span></div>
         </div>
         <div class="scard"><div class="t">系统广告与隐私组件</div>
           <div class="srow"><span>系统广告开关</span><span class="sw on"></span></div>
@@ -440,8 +446,8 @@ footer a{color:var(--muted);text-decoration:underline}
           <div class="srow"><span>微信公众号广告</span><span class="sw"></span></div>
         </div>
         <div class="scard"><div class="t">白名单（永不拦截）</div>
-          <div class="srow"><span>默认层</span><span style="color:#8fb4ff;font-size:9.5px">205 条</span></div>
-          <div class="srow"><span>手动层</span><span style="color:#8fb4ff;font-size:9.5px">0 条</span></div>
+          <div class="srow"><span>默认层</span><span style="color:var(--shot-val);font-size:9.5px">205 条</span></div>
+          <div class="srow"><span>手动层</span><span style="color:var(--shot-val);font-size:9.5px">0 条</span></div>
         </div>
         <div class="tapwrap"><div class="tapdot"></div><div class="sbtn g tappress">重新生成规则</div></div>
       </div>
@@ -450,15 +456,15 @@ footer a{color:var(--muted);text-decoration:underline}
       <div class="screen">
         <div class="scr-title"><b>名单</b><i>双层</i></div>
         <div class="scard"><div class="t">白名单（永不拦截）</div>
-          <div class="srow"><span>默认层 · 推送/支付/商店</span><span style="color:#8fb4ff;font-size:9.5px">205</span></div>
-          <div class="srow"><span>手动层</span><span style="color:#8fb4ff;font-size:9.5px">12</span></div>
+          <div class="srow"><span>默认层 · 推送/支付/商店</span><span style="color:var(--shot-val);font-size:9.5px">205</span></div>
+          <div class="srow"><span>手动层</span><span style="color:var(--shot-val);font-size:9.5px">12</span></div>
         </div>
         <div class="scard"><div class="t">自定义黑名单</div>
           <div class="slistslide">
-            <div class="srow"><span>ad.example.com</span><span style="color:#ff8a8a;font-size:9.5px">拦截</span></div>
-            <div class="srow"><span>track.example.net</span><span style="color:#ff8a8a;font-size:9.5px">拦截</span></div>
-            <div class="srow"><span>splash.ad.net</span><span style="color:#ff8a8a;font-size:9.5px">拦截</span></div>
-            <div class="srow"><span>stat.track.cn</span><span style="color:#ff8a8a;font-size:9.5px">拦截</span></div>
+            <div class="srow"><span>ad.example.com</span><span style="color:var(--shot-red);font-size:9.5px">拦截</span></div>
+            <div class="srow"><span>track.example.net</span><span style="color:var(--shot-red);font-size:9.5px">拦截</span></div>
+            <div class="srow"><span>splash.ad.net</span><span style="color:var(--shot-red);font-size:9.5px">拦截</span></div>
+            <div class="srow"><span>stat.track.cn</span><span style="color:var(--shot-red);font-size:9.5px">拦截</span></div>
           </div>
         </div>
         <div class="scard"><div class="t">强制拦截（优先级最高）</div>
@@ -471,15 +477,15 @@ footer a{color:var(--muted);text-decoration:underline}
       <div class="screen">
         <div class="scr-title"><b>一键自检</b><i>9 项全绿</i></div>
         <div class="scard">
-          <div class="srow"><span>hosts 挂载</span><span class="tick" style="color:#5ee6a0;font-size:9.5px">正常</span></div>
-          <div class="srow"><span>规则条数</span><span class="tick t2" style="color:#5ee6a0;font-size:9.5px">170,271</span></div>
-          <div class="srow"><span>拦截测试</span><span class="tick t3" style="color:#5ee6a0;font-size:9.5px">通过</span></div>
-          <div class="srow"><span>缓存锁定</span><span class="tick t4" style="color:#5ee6a0;font-size:9.5px">通过</span></div>
-          <div class="srow"><span>冲突检测</span><span class="tick t5" style="color:#5ee6a0;font-size:9.5px">无冲突</span></div>
-          <div class="srow"><span>系统广告</span><span class="tick t6" style="color:#ffc760;font-size:9.5px">2 项未关</span></div>
+          <div class="srow"><span>hosts 挂载</span><span class="tick" style="color:var(--shot-ok);font-size:9.5px">正常</span></div>
+          <div class="srow"><span>规则条数</span><span class="tick t2" style="color:var(--shot-ok);font-size:9.5px">170,271</span></div>
+          <div class="srow"><span>拦截测试</span><span class="tick t3" style="color:var(--shot-ok);font-size:9.5px">通过</span></div>
+          <div class="srow"><span>缓存锁定</span><span class="tick t4" style="color:var(--shot-ok);font-size:9.5px">通过</span></div>
+          <div class="srow"><span>冲突检测</span><span class="tick t5" style="color:var(--shot-ok);font-size:9.5px">无冲突</span></div>
+          <div class="srow"><span>系统广告</span><span class="tick t6" style="color:var(--shot-warn);font-size:9.5px">2 项未关</span></div>
         </div>
         <div class="scard"><div class="t">一键修复</div>
-          <div class="srow"><span>最近一次</span><span style="color:#8fb4ff;font-size:9.5px">无需修复</span></div>
+          <div class="srow"><span>最近一次</span><span style="color:var(--shot-val);font-size:9.5px">无需修复</span></div>
         </div>
         <div class="tapwrap"><div class="tapdot"></div><div class="sbtn g tappress">重新自检</div></div>
       </div>
@@ -533,24 +539,13 @@ footer a{color:var(--muted);text-decoration:underline}
 </section>
 
 <section id="changes">
-  <h2>版本更新</h2>
-  <p class="lead">最近几个版本改了什么。倒序排列，最新的在最上面。</p>
+  <h2>版本更新与下载</h2>
+  <p class="lead">每个版本改了什么、要下哪个包，都在一起。倒序排列，最新的在最上面；要退回旧版，展开对应版本直接下载即可。</p>
   <div id="verlist"></div>
-</section>
-
-<section id="history">
-  <h2>历史版本下载</h2>
-  <p class="lead">新版有问题想退回旧版时用。只保留最近 4 个，完整历史在 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。</p>
-  <table>
-    <tr><th>版本</th><th>说明</th><th>下载</th></tr>
-    <tr><td><b>v3.9.98</b> <span class="tag">最新</span></td><td>修「模板 hosts 被直接挂载」导致规则 0 条；规则来源切换即时生效；新增配色主题切换（极光/中性）</td><td><a href="./ksu_adblock-v3.9.98.zip">下载</a> · <a href="./ksu_adblock-v3.9.98.zip.sha256">校验</a></td></tr>
-    <tr><td><b>v3.9.97</b></td><td>修升级后规则变 0（开机重建脱离会话+自愈）；订阅改浏览器下载；界面去序号；官网按钮 2×2</td><td><a href="./ksu_adblock-v3.9.98.zip">下载</a> · <a href="./ksu_adblock-v3.9.98.zip.sha256">校验</a></td></tr>
-    <tr><td><b>v3.9.96</b></td><td>规则改成「规则集」：李跳跳/GKD 二选一，每条规则可开关、改名、删除；兜底默认收起不推荐；支持订阅链接；修规则永远不生效的根因</td><td><a href="./ksu_adblock-v3.9.98.zip">下载</a> · <a href="./ksu_adblock-v3.9.98.zip.sha256">校验</a></td></tr>
-    <tr><td><b>v3.9.95</b></td><td>开屏跳过合并成单卡三步（选应用→规则→谁来点），导入后自动定位规则框</td><td><a href="./ksu_adblock-v3.9.98.zip">下载</a> · <a href="./ksu_adblock-v3.9.98.zip.sha256">校验</a></td></tr>
-  </table>
-  <p class="note" style="margin-top:18px">
-    下载后建议核对 <code>.sha256</code> 校验值。主下载按钮走 jsDelivr Gcore 节点，域名不含 github.com，
-    不会被「GitHub 加速」类插件改写。
+  <p class="note" style="margin-top:20px">
+    每个版本都同时提供 <a href="./ksu_adblock-v3.9.98.zip.sha256">校验</a> 值，下载后建议核对。
+    主下载按钮走 jsDelivr Gcore 节点，域名不含 github.com，不会被「GitHub 加速」类插件改写。
+    更早的完整历史见 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。
   </p>
 </section>
 
@@ -631,30 +626,20 @@ footer a{color:var(--muted);text-decoration:underline}
 <script>
 const VERSIONS=[
 {v:`v3.9.98`,h:`<h4>🔴 修：装了新版仍然「规则 0 条，必须一键修复」</h4>
-<p>上一个版本只处理了「有待重建标记」的分支，漏了更常见的一种：**包里自带的</p>
-<p><code>system/etc/hosts</code> 是 3 行模板**（<code>pack.py</code> 打包时写死的），而 <code>customize.sh</code> 只有</p>
-<p>在 <code>hosts.full</code> ≥10 条时才会用它覆盖模板。于是 <code>hosts.full</code> 空的时候，KSU 直接把</p>
-<p>模板挂上去 —— 界面就是 0 条。</p>
-<p>修法：<code>service.sh</code> 在 mount 之前加最后一道保险——**模块 hosts 和 hosts.full 都只有模板时，</p>
-<p>先同步重建一次再挂**，成功了顺手清掉 <code>rebuild.pending</code>。</p>
+<p>上一个版本只处理了「有待重建标记」的分支，漏了更常见的一种：<b>包里自带的 <code>system/etc/hosts</code> 是 3 行模板</b>（<code>pack.py</code> 打包时写死的），而 <code>customize.sh</code> 只有在 <code>hosts.full</code> ≥10 条时才会用它覆盖模板。于是 <code>hosts.full</code> 空的时候，KSU 直接把模板挂上去 —— 界面就是 0 条。</p>
+<p>修法：<code>service.sh</code> 在 mount 之前加最后一道保险——<b>模块 hosts 和 hosts.full 都只有模板时，先同步重建一次再挂</b>，成功了顺手清掉 <code>rebuild.pending</code>。</p>
 <h4>修：规则来源（李跳跳 / GKD）点了没反应</h4>
-<p>数据层一直是好的（实测能切、规则跟着换），问题在界面：切换后要等第二条 <code>exec</code> 回来</p>
-<p>才重绘。网关卡顿时看起来就是「点不动」。现在拿到 <code>ok</code> 立刻本地改 <code>CURSRC</code> 并重绘，</p>
-<p>再去后台刷新。</p>
-<h4>新增：配色主题切换</h4>
-<p>右上角 🎨 可切「极光（原配色）」和「中性（对齐官网黑白灰）」，存 localStorage，</p>
-<p>下次打开首帧就应用。**默认仍是极光——原配色一行没删**，只多了一套 CSS 变量覆盖，</p>
-<p>不动任何布局与逻辑。</p>
+<p>数据层一直是好的（实测能切、规则跟着换），问题在界面：切换后要等第二条 <code>exec</code> 回来才重绘。网关卡顿时看起来就是「点不动」。现在拿到 <code>ok</code> 立刻本地改 <code>CURSRC</code> 并重绘，再去后台刷新。</p>
+<h4>新增：配色主题</h4>
+<p>右上角 🎨 下拉可选 <b>Material 3（默认）</b> / <b>中性黑白</b> / <b>极光（旧配色，原样保留）</b>。明暗<b>自动跟随系统</b>，不设手动档，不会出现「手动档和系统档打架」；选择存 localStorage，下次打开首帧就应用，只换 CSS 变量、不动任何布局与逻辑。</p>
 <h4>澄清文案</h4>
-<p>「订阅和手写规则互斥」是误解：它们存的是同一种东西（<code>ruleset/</code> 下的一条记录），</p>
-<p>都按来源分组、都能单独开关。界面文案已写明。</p>`},
+<p>「订阅和手写规则互斥」是误解：它们存的是同一种东西（<code>ruleset/</code> 下的一条记录），都按来源分组、都能单独开关。界面文案已写明。</p>`},
 {v:`v3.9.97`,h:`<p>基于 v3.9.96 重做（v3.9.97 之前那几次实验性改动已整体丢弃）。</p>
 <h4>🔴 修：每次升级后首页规则变 0，必须点「一键修复」</h4>
 <p>根因两处，叠加起来必然复现：</p>
-<ul><li>**顺序错**：<code>service.sh</code> 先 <code>mount</code>、再排后台重建。这时模块自带的 hosts 还是 3 行模板，</li>
-</ul><p>挂上去就是「0 条」。</p>
-<ul><li>**后台重建活不下来**：用的是裸 <code>( … ) &amp;</code> 子 shell，会跟着 <code>service.sh</code> 一起被系统杀掉。</li>
-</ul><p>于是重建永远跑不完、<code>rebuild.pending</code> 一直留着、<code>hosts.full</code> 一直是空的。</p>
+<ul><li><b>顺序错</b>：<code>service.sh</code> 先 <code>mount</code>、再排后台重建。这时模块自带的 hosts 还是 3 行模板，挂上去就是「0 条」。</li>
+<li><b>后台重建活不下来</b>：用的是裸 <code>( … ) &amp;</code> 子 shell，会跟着 <code>service.sh</code> 一起被系统杀掉。</li></ul>
+<p>于是重建永远跑不完、<code>rebuild.pending</code> 一直留着、<code>hosts.full</code> 一直是空的。</p>
 <p>修法分三路：</p>
 <p>自愈的四条防误触发：已禁用 / 暂停中 / 还有 pending / 已有 build 锁，任一成立就跳过。</p>
 <p>实测：同步重建 1171 条、脱离重建 971 条、自愈 871 条；四种不该触发的场景全部未触发。</p>
@@ -662,7 +647,7 @@ const VERSIONS=[
 <p>catbox 那个链接本身没问题（HTTP 200、62 KB、333 条）。失败是两件事：</p>
 <ul><li>手机常常既没有 <code>curl</code> 也没有 <code>wget</code>；</li>
 <li>它是 JSON（李跳跳格式），shell 端没有 JSON 解析器。</li>
-</ul><p>改成**浏览器 fetch 优先**（不需要下载器，走手机自己的网络和 VPN），拿到文本直接进</p>
+</ul><p>改成<b>浏览器 fetch 优先</b>（不需要下载器，走手机自己的网络和 VPN），拿到文本直接进</p>
 <p>「转换并保存」；fetch 被拦才退回 shell。shell 侧补了 busybox wget 与 UA，并区分四种失败原因：</p>
 <p>没有下载器 / JSON 只能用浏览器 / 下载失败 / 下载到但没有可识别规则。</p>
 <h4>界面</h4>
@@ -676,14 +661,22 @@ const VERSIONS=[
 <p>规则内容只存本机 <code>ruleset/</code> 目录，界面只显示名字与关键词数；支持订阅链接导入。</p>
 <p>兜底跳过默认收起、标注不推荐。修掉「同步按应用选择裁剪 → 导入 219 条规则却没勾应用 →</p>
 <p>同步出空文件 → 规则永远不生效」的静默 bug。</p>`},
-{v:`v3.9.95`,h:`<p>「开屏兜底」和「无障碍」合并成单卡，导入后自动把规则框滚进视野并高亮。</p>`}
+{v:`v3.9.95`,h:`<p>「开屏兜底」和「无障碍」合并成单卡，导入后自动把规则框滚进视野并高亮。</p>`},
+{v:`v3.9.94`,h:`<p>修：改「应用选择」后没有重新同步规则，导致「先存规则、后勾应用」时 APK 一直拿到空规则。</p>`},
+{v:`v3.9.93`,h:`<p>李跳跳导入剥掉 <code>+</code> / <code>=</code> 操作符前缀；过滤 base64 图片数据、纯十六进制与正则碎片；无障碍 APK 加 8 秒时间窗，避免宽泛关键词在日常使用中误点。</p>`},
+{v:`v3.9.92`,h:`<p>增强冲突检测（原来只查 3 个固定路径）；修 mksh 把 <code>|</code> 当「或」导致取值为空；修 proot / 容器环境误报。</p>`}
 ];
 (function(){
   var box = document.getElementById('verlist');
   if (!box) return;
   box.innerHTML = VERSIONS.map(function (x, i) {
+    var f = 'ksu_adblock-' + x.v + '.zip';
+    var dir = (i === 0) ? './' : './history/';
     return '<details><summary><b>' + x.v + '</b>' +
-      (i === 0 ? '<span class="tag">最新</span>' : '') + '</summary>' + x.h + '</details>';
+      (i === 0 ? '<span class="tag">最新</span>' : '') + '</summary>' +
+      '<div class="vdl"><a href="' + dir + f + '" download>下载 ' + x.v + '</a>' +
+      '<a href="' + dir + f + '.sha256" download>SHA-256 校验</a></div>' +
+      x.h + '</details>';
   }).join('');
 })();
 // 滚动渐显：只在支持的浏览器启用，且尊重「减少动态效果」偏好
@@ -698,7 +691,7 @@ const VERSIONS=[
       }
     });
   }, { rootMargin: '0px 0px -8% 0px', threshold: 0.06 });
-  document.querySelectorAll('section .card, section .num, #verlist details, #history table tr').forEach(function (el, i) {
+  document.querySelectorAll('section .card, section .num, #verlist details').forEach(function (el, i) {
     el.style.opacity = '0';
     el.style.animationDelay = (i % 6) * 0.04 + 's';
     io.observe(el);

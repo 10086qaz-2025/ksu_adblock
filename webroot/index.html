@@ -5,49 +5,168 @@
 <meta name="color-scheme" content="dark light">
 <title>净网 · 去广告</title>
 <style>
-/* 配色主题：默认「极光」（原配色，用户可在右上角切换），另一套「中性」对齐官网 */
-:root{color-scheme:dark light;--tx:#f5f7ff;--mut:rgba(235,240,255,.68);--ac:#6fb1ff;--ok:#5ee6a0;--bad:#ff7a8a;
---glass:rgba(255,255,255,.10);--glass2:rgba(255,255,255,.20);--edge:rgba(255,255,255,.26);--shadow:rgba(0,0,0,.40);
---panel:#1b2242;--menu-bg:#1b2242;
---bg1:#0a0f26;--bg2:#1a1352;--bg3:#0c3a5c;--b1:#3b82f6;--b2:#a855f7;--b3:#14b8a6;
---aurora:1}
-/* 中性主题（data-skin=neutral，或跟随系统浅色时） */
-html[data-skin="neutral"]{--tx:#f0f2f5;--mut:rgba(240,242,245,.60);--ac:#5b9dff;--ok:#3fce8f;--bad:#ff6b7d;
---glass:rgba(255,255,255,.055);--glass2:rgba(255,255,255,.10);--edge:rgba(255,255,255,.10);--shadow:rgba(0,0,0,.45);
---panel:#18181c;--menu-bg:#1c1c21;
---bg1:#0e0e10;--bg2:#0e0e10;--bg3:#0e0e10;--b1:#0e0e10;--b2:#0e0e10;--b3:#0e0e10;--aurora:0}
+/* ===== 配色主题 =====
+   三套配色 × 自动明暗。只跟系统走（prefers-color-scheme），不提供手动明暗——
+   KSU 的 WebView 对媒体查询支持不稳定，所以每套配色都显式写了 light/dark 两组值，
+   不依赖任何 JS 判断。
+     m3       默认·Material 3（紫），对齐参考模块的设计语言
+     neutral  中性黑白灰
+     aurora   极光（本模块原来的蓝紫玻璃，原样保留）
+   变量名沿用旧的一套（--tx/--mut/--ac/--glass/--edge…），
+   这样 2000 多行 CSS 与 JS 一行都不用改，只是重新定义了每个变量的取值。 */
+:root{
+  --radius:24px; --radius-sm:14px; --radius-btn:999px;
+}
+/* 底部导航栏配色：默认（m3/中性）随明暗走；极光保持原来的深色玻璃 */
+:root{--tab-bg:linear-gradient(140deg,rgba(255,255,255,.88),rgba(248,249,252,.94));
+--tab-bd:var(--m3-outline-var);
+--tab-ind:linear-gradient(180deg,rgba(255,255,255,.9),rgba(240,242,248,.7));
+--tab-ind-bd:var(--m3-outline-var);}
+@media(prefers-color-scheme:dark){
+  :root{--tab-bg:linear-gradient(140deg,rgba(43,41,49,.92),rgba(33,31,38,.96));
+  --tab-bd:rgba(255,255,255,.10);
+  --tab-ind:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.05));
+  --tab-ind-bd:rgba(255,255,255,.14);}
+}
+html[data-skin="neutral"]{--tab-bd:rgba(0,0,0,.10);--tab-ind-bd:rgba(0,0,0,.08)}
+@media(prefers-color-scheme:dark){html[data-skin="neutral"]{--tab-bd:rgba(255,255,255,.10);--tab-ind-bd:rgba(255,255,255,.12)}}
+html[data-skin="aurora"]{--tab-bg:linear-gradient(140deg,rgba(40,44,62,.92),rgba(30,34,50,.94));
+--tab-bd:rgba(255,255,255,.20);
+--tab-ind:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.12));
+--tab-ind-bd:rgba(255,255,255,.26)}
+/* ---------- m3（默认）· 浅色 ---------- */
+:root,html[data-skin="m3"]{
+  color-scheme:light dark;
+  --bg1:#F9F7FC; --bg2:#F9F7FC; --bg3:#F9F7FC; --b1:#F9F7FC; --b2:#F9F7FC; --b3:#F9F7FC;
+  --panel:#FFFFFF; --menu-bg:#FFFFFF;
+  --glass:#F0EDF5; --glass2:#EAE6EF;
+  --edge:#CAC4D0;
+  --tx:#201E25; --mut:#645F6C;
+  --ac:#65558F; --ok:#386A4C; --bad:#B3261E; --warn:#835516;
+  --shadow:rgba(20,19,24,.10);
+  /* M3 语义色（新样式用） */
+  --m3-bg:#F9F7FC; --m3-surface:#FFFFFF; --m3-surface-high:#EAE6EF;
+  --m3-on:#201E25; --m3-on-var:#645F6C; --m3-outline:#79747E; --m3-outline-var:#CAC4D0;
+  --m3-primary:#65558F; --m3-on-primary:#FFFFFF; --m3-primary-container:#E9DDFF;
+  --m3-on-primary-container:#25134B; --m3-tonal:#E7E1EF; --m3-on-tonal:#201E25;
+  --m3-green:#386A4C; --m3-error-container:#F9DEDC; --m3-on-error-container:#410E0B;
+  --m3-warn-container:#FFF3DF; --m3-on-warn-container:#4A2F00;
+  --m3-card-border:color-mix(in srgb,var(--m3-outline-var) 55%,transparent);
+  --m3-card-shadow:0 1px 2px rgba(20,19,24,.04);
+}
+/* ---------- m3 · 深色 ---------- */
+@media(prefers-color-scheme:dark){
+:root,html[data-skin="m3"]{
+  --bg1:#141318; --bg2:#141318; --bg3:#141318; --b1:#141318; --b2:#141318; --b3:#141318;
+  --panel:#211F26; --menu-bg:#211F26;
+  --glass:#211F26; --glass2:#2B2931;
+  --edge:#49454F;
+  --tx:#E8E2EC; --mut:#CAC4D0;
+  --ac:#D0BCFF; --ok:#9ED5AF; --bad:#F2B8B5; --warn:#F3C27A;
+  --shadow:rgba(0,0,0,.30);
+  --m3-bg:#141318; --m3-surface:#211F26; --m3-surface-high:#2B2931;
+  --m3-on:#E8E2EC; --m3-on-var:#CAC4D0; --m3-outline:#938F99; --m3-outline-var:#49454F;
+  --m3-primary:#D0BCFF; --m3-on-primary:#25134B; --m3-primary-container:#4D3D75;
+  --m3-on-primary-container:#E9DDFF; --m3-tonal:#332F3C; --m3-on-tonal:#E8E2EC;
+  --m3-green:#9ED5AF; --m3-error-container:#8C1D18; --m3-on-error-container:#F9DEDC;
+  --m3-warn-container:#3E2E14; --m3-on-warn-container:#F3C27A;
+  --m3-card-border:color-mix(in srgb,var(--m3-outline-var) 42%,transparent);
+  --m3-card-shadow:0 1px 3px rgba(0,0,0,.24);
+}
+}
+/* ---------- neutral · 浅色 ---------- */
+html[data-skin="neutral"]{
+  color-scheme:light dark;
+  --bg1:#FFFFFF; --bg2:#FFFFFF; --bg3:#FFFFFF; --b1:#FFFFFF; --b2:#FFFFFF; --b3:#FFFFFF;
+  --panel:#FFFFFF; --menu-bg:#FFFFFF;
+  --glass:#F5F5F7; --glass2:#EFEFF2;
+  --edge:#E3E3E8;
+  --tx:#18181b; --mut:#5F6368;
+  --ac:#202124; --ok:#0A8F5B; --bad:#B3261E; --warn:#835516;
+  --shadow:rgba(24,24,27,.10);
+  --m3-bg:#FFFFFF; --m3-surface:#FFFFFF; --m3-surface-high:#EFEFF2;
+  --m3-on:#18181b; --m3-on-var:#5F6368; --m3-outline:#8E8E93; --m3-outline-var:#E3E3E8;
+  --m3-primary:#202124; --m3-on-primary:#FFFFFF; --m3-primary-container:#E8EAED;
+  --m3-on-primary-container:#141518; --m3-tonal:#ECEEF1; --m3-on-tonal:#18181b;
+  --m3-green:#0A8F5B; --m3-error-container:#F9DEDC; --m3-on-error-container:#410E0B;
+  --m3-warn-container:#FFF3DF; --m3-on-warn-container:#4A2F00;
+  --m3-card-border:color-mix(in srgb,var(--m3-outline-var) 70%,transparent);
+  --m3-card-shadow:0 1px 2px rgba(24,24,27,.05);
+}
+@media(prefers-color-scheme:dark){
+html[data-skin="neutral"]{
+  --bg1:#0E0E10; --bg2:#0E0E10; --bg3:#0E0E10; --b1:#0E0E10; --b2:#0E0E10; --b3:#0E0E10;
+  --panel:#1A1A1E; --menu-bg:#1A1A1E;
+  --glass:#1A1A1E; --glass2:#242429;
+  --edge:#33353B;
+  --tx:#F4F5F7; --mut:#A1A1AA;
+  --ac:#E8EAED; --ok:#9ED5AF; --bad:#F2B8B5; --warn:#F3C27A;
+  --shadow:rgba(0,0,0,.40);
+  --m3-bg:#0E0E10; --m3-surface:#1A1A1E; --m3-surface-high:#242429;
+  --m3-on:#F4F5F7; --m3-on-var:#A1A1AA; --m3-outline:#6E6E76; --m3-outline-var:#33353B;
+  --m3-primary:#E8EAED; --m3-on-primary:#141518; --m3-primary-container:#33353B;
+  --m3-on-primary-container:#F4F5F7; --m3-tonal:#282A30; --m3-on-tonal:#F4F5F7;
+  --m3-green:#9ED5AF; --m3-error-container:#8C1D18; --m3-on-error-container:#F9DEDC;
+  --m3-warn-container:#3E2E14; --m3-on-warn-container:#F3C27A;
+  --m3-card-border:color-mix(in srgb,var(--m3-outline-var) 60%,transparent);
+  --m3-card-shadow:0 1px 3px rgba(0,0,0,.30);
+}
+}
+/* ---------- aurora（原配色，保留不动）· 深色 ---------- */
+html[data-skin="aurora"]{
+  color-scheme:dark light;
+  --bg1:#0a0f26; --bg2:#1a1352; --bg3:#0c3a5c; --b1:#3b82f6; --b2:#a855f7; --b3:#14b8a6;
+  --panel:#1b2242; --menu-bg:#1b2242;
+  --glass:rgba(255,255,255,.10); --glass2:rgba(255,255,255,.20); --edge:rgba(255,255,255,.26);
+  --tx:#f5f7ff; --mut:rgba(235,240,255,.68);
+  --ac:#6fb1ff; --ok:#5ee6a0; --bad:#ff7a8a; --warn:#ffc760;
+  --shadow:rgba(0,0,0,.40);
+}
 @media(prefers-color-scheme:light){
-#tabbar{background:linear-gradient(140deg,rgba(255,255,255,.94),rgba(248,250,255,.96)) !important}:root{--tx:#10162b;--mut:rgba(30,40,70,.64);--ac:#1d6bff;--ok:#0e9f5b;--bad:#e03352;
---glass:rgba(255,255,255,.46);--glass2:rgba(255,255,255,.72);--edge:rgba(255,255,255,.95);--shadow:rgba(60,80,140,.28);
---panel:#f7f9ff;--menu-bg:#ffffff;
---bg1:#cfe2ff;--bg2:#e7dcff;--bg3:#d3f4ec}}
-html[data-skin="neutral"] #tabbar{background:rgba(255,255,255,.94) !important}
-html[data-skin="neutral"]{--tx:#18181b;--mut:rgba(24,24,27,.58);--ac:#2563eb;--ok:#0a8f5b;--bad:#d92d43;
---glass:rgba(255,255,255,.55);--glass2:rgba(255,255,255,.80);--edge:rgba(20,20,25,.10);--shadow:rgba(24,24,27,.12);
---panel:#ffffff;--menu-bg:#ffffff;
---bg1:#f7f7f8;--bg2:#f7f7f8;--bg3:#f7f7f8;--aurora:0}}
+html[data-skin="aurora"]{
+  color-scheme:light;
+  --bg1:#cfe2ff; --bg2:#e7dcff; --bg3:#d3f4ec; --b1:#3b82f6; --b2:#a855f7; --b3:#14b8a6;
+  --panel:#f7f9ff; --menu-bg:#ffffff;
+  --glass:rgba(255,255,255,.46); --glass2:rgba(255,255,255,.72); --edge:rgba(255,255,255,.95);
+  --tx:#10162b; --mut:rgba(30,40,70,.64);
+  --ac:#1d6bff; --ok:#0e9f5b; --bad:#e03352; --warn:#b45309;
+  --shadow:rgba(60,80,140,.28);
+}
+}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{background:var(--bg1)}
 body{margin:0;min-height:100vh;color:var(--tx);font:15px/1.45 system-ui,-apple-system,"PingFang SC","Noto Sans SC",sans-serif;
 padding:calc(16px + env(safe-area-inset-top)) 14px calc(48px + env(safe-area-inset-bottom));-webkit-text-size-adjust:100%}
 /* 背景放在独立的固定图层上（不用 background-attachment:fixed，滚动时不重绘） */
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;transform:translateZ(0);
+background:var(--bg1);opacity:1}
+/* 只有「极光」保留原来的三层径向光斑，其余两套是纯色底（Material 3 / 中性） */
+html[data-skin="aurora"] body::before{
 background:radial-gradient(55vmax 55vmax at 8% -8%,var(--b1),transparent 62%),radial-gradient(50vmax 50vmax at 105% 22%,var(--b2),transparent 60%),
 radial-gradient(60vmax 60vmax at -5% 105%,var(--b3),transparent 60%),linear-gradient(160deg,var(--bg1),var(--bg2) 55%,var(--bg3));opacity:.9}
-html[data-skin="neutral"] body::before{background:linear-gradient(180deg,var(--bg1),var(--bg1) 100%);opacity:1}
 h1{font-size:21px;margin:4px 2px 14px;letter-spacing:.01em}
 /* 主题切换：只换 CSS 变量，不改任何布局 */
 .brand{position:relative}
-.skinbtn{float:right;width:30px;height:30px;padding:0;border-radius:9px;font-size:14px;line-height:1;
-  background:var(--glass);border:1px solid var(--edge);color:var(--tx);cursor:pointer;margin-left:8px}
+.skinbtn{width:30px;height:30px;padding:0;border-radius:9px;font-size:14px;line-height:1;
+  background:var(--glass);border:1px solid var(--edge);color:var(--tx);cursor:pointer;flex:none}
 .skinbtn:active{background:var(--glass2)}
+#skinDd{position:relative;display:inline-block}
+#skinDd .menu{display:none;position:absolute;right:0;top:36px;z-index:60;padding:6px;
+  border-radius:14px;background:var(--menu-bg);border:1px solid var(--edge);box-shadow:0 12px 30px -10px var(--shadow)}
+#skinDd.open .menu{display:block}
+#skinDd .menu .skinhead{font-size:11px;color:var(--mut);padding:7px 10px 3px;letter-spacing:.06em}
+#skinDd .menu button{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:10px;font-size:13.5px;
+  background:none;border:0;color:var(--tx);box-shadow:none}
+#skinDd .menu button:active{background:color-mix(in srgb,var(--ac) 20%,transparent)}
+#skinDd .menu button.on{background:var(--ac);color:#fff;font-weight:700}
 h2{font-size:13px;letter-spacing:.08em;color:var(--mut);margin:0 0 10px;font-weight:600}
-.card{position:relative;margin-bottom:12px;padding:14px;border-radius:26px;
-background:linear-gradient(140deg,var(--glass2),var(--glass));border:1px solid var(--edge);
-box-shadow:0 10px 26px -10px var(--shadow),inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(255,255,255,.08)}
+.card{position:relative;margin-bottom:12px;padding:18px;border-radius:var(--radius);
+background:var(--m3-surface,var(--glass2));border:1px solid var(--m3-card-border,var(--edge));
+box-shadow:var(--m3-card-shadow,0 10px 26px -10px var(--shadow))}
 /* 输入时关闭卡片模糊：backdrop-filter 会在每次按键重绘时重算，是打字卡的主因 */
 .card:focus-within{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-.card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+/* M3 不使用玻璃反光层；仅在极光主题保留 */
+html[data-skin="aurora"] .card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
 background:linear-gradient(125deg,rgba(255,255,255,.30),rgba(255,255,255,0) 38%)}
 .card>*{position:relative}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.card{background:var(--glass2)}}
@@ -147,11 +266,11 @@ details.note>div{margin-top:6px}
 #toast{bottom:calc(104px + env(safe-area-inset-bottom))}
 #tabbar{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;transform:translateX(-50%);
 width:min(calc(100% - 28px),430px);display:grid;grid-template-columns:repeat(4,1fr);padding:6px;border-radius:32px;
-background:linear-gradient(140deg,rgba(40,44,62,.92),rgba(30,34,50,.94));border:1px solid var(--edge);
+background:var(--tab-bg);border:1px solid var(--tab-bd);
 -webkit-backdrop-filter:none;backdrop-filter:none;
 box-shadow:0 16px 36px -12px var(--shadow),inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(255,255,255,.1)}
 #tabbar .ind{position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 12px) / 4);border-radius:26px;
-background:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.12));border:1px solid var(--edge);
+background:var(--tab-ind);border:1px solid var(--tab-ind-bd);
 box-shadow:0 4px 12px -4px var(--shadow),inset 0 1px 0 rgba(255,255,255,.65);pointer-events:none}
 #tabbar button{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 7px;
 background:none;border:0;box-shadow:none;color:var(--mut);font-size:11px;font-weight:600;border-radius:26px;transition:color .2s}
@@ -186,6 +305,8 @@ background:color-mix(in srgb,var(--glass) 60%,transparent)}
 .susp-row{display:flex;gap:8px;align-items:stretch}
 /* 时长：站内下拉（胶囊 + 浮层），不用原生 select —— 原生列表和玻璃风格不搭 */
 .dd{position:relative;flex:0 0 46%;min-width:0}
+#srcDd{flex:1 1 auto}
+#srcDd .menu{left:0;right:0}
 .dd>button{width:100%;text-align:left;padding:9px 12px;border-radius:14px;font-size:14px;
 border:1px solid var(--edge);background:color-mix(in srgb,var(--glass2) 70%,transparent);color:var(--tx);
 display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -219,7 +340,17 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;font-size:15px;font-weight:700}
 #suspendNote{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand"><button id="skinBtn" class="skinbtn" title="切换配色">🎨</button>🛡️ 净网 · 去广告 · v3.9.98</div>
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.98
+  <span class="dd" id="skinDd" style="float:right">
+    <button class="skinbtn" id="skinBtn" title="外观">🎨</button>
+    <div class="menu" id="skinMenu" style="width:184px">
+      <div class="skinhead">配色（明暗自跟随系统）</div>
+      <button data-nc="1" data-skin-opt="m3">Material 3（默认）</button>
+      <button data-nc="1" data-skin-opt="neutral">中性黑白</button>
+      <button data-nc="1" data-skin-opt="aurora">极光（旧）</button>
+    </div>
+  </span>
+</div>
 <h1 id="ttl">首页</h1>
 <div id="bad"></div>
 <section class="tab active" id="tab-home">
@@ -361,71 +492,72 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
 
 
 <div class="card" id="skipCard"><h2>开屏广告跳过</h2>
-  <div class="mut" id="kstat" style="margin-bottom:4px">加载中…</div>
-  <div class="mut" id="apkStat" style="margin-bottom:8px">正在读取状态…</div>
+  <div class="mut" id="kstat" style="margin-bottom:8px">加载中…</div>
 
-  <!-- 规则来源：二选一 -->
-  <div class="sh"><span>规则来源</span><em>二选一，避免两套规则互相抢着点</em></div>
-  <div class="btns" style="margin-bottom:8px">
-    <button class="sec srcbtn" data-nc="1" data-src="jtj" id="srcJtj">李跳跳</button>
-    <button class="sec srcbtn" data-nc="1" data-src="gkd" id="srcGkd">GKD</button>
+  <!-- 规则来源：下拉选择，一屏只留一行 -->
+  <div class="row" style="align-items:center;gap:10px;margin-bottom:8px">
+    <span style="flex:none;font-size:13.5px;color:var(--mut)">规则</span>
+    <span class="dd" id="srcDd" style="flex:1;min-width:0">
+      <button id="srcBtn" data-nc="1">未选择来源</button>
+      <div class="menu" id="srcMenu">
+        <button data-nc="1" data-src="jtj">李跳跳</button>
+        <button data-nc="1" data-src="gkd">GKD</button>
+      </div>
+    </span>
+    <button class="sm" id="bImp" style="flex:none">导入</button>
   </div>
-  <div class="mut" id="srcHint" style="margin-bottom:8px">未选择来源</div>
-
+  <div class="mut" id="srcHint" style="margin-bottom:8px"></div>
   <div id="ruleList"></div>
 
   <div class="btns">
-    <button id="bImp">导入规则</button>
     <button class="sec" data-nc="1" id="bAddSub">添加订阅链接</button>
   </div>
   <div id="subBox" hidden style="margin-top:8px">
-    <input type="text" id="subUrl" placeholder="订阅地址（https://…，内容是「包名|关键词」每行一条）" autocapitalize="none" autocomplete="off" spellcheck="false">
+    <input type="text" id="subUrl" placeholder="订阅地址（https 开头）" autocapitalize="none" autocomplete="off" spellcheck="false">
     <div class="btns"><button id="subOk">下载并导入</button><button class="sec" data-nc="1" id="subCancel">取消</button></div>
   </div>
 
   <div id="jtjBox" hidden style="margin-top:8px">
-    <div class="mut" style="margin-bottom:6px;line-height:1.7" id="impTip">
-      粘贴导出的 JSON，点转换后本地生成一条规则。规则内容不会显示，只存本机。
-    </div>
+    <div class="mut" style="margin-bottom:6px;line-height:1.6" id="impTip">粘贴导出的 JSON，点转换后存到本机。</div>
     <textarea id="jtjIn" placeholder="在这里粘贴规则 JSON"></textarea>
     <div class="btns"><button id="jtjDo">转换并保存</button><button class="sec" data-nc="1" id="jtjCancel">取消</button></div>
     <pre id="jtjOut" hidden></pre>
   </div>
-
-  <div class="mut" style="margin-top:10px;line-height:1.7">
-    规则都在本机 <code>/data/adb/ksu_adblock/ruleset/</code>，界面只显示名字和条数。<br>
-    订阅和手写规则是<b>同一类东西</b>，都按来源分组、都能单独开关，不冲突。<br>
-    第三方规则只提取文字关键词，原本「找到 A 再点 B」会退化成「命中就点」，有误点可能；
-    支付/购买/删除/卸载等危险词不会点。
-  </div>
   <pre id="klog" hidden></pre>
 
-  <!-- 兜底：默认收起、默认不开启 -->
-  <div class="sh"><span>兜底跳过</span><em>不推荐，默认关闭；只在没网或规则没生效时用</em></div>
-  <div class="mut" style="line-height:1.7;margin-bottom:8px">
-    只有在没网、或者上面规则没生效时才需要。它靠系统手势点屏幕，只覆盖应用切到前台后 8 秒，
-    点的那一下可能和别的无障碍服务打架。
-  </div>
-  <div class="btns"><button class="sec" data-nc="1" id="fdToggle">展开兜底设置</button>
-    <button class="sec" id="bKLog2">最近记录</button></div>
-  <div id="fdBody" hidden style="margin-top:8px">
-    <input type="text" id="kq" placeholder="搜索要兜底的应用…" autocapitalize="none" autocomplete="off" spellcheck="false">
-    <div class="apps" id="kapps"><div class="mut" style="padding:8px 0">展开后加载</div></div>
-    <div class="btns"><button id="sSkip">保存应用</button></div>
-  </div>
+  <!-- 兜底收进一个折叠（无障碍单独成卡，见下方 #apkCard） -->
+  <details class="note" style="margin-top:12px"><summary>ⓘ 手势兜底（默认关，只在规则没生效时用）</summary>
+    <div class="mut" style="line-height:1.7">
+      靠系统手势点屏幕，只覆盖切前台后 8 秒，默认关闭，只在没网或上面规则没生效时用。
+      <div class="btns"><button class="sec sm" data-nc="1" id="fdToggle">兜底应用</button>
+        <button class="sec sm" id="bKLog2">最近记录</button></div>
+      <div id="fdBody" hidden style="margin-top:8px">
+        <input type="text" id="kq" placeholder="搜索应用…" autocapitalize="none" autocomplete="off" spellcheck="false">
+        <div class="apps" id="kapps"><div class="mut" style="padding:8px 0">展开后加载</div></div>
+        <div class="btns"><button class="sm" id="sSkip">保存应用</button></div>
+      </div>
+    </div>
+  </details>
 
-  <!-- 无障碍 -->
-  <div class="sh"><span>无障碍点击</span><em>可选，能力更强；需要单独授权</em></div>
-  <div class="mut" style="line-height:1.7;margin-bottom:8px">
-    要单独授权，开了才能覆盖更多弹窗。装了 GKD / 李跳跳 本体的话不建议再开。
+</div>
+
+<div class="card" id="apkCard"><h2>无障碍跳过（可选，能力更强）</h2>
+  <div class="mut" id="apkStat" style="margin-bottom:8px">正在读取状态…</div>
+  <div class="mut" style="line-height:1.6;margin-bottom:6px">
+    装一个独立小 App，靠无障碍服务读屏幕点「跳过」，覆盖比上面兜底更广（不限 8 秒）。
+    <b>需要你单独授权</b>，模块不会偷偷开。
   </div>
   <div class="btns">
-    <button class="sec" data-nc="1" id="apkInstall">安装无障碍组件</button>
+    <button class="sec" data-nc="1" id="apkInstall">安装</button>
     <button class="sec" data-nc="1" id="apkOn">开启无障碍</button>
-    <button class="sec" data-nc="1" id="apkOff">关闭无障碍</button>
+    <button class="sec" data-nc="1" id="apkOff">关闭</button>
     <button class="sec" data-nc="1" id="apkSync">同步规则</button>
   </div>
-
+  <details class="note"><summary>ⓘ 和李跳跳 / GKD 的关系</summary><div class="mut">
+    三者都是「无障碍类」跳过方案，<b>同一时刻只建议开一个</b>，否则同一个「跳过」按钮被点两次可能点错位置。<br>
+    装过 GKD 或李跳跳本体的话：保持那个开着，这里就别开无障碍，只用模块自带的开屏跳过即可。<br>
+    这个 App 只做一件事——匹配到「跳过」类按钮就点掉，不联网、不上传、不读输入框。
+  </div></details>
 </div>
 
 <div class="card" id="spCard"><h2>开屏广告缓存锁定</h2>
@@ -617,21 +749,42 @@ const SRCDESC={
   splashdom:'开屏广告 SDK 的服务器域名，XGuard 实机观察整理，默认开启。',
   wechat_ads:'腾讯广点通系广告域名（全部取自内置基线，非推测）。\n⚠ 只能拦第三方广告：公众号文末/文中的「微信自有广告」和正文同域名（mp.weixin.qq.com），广告图与正文图同在 mmbiz.qpic.cn，hosts 拦不到，硬拦会让文章打不开、图片全裂。\n彻底去公众号广告请用微信净化类 Xposed 模块。'
 };
-// 首帧就应用已保存的配色，避免闪一下再切
-try{if(localStorage.getItem('ksu_skin')==='neutral')document.documentElement.setAttribute('data-skin','neutral')}catch(e){}
-// 配色主题切换（极光 / 中性），只改根元素属性，存 localStorage
+// ===== 外观：三套配色，明暗自动跟随系统 =====
+// 不提供手动明暗：KSU 的 WebView 对 prefers-color-scheme 支持不稳定，
+// 但每套配色都写了 light/dark 两组变量值，只要系统主题变了 CSS 自己会换，
+// 不需要 JS 参与，也就不存在「手动档和系统档打架」的问题。
 (function(){
-  const btn=$('#skinBtn'); if(!btn)return;
-  const cur=()=>document.documentElement.getAttribute('data-skin')==='neutral'?'neutral':'aurora';
-  const paint=()=>{btn.textContent=cur()==='neutral'?'◐':'🎨';btn.title=cur()==='neutral'?'当前：中性配色（点切换为极光）':'当前：极光配色（点切换为中性）'};
+  const R=document.documentElement;
+  const SK=['m3','neutral','aurora'];
+  let sk='m3';
+  try{sk=localStorage.getItem('ksu_skin')||'m3'}catch(e){}
+  if(SK.indexOf(sk)<0)sk='m3';
+  R.setAttribute('data-skin',sk);
+  function paint(){
+    const cur=R.getAttribute('data-skin')||'m3';
+    document.querySelectorAll('#skinMenu [data-skin-opt]').forEach(function(b){
+      b.classList.toggle('on',b.getAttribute('data-skin-opt')===cur);
+    });
+    const btn=document.getElementById('skinBtn');
+    if(btn)btn.title='配色：'+(cur==='m3'?'Material 3':cur==='neutral'?'中性黑白':'极光');
+  }
+  document.addEventListener('click',function(ev){
+    const box=document.getElementById('skinDd');
+    if(!box)return;
+    if(box.contains(ev.target)){
+      if(ev.target.closest('#skinBtn')){box.classList.toggle('open');return}
+      const sb=ev.target.closest('[data-skin-opt]');
+      if(sb){
+        const v=sb.getAttribute('data-skin-opt');
+        R.setAttribute('data-skin',v);
+        try{localStorage.setItem('ksu_skin',v)}catch(e){}
+        paint();box.classList.remove('open');
+        toast('配色：'+(v==='m3'?'Material 3':v==='neutral'?'中性黑白':'极光'));
+        return;
+      }
+    }else box.classList.remove('open');
+  });
   paint();
-  btn.onclick=()=>{
-    const nx=cur()==='neutral'?'aurora':'neutral';
-    if(nx==='neutral')document.documentElement.setAttribute('data-skin','neutral');
-    else document.documentElement.removeAttribute('data-skin');
-    try{localStorage.setItem('ksu_skin',nx)}catch(e){}
-    paint(); toast('已切换为'+(nx==='neutral'?'中性':'极光')+'配色');
-  };
 })();
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 // 文字输入弹窗（askInput 是数字用的，改名/命名要用这个）
@@ -1031,11 +1184,15 @@ async function loadSources(){
     setOn('#pBrand',BRAND_SOURCES.some(id=>onv(id)));
   }catch(e){}
 }
-async function runUpdate(){
+async function runUpdate(btn){
   // 更新要让用户选全量/快速，这一步在 busy 之外（选完才进入处理中）
   const mode=await chooseUpdateMode();
   if(mode===null)return;
-  await busy($('#bUpd'),async()=>{
+  // 传入了按钮就直接用它跑；否则默认用首页「下载最新规则」。
+  // 以前固定用 $('#bUpd')+busy()：被预设按钮（已在 busy 里）调用时，
+  // busy 的「同一时刻只允许一个操作」会直接 return —— 预设明明开了新源却没下载，静默失败。
+  const target=btn||$('#bUpd');
+  const doWork=async()=>{
   setPillText('正在下载规则…');
   const log=$('#log');log.hidden=false;
   log.textContent=mode==='quick'
@@ -1049,7 +1206,9 @@ async function runUpdate(){
     toast(fin?(log.textContent.includes('全部下载失败')?'更新失败，请查看下方日志':'规则更新完成'):'更新仍在后台进行，稍后再查看');
   }catch(e){toast('更新失败，请检查网络')}
   try{await refresh();await loadSources()}catch(e){}
-  });
+  };
+  // 已经在一个 busy 里（预设按钮）就直接跑，避免第二次 busy 被防重入挡掉
+  if(__op){await doWork();}else{await busy(target,doWork);}
 }
 // 预设只管理「通用广告源」。品牌源（小米/华为/OPPO/vivo/三星）独立开关：
 // 以前它们也在这个列表里，点「轻量/均衡/强力」会把品牌规则一起关掉，
@@ -1072,7 +1231,7 @@ async function applyPreset(k,btn){const p=PRESETS[k];
     const srcs=(await adb.sources()).trim().split('\n').filter(Boolean).map(l=>l.split('|'));
     const missing=srcs.filter(a=>p.on[a[0]]&&Number(a[3])===0);
     if(missing.length===0){await adb.rebuild();await refresh();await loadSources();toast('已切换到「'+p.name+'」（规则已就绪）');return}
-    await runUpdate()})}
+    await runUpdate(btn)})}
 async function applyBrand(btn){
   // 用户反馈：这个按钮的确认框比其他按钮慢几秒。
   // 原因是先 await 两条命令（读品牌、读来源）才弹确认。
@@ -1326,7 +1485,7 @@ async function genReport(share){
 }
 $('#bShare').onclick=e=>busy(e.currentTarget,()=>genReport(true));
 $('#bReport').onclick=e=>busy(e.currentTarget,()=>genReport(false));
-$('#bUpd').onclick=runUpdate;
+$('#bUpd').onclick=e=>runUpdate(e.currentTarget);
 $('#bReb').onclick=e=>busy(e.currentTarget,async()=>{
   // 与「下载最新规则」「一键自检」共用同一个日志框，重建的 Rules/Live/WARN 能直接看到
   const box=$('#log');
@@ -1816,16 +1975,15 @@ async function rulesLoad(){
   rulesRender();
 }
 function rulesRender(){
-  // 来源按钮高亮
-  document.querySelectorAll('.srcbtn').forEach(b=>{
-    b.classList.toggle('on',b.dataset.src===CURSRC);
-  });
+  // 下拉按钮显示当前来源
+  const sb=$('#srcBtn');
+  if(sb) sb.textContent=CURSRC==='jtj'?'李跳跳':CURSRC==='gkd'?'GKD':'未选择来源';
   const hint=$('#srcHint');
   const mine=RULESET.filter(r=>r.src===CURSRC);
   if(!CURSRC){
-    if(hint)hint.textContent='未选择来源。选一个来源后再导入对应格式的规则，两套规则不会同时生效。';
+    if(hint)hint.textContent='先选一个来源，再导入对应格式的规则。';
   }else if(!mine.length){
-    if(hint)hint.textContent=(CURSRC==='jtj'?'李跳跳':'GKD')+' 来源下还没有规则，点下面「导入规则」。';
+    if(hint)hint.textContent='还没有规则，点右上「导入」或下面「添加订阅链接」。';
   }else{
     const on=mine.filter(r=>r.on).reduce((a,b)=>a+b.n,0);
     if(hint)hint.textContent=(CURSRC==='jtj'?'李跳跳':'GKD')+'：'+mine.length+' 条规则，启用中合计 '+on+' 个关键词。';
@@ -1856,18 +2014,47 @@ $('#bKLog2')&&($('#bKLog2').onclick=e=>busy(e.currentTarget,async()=>{
   p.scrollIntoView({block:'nearest'});
 }));
 
-// 来源切换
-document.querySelectorAll('.srcbtn').forEach(b=>{
-  b.onclick=e=>busy(e.currentTarget,async()=>{
+// 来源：下拉选择（一屏一行，替代原来的两个平铺按钮）
+(function(){
+  const dd=$('#srcDd'), btn=$('#srcBtn'), menu=$('#srcMenu');
+  if(!dd||!btn)return;
+  btn.onclick=()=>dd.classList.toggle('open');
+  document.addEventListener('click',ev=>{if(!dd.contains(ev.target))dd.classList.remove('open')});
+  menu.addEventListener('click',async ev=>{
+    const b=ev.target.closest('[data-src]'); if(!b)return;
+    dd.classList.remove('open');
     const want=b.dataset.src;
-    const r=(await exec(`${SR} src ${want}`,30000)).trim();
-    if(r!=='ok'){toast('切换失败：'+(r||'未知错误'),'bad');return}
-    // 立刻本地生效，不等第二次读盘（网关卡顿时按钮像没反应）
-    CURSRC=want; rulesRender();
-    await rulesLoad();await skipStatus();await apkRefresh();
-    toast('已切换到'+(want==='jtj'?'李跳跳':'GKD')+'规则，另一套自动停用','ok');
+    // 不用 busy(btn) 包：busy 收尾会把按钮文字还原成进入时的 orig，
+    // 把 rulesRender() 刚写进去的新来源名又盖回旧值（用户看到「切了还是原来那个」）。
+    // 这里自己加锁 + 处理中提示，处理完由 rulesRender() 决定按钮文字。
+    if(btn.classList.contains('busy'))return;
+    const prev=CURSRC;
+    btn.classList.add('busy');
+    btn.textContent='切换中…';
+    pillOn('正在切换到'+(want==='jtj'?'李跳跳':'GKD')+'规则…');
+    await paint();
+    try{
+      const r=(await exec(`${SR} src ${want}`,30000)).trim();
+      if(r!=='ok'){
+        toast('切换失败：'+(r||'未知错误'),'bad');
+        btn.classList.remove('busy');
+        // 失败：恢复原来源显示
+        CURSRC=prev; rulesRender();
+        return;
+      }
+      CURSRC=want; rulesRender();                       // 立刻本地生效，不等第二次读盘
+      await rulesLoad();await skipStatus();await apkRefresh();
+      rulesRender();                                    // 二次确认按钮文字＝实际来源
+      toast('已切换到'+(want==='jtj'?'李跳跳':'GKD')+'规则，另一套自动停用','ok');
+    }catch(x){
+      toast('切换失败：'+((x&&x.message)||x||'未知错误'),'bad');
+      CURSRC=prev; rulesRender();
+    }finally{
+      btn.classList.remove('busy');
+      pillOff();
+    }
   });
-});
+})();
 // 列表里的开关 / 删除
 $('#ruleList').addEventListener('click',async ev=>{
   const t=ev.target;
@@ -1896,7 +2083,7 @@ $('#ruleList').addEventListener('click',async ev=>{
 
 // 导入入口：按当前来源决定是李跳跳还是 GKD
 $('#bImp').onclick=()=>{
-  if(!CURSRC){toast('先在上面选一个来源（李跳跳 / GKD）','warn');return}
+  if(!CURSRC){toast('先选一个来源（规则左边的下拉）','warn');return}
   const box=$('#jtjBox');
   const isJ=CURSRC==='jtj';
   if(!box.hidden){box.hidden=true;return}
