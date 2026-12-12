@@ -3,9 +3,9 @@
 KernelSU / Magisk / APatch 通用模块。**纯 hosts 方案**，不装 VPN、不占 53 端口、不常驻 DNS 服务，
 装好即用，随时可关。
 
-> 当前版本见 `module.prop`。功能对照见 [docs/features.md](docs/features.md)，
-> 与 v2.5 的差异见 [docs/V25-PARITY.md](docs/V25-PARITY.md)，
-> 与其他参考模块的对照见 [docs/REF-PARITY.md](docs/REF-PARITY.md)。
+> 当前版本见 `module.prop`。功能对照见 [docs/maintain/features.md](docs/maintain/features.md)，
+> 与 v2.5 的差异见 [docs/maintain/V25-PARITY.md](docs/maintain/V25-PARITY.md)，
+> 与其他参考模块的对照见 [docs/maintain/REF-PARITY.md](docs/maintain/REF-PARITY.md)。
 
 ---
 
