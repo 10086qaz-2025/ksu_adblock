@@ -10,7 +10,7 @@ BL=$DATA/blacklist.txt
 # 规则生成逻辑的版本号：改了 build 的过滤规则就跟着版本号一起加。
 # 升级安装时 customize.sh 发现和手机上记录的不一致，会离线重新生成一次 ——
 # 旧版生成的规则副本不会自己变（例如强制拦截被旧白名单逻辑放行），不重建要等下次更新才换
-BUILDREV=121
+BUILDREV=122
 
 BB=
 for p in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/*/bin/busybox; do

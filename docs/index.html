@@ -149,14 +149,70 @@ header{padding:24px 0 6px;display:flex;align-items:center;justify-content:space-
   border-radius:50%;background:rgba(255,255,255,.55);
   border:1.5px solid rgba(255,255,255,.9);
   box-shadow:0 0 0 3px rgba(255,255,255,.14);
-  animation:tapmove 6s cubic-bezier(.4,0,.3,1) infinite;pointer-events:none;z-index:3;
+  animation:tapmove 2.6s cubic-bezier(.4,0,.3,1) infinite;pointer-events:none;z-index:3;
 }
 .tapdot:after{
   content:"";position:absolute;inset:-9px;border-radius:50%;
   border:1.5px solid rgba(140,190,255,.7);
-  animation:rippler 6s cubic-bezier(.4,0,.3,1) infinite;
+  animation:rippler 2.6s cubic-bezier(.4,0,.3,1) infinite;
 }
-.tappress{animation:press 6s ease-in-out infinite}
+.tappress{animation:press 2.6s ease-in-out infinite}
+
+/* 开关自己拨动（每屏不同动作，别都用同一个点击） */
+@keyframes swit{
+  0%,18%{background:rgba(255,255,255,.14)}
+  22%,58%{background:#3b82f6}
+  62%,74%{background:rgba(255,255,255,.14)}
+  78%,100%{background:#3b82f6}
+}
+@keyframes swknob{
+  0%,18%{left:2px}
+  22%,58%{left:14px}
+  62%,74%{left:2px}
+  78%,100%{left:14px}
+}
+.sw.demo{animation:swit 2.8s ease-in-out infinite}
+.sw.demo:after{animation:swknob 2.8s ease-in-out infinite}
+
+/* 数字自己跳（首页今日拦截） */
+@keyframes countpulse{
+  0%,10%{color:#8fb4ff;transform:none}
+  30%{color:#fff;transform:scale(1.06)}
+  55%,100%{color:#8fb4ff;transform:none}
+}
+.scard .v.demo{animation:countpulse 2.6s ease-in-out infinite}
+
+/* 内容向上滑（名单页滚动） */
+@keyframes scrollup{
+  0%,12%{transform:translateY(0)}
+  70%,88%{transform:translateY(-34px)}
+  100%{transform:translateY(0)}
+}
+.slistslide{animation:scrollup 3.4s ease-in-out infinite}
+
+/* 自检项逐条点亮 */
+@keyframes tickin{
+  0%,8%{opacity:0;transform:translateX(-4px)}
+  22%,70%{opacity:1;transform:none}
+  92%,100%{opacity:1}
+}
+.tick{animation:tickin .5s ease both}
+.tick.t2{animation-delay:.35s}.tick.t3{animation-delay:.6s}
+.tick.t4{animation-delay:.85s}.tick.t5{animation-delay:1.1s}.tick.t6{animation-delay:1.35s}
+
+/* 左右切换按钮 + 手势提示 */
+.nav{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:12px}
+.navbtn{
+  width:32px;height:32px;border-radius:50%;border:1px solid var(--line);
+  background:var(--surface);color:var(--ink);display:grid;place-items:center;
+  cursor:pointer;font-size:15px;line-height:1;padding:0;
+  transition:background .15s,transform .15s;
+}
+.navbtn:hover{background:var(--soft);transform:scale(1.06)}
+.navbtn:active{transform:scale(.94)}
+.sdots{margin-top:0}
+.shotbox{touch-action:pan-y}
+.hint{text-align:center;color:var(--muted);font-size:11.5px;margin-top:9px}
 
 /* 统计柱：进入视口时从 0 长到目标高度 */
 .sbar i{transform-origin:bottom;transform:scaleY(0);transition:transform .75s cubic-bezier(.2,.8,.3,1)}
@@ -315,15 +371,15 @@ footer a{color:var(--muted);text-decoration:underline}
   <h1 class="rise d1">装好就拦，随时可关</h1>
   <p class="sub rise d2">纯 hosts 方案的去广告模块。不装 VPN、不占 53 端口、不跑常驻服务，改的只是系统里那个 hosts 文件。</p>
   <div class="badges rise d2">
-    <span class="badge">v3.9.90</span>
+    <span class="badge">v3.9.91</span>
     <span class="badge">零常驻服务</span>
     <span class="badge">离线可用</span>
     <span class="badge">3 MB</span>
     <span class="badge">76,761 条内置规则</span>
   </div>
   <div class="cta rise d3">
-    <a class="btn primary" href="./ksu_adblock-v3.9.90.zip">直接下载安装包（3 MB）</a>
-    <a class="btn ghost" href="https://gcore.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.90.zip">备用下载</a>
+    <a class="btn primary" href="./ksu_adblock-v3.9.91.zip">直接下载安装包（3 MB）</a>
+    <a class="btn ghost" href="https://gcore.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.91.zip">备用下载</a>
     <a class="btn ghost" href="#changes">更新说明</a>
     <a class="btn ghost" href="#history">历史版本</a>
   </div>
@@ -336,7 +392,7 @@ footer a{color:var(--muted);text-decoration:underline}
       <!-- 屏 1：首页 -->
       <div class="screen on">
         <div class="scr-title"><b>净网 · 去广告</b><i>已生效</i></div>
-        <div class="scard"><div class="t">今日拦截</div><div class="v">1,284</div><div class="s">累计 38,420</div>
+        <div class="scard"><div class="t">今日拦截</div><div class="v demo">1,284</div><div class="s">累计 38,420</div>
           <div class="sbar" data-bars="40,62,35,88,55,100,72">
             <i style="height:40%"></i><i style="height:62%"></i><i style="height:35%"></i>
             <i style="height:88%"></i><i style="height:55%"></i><i style="height:100%"></i><i style="height:72%"></i>
@@ -355,7 +411,7 @@ footer a{color:var(--muted);text-decoration:underline}
       <div class="screen">
         <div class="scr-title"><b>应用</b><i>12 项</i></div>
         <div class="scard"><div class="t">开屏广告自动跳过</div>
-          <div class="srow"><span>微信</span><span class="sw on"></span></div>
+          <div class="srow"><span>微信</span><span class="sw demo"></span></div>
           <div class="srow"><span>淘宝</span><span class="sw on"></span></div>
           <div class="srow"><span>QQ 浏览器</span><span class="sw"></span></div>
         </div>
@@ -375,7 +431,7 @@ footer a{color:var(--muted);text-decoration:underline}
         <div class="scr-title"><b>规则来源</b><i>28 个</i></div>
         <div class="scard"><div class="t">已启用</div>
           <div class="srow"><span>builtin 基础规则</span><span class="sw on"></span></div>
-          <div class="srow"><span>anti-AD</span><span class="sw on"></span></div>
+          <div class="srow"><span>anti-AD</span><span class="sw demo"></span></div>
           <div class="srow"><span>AdRules</span><span class="sw on"></span></div>
           <div class="srow"><span>Hagezi Light</span><span class="sw on"></span></div>
           <div class="srow"><span>微信公众号广告</span><span class="sw"></span></div>
@@ -395,8 +451,12 @@ footer a{color:var(--muted);text-decoration:underline}
           <div class="srow"><span>手动层</span><span style="color:#8fb4ff;font-size:9.5px">12</span></div>
         </div>
         <div class="scard"><div class="t">自定义黑名单</div>
-          <div class="srow"><span>ad.example.com</span><span style="color:#ff8a8a;font-size:9.5px">拦截</span></div>
-          <div class="srow"><span>track.example.net</span><span style="color:#ff8a8a;font-size:9.5px">拦截</span></div>
+          <div class="slistslide">
+            <div class="srow"><span>ad.example.com</span><span style="color:#ff8a8a;font-size:9.5px">拦截</span></div>
+            <div class="srow"><span>track.example.net</span><span style="color:#ff8a8a;font-size:9.5px">拦截</span></div>
+            <div class="srow"><span>splash.ad.net</span><span style="color:#ff8a8a;font-size:9.5px">拦截</span></div>
+            <div class="srow"><span>stat.track.cn</span><span style="color:#ff8a8a;font-size:9.5px">拦截</span></div>
+          </div>
         </div>
         <div class="scard"><div class="t">强制拦截（优先级最高）</div>
           <div class="srow"><span>sec.miui.com 等 4 个</span><span class="sw on"></span></div>
@@ -408,12 +468,12 @@ footer a{color:var(--muted);text-decoration:underline}
       <div class="screen">
         <div class="scr-title"><b>一键自检</b><i>9 项全绿</i></div>
         <div class="scard">
-          <div class="srow"><span>hosts 挂载</span><span style="color:#5ee6a0;font-size:9.5px">正常</span></div>
-          <div class="srow"><span>规则条数</span><span style="color:#5ee6a0;font-size:9.5px">170,271</span></div>
-          <div class="srow"><span>拦截测试</span><span style="color:#5ee6a0;font-size:9.5px">通过</span></div>
-          <div class="srow"><span>缓存锁定</span><span style="color:#5ee6a0;font-size:9.5px">通过</span></div>
-          <div class="srow"><span>冲突检测</span><span style="color:#5ee6a0;font-size:9.5px">无冲突</span></div>
-          <div class="srow"><span>系统广告</span><span style="color:#ffc760;font-size:9.5px">2 项未关</span></div>
+          <div class="srow"><span>hosts 挂载</span><span class="tick" style="color:#5ee6a0;font-size:9.5px">正常</span></div>
+          <div class="srow"><span>规则条数</span><span class="tick t2" style="color:#5ee6a0;font-size:9.5px">170,271</span></div>
+          <div class="srow"><span>拦截测试</span><span class="tick t3" style="color:#5ee6a0;font-size:9.5px">通过</span></div>
+          <div class="srow"><span>缓存锁定</span><span class="tick t4" style="color:#5ee6a0;font-size:9.5px">通过</span></div>
+          <div class="srow"><span>冲突检测</span><span class="tick t5" style="color:#5ee6a0;font-size:9.5px">无冲突</span></div>
+          <div class="srow"><span>系统广告</span><span class="tick t6" style="color:#ffc760;font-size:9.5px">2 项未关</span></div>
         </div>
         <div class="scard"><div class="t">一键修复</div>
           <div class="srow"><span>最近一次</span><span style="color:#8fb4ff;font-size:9.5px">无需修复</span></div>
@@ -422,7 +482,12 @@ footer a{color:var(--muted);text-decoration:underline}
       </div>
 
     </div></div>
-    <div class="sdots"><b class="on"></b><b></b><b></b><b></b><b></b></div>
+    <div class="nav">
+      <button class="navbtn" id="scrPrev" aria-label="上一张">‹</button>
+      <div class="sdots"><b class="on"></b><b></b><b></b><b></b><b></b></div>
+      <button class="navbtn" id="scrNext" aria-label="下一张">›</button>
+    </div>
+    <div class="hint">左右滑动或点箭头切换</div>
   </div>
 </div>
 <p class="cap rise d4">界面示意 · 实际 WebUI 在 KernelSU 模块页打开</p>
@@ -476,9 +541,10 @@ footer a{color:var(--muted);text-decoration:underline}
   <p class="lead">新版有问题想退回旧版时用。只保留最近 4 个，完整历史在 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。</p>
   <table>
     <tr><th>版本</th><th>说明</th><th>下载</th></tr>
-    <tr><td><b>v3.9.90</b> <span class="tag">最新</span></td><td>修冲突误判与卸载残留；支持导入 GKD 规则（含 json5）；界面回到两卡结构</td><td><a href="./ksu_adblock-v3.9.90.zip">下载</a> · <a href="./ksu_adblock-v3.9.90.zip.sha256">校验</a></td></tr>
-    <tr><td><b>v3.9.89</b></td><td>李跳跳规则改用 hashCode 解析（修导入失败）+ 界面拆成独立卡片</td><td><a href="./ksu_adblock-v3.9.90.zip">下载</a> · <a href="./ksu_adblock-v3.9.90.zip.sha256">校验</a></td></tr>
-    <tr><td><b>v3.9.88</b></td><td>新增无障碍跳过（可选）+ 冲突检测 + 官网 5 屏轮播</td><td><a href="./ksu_adblock-v3.9.90.zip">下载</a> · <a href="./ksu_adblock-v3.9.90.zip.sha256">校验</a></td></tr>
+    <tr><td><b>v3.9.91</b> <span class="tag">最新</span></td><td>修 APK 忽略应用选择；官网加多段动画与手动切图</td><td><a href="./ksu_adblock-v3.9.91.zip">下载</a> · <a href="./ksu_adblock-v3.9.91.zip.sha256">校验</a></td></tr>
+    <tr><td><b>v3.9.90</b></td><td>修冲突误判与卸载残留；支持导入 GKD 规则（含 json5）；界面回到两卡结构</td><td><a href="./ksu_adblock-v3.9.91.zip">下载</a> · <a href="./ksu_adblock-v3.9.91.zip.sha256">校验</a></td></tr>
+    <tr><td><b>v3.9.89</b></td><td>李跳跳规则改用 hashCode 解析（修导入失败）+ 界面拆成独立卡片</td><td><a href="./ksu_adblock-v3.9.91.zip">下载</a> · <a href="./ksu_adblock-v3.9.91.zip.sha256">校验</a></td></tr>
+    <tr><td><b>v3.9.88</b></td><td>新增无障碍跳过（可选）+ 冲突检测 + 官网 5 屏轮播</td><td><a href="./ksu_adblock-v3.9.91.zip">下载</a> · <a href="./ksu_adblock-v3.9.91.zip.sha256">校验</a></td></tr>
     <tr><td><b>v3.9.87</b></td><td>官网重做、李跳跳导入能力边界说明</td><td><a href="./history/ksu_adblock-v3.9.87.zip">下载</a> · <a href="./history/ksu_adblock-v3.9.87.zip.sha256">校验</a></td></tr>
   </table>
   <p class="note" style="margin-top:18px">
@@ -546,7 +612,7 @@ footer a{color:var(--muted);text-decoration:underline}
   <p>唯一的副作用：如果 VPN 自己接管了 DNS（TUN 模式的某些实现），解析结果不经过 hosts，拦截会失效——这是「VPN 让拦截失效」，不是两个模块打架。</p></details>
 
   <details><summary>怎么核对下载的包没被改？</summary>
-  <p>每个版本附一个 <code>.sha256</code> 文件。下载后计算哈希比对：<code>sha256sum ksu_adblock-v3.9.90.zip</code>，和 <code>.sha256</code> 里的字符串一致即可。</p></details>
+  <p>每个版本附一个 <code>.sha256</code> 文件。下载后计算哈希比对：<code>sha256sum ksu_adblock-v3.9.91.zip</code>，和 <code>.sha256</code> 里的字符串一致即可。</p></details>
 </section>
 
 <section>
@@ -569,6 +635,25 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <script>
 const VERSIONS=[
+{v:`v3.9.91`,h:`<h4>🔴 修：无障碍 APK 不看「应用选择」</h4>
+<p>这是个语义不一致的真 bug：</p>
+<p>后果：</p>
+<ul><li>你选了「微信」但没给它写规则 → APK 什么也不做</li>
+<li>你没选「淘宝」但写了规则 → APK 照样会去点</li>
+</ul><p>现在 <code>sync</code> 会按 <code>skip_apps.txt</code> 裁剪规则再给 APK 用，两边判断一致。</p>
+<p>边界也测了：一个应用都没选 → 写空文件，APK 完全不动手。</p>
+<h4>修：两条路径同时开的冲突提示</h4>
+<p>兜底和无障碍对同一个应用同时开，会**各点一次**，第二下可能点偏。</p>
+<p>界面补了红字提醒，但没做硬禁止（有些用户确实想两条都留）。</p>
+<h4>官网动效</h4>
+<ul><li>每屏动画各不相同，不再都是一个点击光标：</li>
+</ul><p>- 首页：今日拦截**数字跳动** + 底部按钮点击</p>
+<p>- 应用 / 规则源：**开关自己拨动**（关→开→关）</p>
+<p>- 名单：黑名单列表**向上滑动**</p>
+<p>- 自检：6 个检查项**逐条点亮**</p>
+<ul><li>**可以手动切图**：左右各加一个箭头按钮，手机上也支持**左右滑动**切页</li>
+<li>自动播放间隔 4.2s → **3s**，单个动画时长 6s → **2.6s**</li>
+<li>提示文字「左右滑动或点箭头切换」</li></ul>`},
 {v:`v3.9.90`,h:`<h4>🔴 修：冲突检测把 KernelSU 管理器当成李跳跳</h4>
 <p><code>skipapk.sh</code> 的 <code>KNOWN_APPS</code> 里写了 <code>me.weishu.kernelsu.manager</code> —— 那是 KernelSU</p>
 <p>管理器自己的包名，不是跳过类应用。结果是**所有 KernelSU 用户**（就是这个模块的主要用户）</p>
@@ -633,24 +718,7 @@ const VERSIONS=[
 <ul><li>恢复「备用下载」按钮（jsDelivr，域名不含 github.com）</li>
 <li>界面示意图从 2 张加到 **5 张**（首页 / 应用 / 规则源 / 名单 / 自检），4.2 秒轮换</li>
 <li>修手机外框黑白翻转：浅色主题下外框是黑的、深色主题下变白的割裂问题</li>
-<li>步骤序号从反色方块改成描边</li></ul>`},
-{v:`v3.9.87`,h:`<h4>官网重做</h4>
-<p>配色从「蓝紫渐变 + 径向光斑 + 玻璃卡片」换成中性黑白灰：</p>
-<p>新增：</p>
-<ul><li>**两张渲染的产品界面图**（手机框里画 WebUI，展示统计/规则组合/来源开关/应用页）</li>
-<li>**首屏淡入**（0.55s，分级延迟）</li>
-<li>**卡片 hover 微抬**（translateY -2px + 阴影）</li>
-<li>**滚动渐显**（IntersectionObserver，元素进入视口时淡入）</li>
-<li>全部动效尊重 <code>prefers-reduced-motion</code></li>
-</ul><h4>李跳跳导入：先说清能力边界</h4>
-<p>规则框展开后第一句就是红字警告：</p>
-<p>⚠ 这里只能跳过「开屏广告」和「App 启动瞬间的弹窗」，不是所有弹窗都能跳过。</p>
-<p>并说明原因（不用无障碍、只在切前台时读 5 次/8 秒）和「能和 GKD/李跳跳共存不抢服务」。</p>
-<p>转换结果输出也补了一句「只在开屏和 App 启动瞬间生效，App 内后续弹窗拦不到」。</p>
-<h4>FAQ 补充两条</h4>
-<ul><li>「开屏跳过能处理 App 内所有弹窗吗」→ 明确说不能，指出需要常驻无障碍</li>
-<li>「导入的李跳跳规则是完整能力吗」→ 说明成对语义退化成单关键词 + 时间窗口限制</li>
-<li>「和 VPN 会冲突吗」→ 不改路由/DNS、不占 53、iptables 全带 <code>--uid-owner</code>，不抢</li></ul>`}
+<li>步骤序号从反色方块改成描边</li></ul>`}
 ];
 (function(){
   var box = document.getElementById('verlist');
@@ -694,13 +762,41 @@ const VERSIONS=[
   }
   function start(){
     if (reduce || paused || timer) return;
-    timer = setInterval(function(){ show(i + 1); }, 4200);
+    timer = setInterval(function(){ show(i + 1); }, 3000);
   }
   function stop(){ if (timer) { clearInterval(timer); timer = null; } }
 
   dots.forEach(function(d, k){
     d.addEventListener('click', function(){ show(k); stop(); start(); });
   });
+  // 左右箭头：手动切，切完重新计时
+  var prev = document.getElementById('scrPrev'), next = document.getElementById('scrNext');
+  function manual(step){ show(i + step); stop(); start(); }
+  if (prev) prev.addEventListener('click', function(e){ e.preventDefault(); manual(-1); });
+  if (next) next.addEventListener('click', function(e){ e.preventDefault(); manual(1); });
+
+  // 手指左右滑：手机上不用等自动播
+  var stage = document.querySelector('.shotbox');
+  if (stage) {
+    var x0 = 0, y0 = 0, tracking = false;
+    stage.addEventListener('touchstart', function(e){
+      if (!e.touches || !e.touches.length) return;
+      x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; tracking = true;
+      paused = true; stop();
+    }, { passive: true });
+    stage.addEventListener('touchend', function(e){
+      if (!tracking) return; tracking = false;
+      var t = (e.changedTouches && e.changedTouches[0]) || null;
+      if (t) {
+        var dx = t.clientX - x0, dy = t.clientY - y0;
+        // 横向位移够大且明显大于纵向，才算滑动切图（避免和页面上下滚冲突）
+        if (Math.abs(dx) > 32 && Math.abs(dx) > Math.abs(dy) * 1.4) manual(dx < 0 ? 1 : -1);
+      }
+      paused = false; start();
+    }, { passive: true });
+    stage.addEventListener('touchcancel', function(){ tracking = false; paused = false; start(); }, { passive: true });
+  }
+
   var box = document.querySelector('.phone');
   if (box) {
     box.addEventListener('mouseenter', function(){ paused = true; stop(); });
