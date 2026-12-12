@@ -5,15 +5,27 @@
 <meta name="color-scheme" content="dark light">
 <title>净网 · 去广告</title>
 <style>
+/* 配色主题：默认「极光」（原配色，用户可在右上角切换），另一套「中性」对齐官网 */
 :root{color-scheme:dark light;--tx:#f5f7ff;--mut:rgba(235,240,255,.68);--ac:#6fb1ff;--ok:#5ee6a0;--bad:#ff7a8a;
 --glass:rgba(255,255,255,.10);--glass2:rgba(255,255,255,.20);--edge:rgba(255,255,255,.26);--shadow:rgba(0,0,0,.40);
 --panel:#1b2242;--menu-bg:#1b2242;
---bg1:#0a0f26;--bg2:#1a1352;--bg3:#0c3a5c;--b1:#3b82f6;--b2:#a855f7;--b3:#14b8a6}
+--bg1:#0a0f26;--bg2:#1a1352;--bg3:#0c3a5c;--b1:#3b82f6;--b2:#a855f7;--b3:#14b8a6;
+--aurora:1}
+/* 中性主题（data-skin=neutral，或跟随系统浅色时） */
+html[data-skin="neutral"]{--tx:#f0f2f5;--mut:rgba(240,242,245,.60);--ac:#5b9dff;--ok:#3fce8f;--bad:#ff6b7d;
+--glass:rgba(255,255,255,.055);--glass2:rgba(255,255,255,.10);--edge:rgba(255,255,255,.10);--shadow:rgba(0,0,0,.45);
+--panel:#18181c;--menu-bg:#1c1c21;
+--bg1:#0e0e10;--bg2:#0e0e10;--bg3:#0e0e10;--b1:#0e0e10;--b2:#0e0e10;--b3:#0e0e10;--aurora:0}
 @media(prefers-color-scheme:light){
 #tabbar{background:linear-gradient(140deg,rgba(255,255,255,.94),rgba(248,250,255,.96)) !important}:root{--tx:#10162b;--mut:rgba(30,40,70,.64);--ac:#1d6bff;--ok:#0e9f5b;--bad:#e03352;
 --glass:rgba(255,255,255,.46);--glass2:rgba(255,255,255,.72);--edge:rgba(255,255,255,.95);--shadow:rgba(60,80,140,.28);
 --panel:#f7f9ff;--menu-bg:#ffffff;
 --bg1:#cfe2ff;--bg2:#e7dcff;--bg3:#d3f4ec}}
+html[data-skin="neutral"] #tabbar{background:rgba(255,255,255,.94) !important}
+html[data-skin="neutral"]{--tx:#18181b;--mut:rgba(24,24,27,.58);--ac:#2563eb;--ok:#0a8f5b;--bad:#d92d43;
+--glass:rgba(255,255,255,.55);--glass2:rgba(255,255,255,.80);--edge:rgba(20,20,25,.10);--shadow:rgba(24,24,27,.12);
+--panel:#ffffff;--menu-bg:#ffffff;
+--bg1:#f7f7f8;--bg2:#f7f7f8;--bg3:#f7f7f8;--aurora:0}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{background:var(--bg1)}
 body{margin:0;min-height:100vh;color:var(--tx);font:15px/1.45 system-ui,-apple-system,"PingFang SC","Noto Sans SC",sans-serif;
@@ -22,7 +34,13 @@ padding:calc(16px + env(safe-area-inset-top)) 14px calc(48px + env(safe-area-ins
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;transform:translateZ(0);
 background:radial-gradient(55vmax 55vmax at 8% -8%,var(--b1),transparent 62%),radial-gradient(50vmax 50vmax at 105% 22%,var(--b2),transparent 60%),
 radial-gradient(60vmax 60vmax at -5% 105%,var(--b3),transparent 60%),linear-gradient(160deg,var(--bg1),var(--bg2) 55%,var(--bg3));opacity:.9}
+html[data-skin="neutral"] body::before{background:linear-gradient(180deg,var(--bg1),var(--bg1) 100%);opacity:1}
 h1{font-size:21px;margin:4px 2px 14px;letter-spacing:.01em}
+/* 主题切换：只换 CSS 变量，不改任何布局 */
+.brand{position:relative}
+.skinbtn{float:right;width:30px;height:30px;padding:0;border-radius:9px;font-size:14px;line-height:1;
+  background:var(--glass);border:1px solid var(--edge);color:var(--tx);cursor:pointer;margin-left:8px}
+.skinbtn:active{background:var(--glass2)}
 h2{font-size:13px;letter-spacing:.08em;color:var(--mut);margin:0 0 10px;font-weight:600}
 .card{position:relative;margin-bottom:12px;padding:14px;border-radius:26px;
 background:linear-gradient(140deg,var(--glass2),var(--glass));border:1px solid var(--edge);
@@ -201,7 +219,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;font-size:15px;font-weight:700}
 #suspendNote{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.97</div>
+</style></head><body><div class="brand"><button id="skinBtn" class="skinbtn" title="切换配色">🎨</button>🛡️ 净网 · 去广告 · v3.9.98</div>
 <h1 id="ttl">首页</h1>
 <div id="bad"></div>
 <section class="tab active" id="tab-home">
@@ -375,9 +393,10 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
   </div>
 
   <div class="mut" style="margin-top:10px;line-height:1.7">
-    规则只存在本机 <code>/data/adb/ksu_adblock/ruleset/</code>，界面不显示规则内容。
-    导入的第三方规则只提取文字关键词，原本「找到 A 再点 B」的成对判断会退化成「命中就点」，
-    有误点可能；支付/购买/删除/卸载等危险词不会点。
+    规则都在本机 <code>/data/adb/ksu_adblock/ruleset/</code>，界面只显示名字和条数。<br>
+    订阅和手写规则是<b>同一类东西</b>，都按来源分组、都能单独开关，不冲突。<br>
+    第三方规则只提取文字关键词，原本「找到 A 再点 B」会退化成「命中就点」，有误点可能；
+    支付/购买/删除/卸载等危险词不会点。
   </div>
   <pre id="klog" hidden></pre>
 
@@ -598,6 +617,22 @@ const SRCDESC={
   splashdom:'开屏广告 SDK 的服务器域名，XGuard 实机观察整理，默认开启。',
   wechat_ads:'腾讯广点通系广告域名（全部取自内置基线，非推测）。\n⚠ 只能拦第三方广告：公众号文末/文中的「微信自有广告」和正文同域名（mp.weixin.qq.com），广告图与正文图同在 mmbiz.qpic.cn，hosts 拦不到，硬拦会让文章打不开、图片全裂。\n彻底去公众号广告请用微信净化类 Xposed 模块。'
 };
+// 首帧就应用已保存的配色，避免闪一下再切
+try{if(localStorage.getItem('ksu_skin')==='neutral')document.documentElement.setAttribute('data-skin','neutral')}catch(e){}
+// 配色主题切换（极光 / 中性），只改根元素属性，存 localStorage
+(function(){
+  const btn=$('#skinBtn'); if(!btn)return;
+  const cur=()=>document.documentElement.getAttribute('data-skin')==='neutral'?'neutral':'aurora';
+  const paint=()=>{btn.textContent=cur()==='neutral'?'◐':'🎨';btn.title=cur()==='neutral'?'当前：中性配色（点切换为极光）':'当前：极光配色（点切换为中性）'};
+  paint();
+  btn.onclick=()=>{
+    const nx=cur()==='neutral'?'aurora':'neutral';
+    if(nx==='neutral')document.documentElement.setAttribute('data-skin','neutral');
+    else document.documentElement.removeAttribute('data-skin');
+    try{localStorage.setItem('ksu_skin',nx)}catch(e){}
+    paint(); toast('已切换为'+(nx==='neutral'?'中性':'极光')+'配色');
+  };
+})();
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 // 文字输入弹窗（askInput 是数字用的，改名/命名要用这个）
 function askText(title, def){
@@ -1824,9 +1859,13 @@ $('#bKLog2')&&($('#bKLog2').onclick=e=>busy(e.currentTarget,async()=>{
 // 来源切换
 document.querySelectorAll('.srcbtn').forEach(b=>{
   b.onclick=e=>busy(e.currentTarget,async()=>{
-    await exec(`${SR} src ${b.dataset.src}`,30000);
+    const want=b.dataset.src;
+    const r=(await exec(`${SR} src ${want}`,30000)).trim();
+    if(r!=='ok'){toast('切换失败：'+(r||'未知错误'),'bad');return}
+    // 立刻本地生效，不等第二次读盘（网关卡顿时按钮像没反应）
+    CURSRC=want; rulesRender();
     await rulesLoad();await skipStatus();await apkRefresh();
-    toast('已切换到'+(b.dataset.src==='jtj'?'李跳跳':'GKD')+'规则，另一套自动停用','ok');
+    toast('已切换到'+(want==='jtj'?'李跳跳':'GKD')+'规则，另一套自动停用','ok');
   });
 });
 // 列表里的开关 / 删除

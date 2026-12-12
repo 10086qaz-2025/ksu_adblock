@@ -60,6 +60,16 @@ if [ -f "$DATA/rebuild.pending" ]; then
 fi
 if [ "${_SKIP_MOUNT:-0}" != 1 ]; then
   if [ ! -f "$DATA/disabled" ] && [ ! -f "$DATA/suspended" ]; then
+    # 最后一道保险：模块自带的 hosts 只有 3 行模板（打包时写的）、hosts.full 也空，
+    # 那就先同步重建一次再挂 —— 否则 KSU 挂上模板就是「规则 0 条」，
+    # 用户看到的就是「每次更新模块规则都变 0，必须一键修复」。
+    _mt=$(grep -c '^0\.0\.0\.0' "$MODDIR/system/etc/hosts" 2>/dev/null); _mt=${_mt:-0}
+    _hf=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _hf=${_hf:-0}
+    if [ "$_mt" -lt 10 ] && [ "$_hf" -lt 10 ]; then
+      ( ADB_NO_MOUNT=1 sh "$MODDIR/scripts/adblock.sh" rebuild ) >/dev/null 2>&1
+      _hf=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _hf=${_hf:-0}
+      [ "$_hf" -ge 10 ] && rm -f "$DATA/rebuild.pending"
+    fi
     sh "$MODDIR/scripts/adblock.sh" mount >/dev/null 2>&1
   fi
 fi
