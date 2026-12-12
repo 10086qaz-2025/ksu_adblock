@@ -201,7 +201,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;font-size:15px;font-weight:700}
 #suspendNote{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.85</div>
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.86</div>
 <h1 id="ttl">首页</h1>
 <div id="bad"></div>
 <section class="tab active" id="tab-home">
@@ -353,6 +353,18 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
   <h2 style="margin-top:16px">自定义规则</h2>
   <textarea id="krules" placeholder="每行一条，例如：&#10;com.example.app|skip_btn&#10;com.example.app|@0.90,0.06"></textarea>
   <div class="btns"><button id="sKR">保存规则</button><button class="sec" id="bKLog">查看最近记录</button></div>
+  <div class="btns"><button class="sec" data-nc="1" id="bJtj">导入李跳跳规则</button></div>
+  <div id="jtjBox" hidden style="margin-top:8px">
+    <div class="mut" style="margin-bottom:6px;line-height:1.7">
+      粘贴李跳跳导出的规则（形如 <code>[{"-34617839":"{...popup_rules...}"}]</code>），
+      点转换后会按已安装应用把 uid 换成包名，并把 id / action 提成关键词。
+      <br><b>注意：</b>李跳跳的「找到A再点B」是成对语义，这里会退化成「任一关键词命中就点」，
+      可能误点。<b>转换结果只写进下面的文本框</b>，你确认无误后再点「保存规则」。
+    </div>
+    <textarea id="jtjIn" placeholder="在这里粘贴李跳跳的 JSON 规则"></textarea>
+    <div class="btns"><button id="jtjDo">转换</button><button class="sec" data-nc="1" id="jtjCancel">取消</button></div>
+    <pre id="jtjOut" hidden></pre>
+  </div>
   <details class="note"><summary>ⓘ 规则写法</summary><div class="mut">「包名|关键词」：按文字、描述或资源 ID 匹配（不分大小写）。「包名|@0.90,0.06」：找不到按钮时，约 2 秒后按屏幕宽、高的比例点击一次。默认已匹配文字含「跳过」/ skip，或资源 ID 含 skip 的小控件。</div></details>
   <pre id="klog" hidden></pre>
   </div></div>
@@ -1069,10 +1081,10 @@ async function suspendStatus(){
     if(left<=0)when='即将自动恢复';
     else if(left<60)when=left+' 秒后自动恢复';
     else when=Math.ceil(left/60)+' 分钟后自动恢复';
-    n.textContent='拦截已临时暂停，'+when+'（暂停期间按钮锁定，到期自动恢复）';
-    $('#bSuspend').textContent='暂停中（到时间自动恢复）';
-    // 用户明确要求：暂停必须跑到时间，不能被点一下强行结束（避免误触解除了正要用的暂停）
-    $('#bSuspend').disabled=true;$('#bSuspend').classList.add('dim');
+    n.textContent='拦截已临时暂停，'+when+'（也可点按钮立即恢复）';
+    $('#bSuspend').textContent='立即恢复拦截';
+    // 暂停期间按钮仍可点（用户明确要求：要能主动恢复，不是禁用）
+    $('#bSuspend').disabled=false;$('#bSuspend').classList.remove('dim');
     // 暂停期间锁住会重挂 hosts 的操作（自检/重新生成/下载/立即生效），
     // 否则用户点一下就把暂停破坏了，但界面还显示"已暂停"
     for(const id of ['#bUpd','#bReb','#bVerify','#bMount','#bRoll']){
@@ -1093,30 +1105,48 @@ async function suspendStatus(){
     if(_mi2){_mi2.classList.remove('dim');_mi2.readOnly=false}
   }
 }
-// 暂停时长：下拉选预设，或直接在「自定义 ___ 分钟」里填数字（支持小数）。
-// 规则：输入框有值→用它；空→用下拉预设。选择立即记忆（localStorage），
-// 不管最终有没有确认暂停。只有点「开始暂停」才弹确认，下拉/输入都不弹窗。
+// 暂停时长：**只有一个状态源 SUSP_MIN**，下拉按钮和输入框都显示它。
+// 用户点下拉预设 → SUSP_MIN 变成该预设，输入框同步换算；
+// 用户直接在输入框打字 → SUSP_MIN 变成输入值，下拉按钮文字也跟着变。
+// 下拉菜单里始终是固定预设（15/30/1h/2h/8h），不会因为自定义值而改变选项列表；
+// 若 SUSP_MIN 恰好等于某个预设，那一项会高亮。
+// 这样既保留了「快捷预设」，也保留了「自定义」，且不会出现两个时间打架。
 const SUSP_KEY='ksu_adblock_susp_min';
-let SUSP_MIN=15;                 // 下拉选中的预设（分钟）
+const SUSP_PRESETS=[15,30,60,120,480];
+let SUSP_MIN=15;                 // 当前生效的时长（分钟），唯一状态源
 const suspLabel=m=>{
   if(!m)return '';
-  if(m<60)return (m%1?m.toFixed(1).replace(/\.0$/,''):m)+' 分钟';
-  const h=m/60;return (h%1?h.toFixed(1).replace(/\.0$/,''):h)+' 小时';
+  if(m<60)return (m%1?m.toFixed(2).replace(/\.?0+$/,''):m)+' 分钟';
+  const h=m/60;return (h%1?h.toFixed(2).replace(/\.?0+$/,''):h)+' 小时';
 };
+// 把分钟数转成输入框里的文本（1.5 → "1.5"，15 → "15"）
+const suspText=m=>(m%1?String(Number(m.toFixed(2))):String(Math.round(m)));
 function suspReadInput(){
   const el=$('#suspMin');if(!el)return 0;
   const raw=String(el.value||'').replace(/[^0-9.]/g,'');
   const n=Number(raw);
   return (n>0&&n<=10080)?n:0;
 }
+// 统一渲染：下拉按钮文字 + 输入框内容 + 预设高亮，全部由 SUSP_MIN 驱动
 function suspSetUI(){
-  const menu=$('#suspMenu'),btn=$('#suspBtn');
-  if(!btn)return;
-  // 下拉按钮只显示预设值；自定义输入框独立显示，两者互不覆盖
-  menu.querySelectorAll('button').forEach(b=>{
+  const menu=$('#suspMenu'),btn=$('#suspBtn'),inp=$('#suspMin');
+  if(btn)btn.textContent=suspLabel(SUSP_MIN)||'选择时长';
+  if(inp&&document.activeElement!==inp){
+    // 输入框正在打字时不要覆盖用户输入（否则光标乱跳）
+    const t=suspText(SUSP_MIN);
+    if(inp.value!==t)inp.value=t;
+  }
+  if(menu)menu.querySelectorAll('button').forEach(b=>{
     b.classList.toggle('on',Number(b.dataset.m)===SUSP_MIN);
   });
-  btn.textContent=suspLabel(SUSP_MIN)||'选择时长';
+}
+// 设值 + 记忆：任何一处改动都走这里，保证两边永远一致
+function suspApply(m,remember){
+  if(!(m>0&&m<=10080))return false;
+  SUSP_MIN=m;
+  if(remember!==false){try{localStorage.setItem(SUSP_KEY,String(m))}catch(e){}}
+  suspSetUI();
+  return true;
 }
 (()=>{
   const dd=$('#suspDd'),menu=$('#suspMenu'),btn=$('#suspBtn'),inp=$('#suspMin');
@@ -1124,41 +1154,41 @@ function suspSetUI(){
   // 恢复上次记忆的时长（没确认过也要记住）
   try{
     const sv=Number(localStorage.getItem(SUSP_KEY)||0);
-    if(sv>0&&inp)inp.value=(sv%1?sv.toFixed(1).replace(/\.0$/,''):sv);
+    if(sv>0)SUSP_MIN=sv;
   }catch(e){}
   suspSetUI();
 
-  btn.addEventListener('click',()=>{
-    const willOpen=!dd.classList.contains('open');
-    dd.classList.toggle('open');
-  });
+  btn.addEventListener('click',()=>{dd.classList.toggle('open')});
   menu.addEventListener('click',ev=>{
     const b=ev.target.closest('button[data-m]');
     if(!b||b.classList.contains('dim'))return;
-    // 下拉选项 = 往输入框里填值，不再单独记一份 SUSP_MIN。
-    // 以前下拉和输入框是两个独立时间源，输入框有值时下拉被忽略
-    //（选 15 分钟却按输入框的 0.1 暂停），用户没法表达「我要 15 分钟」。
-    SUSP_MIN=Number(b.dataset.m);
-    if(inp)inp.value=(SUSP_MIN%1?SUSP_MIN.toFixed(1):String(SUSP_MIN));
-    try{localStorage.setItem(SUSP_KEY,String(SUSP_MIN))}catch(e){}
-    suspSetUI();dd.classList.remove('open');
+    // 选预设 → 唯一状态源更新 → 输入框自动同步成同一个值
+    suspApply(Number(b.dataset.m));
+    dd.classList.remove('open');
   });
   document.addEventListener('click',ev=>{if(!dd.contains(ev.target))dd.classList.remove('open')});
 
   if(inp){
+    // 打字时只清洗字符 + 更新状态源，不回写输入框（避免光标跳动）
     inp.addEventListener('input',()=>{
       let v=inp.value.replace(/[^0-9.]/g,'');
       const i=v.indexOf('.');
       if(i>=0)v=v.slice(0,i+1)+v.slice(i+1).replace(/\./g,'');
       if(v!==inp.value)inp.value=v;
       const n=suspReadInput();
-      if(n){try{localStorage.setItem(SUSP_KEY,String(n))}catch(e){}}
-      suspSetUI();
+      if(n){
+        SUSP_MIN=n;
+        try{localStorage.setItem(SUSP_KEY,String(n))}catch(e){}
+        // 只更新下拉按钮文字与预设高亮
+        if(btn)btn.textContent=suspLabel(n);
+        if(menu)menu.querySelectorAll('button').forEach(b=>b.classList.toggle('on',Number(b.dataset.m)===n));
+      }
     });
+    // 失焦时规范化（1.50 → 1.5，15. → 15）
     inp.addEventListener('blur',()=>{
       const n=suspReadInput();
-      if(n)inp.value=(n%1?n.toFixed(1).replace(/\.0$/,''):n);
-      suspSetUI();
+      if(n){SUSP_MIN=n;inp.value=suspText(n);suspSetUI()}
+      else {inp.value=suspText(SUSP_MIN);suspSetUI()}
     });
   }
 })();
@@ -1168,8 +1198,8 @@ $('#bSuspend').onclick=e=>busy(e.currentTarget,async()=>{
     await exec(`${SH} unsuspend`,60000);
     await suspendStatus();await refresh();toast('已恢复拦截','ok');return;
   }
-  // 输入框有值就用它（支持小数），否则用下拉预设
-  let min=suspReadInput()||SUSP_MIN;
+  // 唯一状态源：不管最后改的是下拉还是输入框，SUSP_MIN 就是当前选择
+  let min=SUSP_MIN;
   if(!(min>0&&min<=10080)){toast('请输入 1~10080 之间的分钟数','bad');return}
   const human=suspLabel(min);
   if(!await ask('临时暂停拦截 '+human+'？\n\n暂停期间会卸掉 hosts 挂载，检测挂载的 App（银行、游戏反作弊）就能正常打开；'+human+'后自动恢复。'))return;
@@ -1657,6 +1687,71 @@ $('#sSkip').onclick=e=>busy(e.currentTarget,async()=>{
   // 开屏跳过与「应用排除」共用同一条 logcat 事件流（fgwatch），交给 guard 统一拉起
   await exec(`echo '${b64(body)}' | base64 -d > ${DATA}/skip_apps.txt && sh ${MOD}/scripts/guard.sh ensure`);
   await sleep(600);await skipStatus();toast('已保存（'+SKIP.size+' 个应用）')});
+$('#bJtj').onclick=()=>{
+  const box=$('#jtjBox');box.hidden=!box.hidden;
+  if(!box.hidden){$('#jtjIn').value='';$('#jtjOut').hidden=true;$('#jtjIn').focus()}
+};
+$('#jtjCancel').onclick=()=>{$('#jtjBox').hidden=true};
+$('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
+  const raw=String($('#jtjIn').value||'').trim();
+  if(!raw){toast('先粘贴李跳跳规则','warn');return}
+  let arr;
+  try{arr=JSON.parse(raw)}catch(x){toast('JSON 格式不对，请检查是否复制完整','bad');return}
+  if(!Array.isArray(arr)){arr=[arr]}
+  // 建 uid → 包名 映射
+  let mapText='';
+  try{mapText=await exec('pm list packages -U 2>/dev/null')}catch(x){}
+  const uid2pkg={};
+  String(mapText||'').split('\n').forEach(l=>{
+    const p=l.match(/package:([^\s]+)/), u=l.match(/uid:(\d+)/);
+    if(p&&u)uid2pkg[u[1]]=p[1];
+  });
+  const out=[], skipped=[], dup=new Set();
+  const add=(pkg,kw)=>{
+    if(!pkg||!kw)return;
+    // 关键词清洗：去掉纯数字/md5 样式、去掉冒号等特殊字符
+    let k=String(kw).trim();
+    if(!k)return;
+    if(/^[0-9a-f]{16,}$/i.test(k))return;      // 纯哈希，无法匹配
+    if(/^\d+$/.test(k))return;                  // 纯数字（坐标/ID），跳过
+    if(k.length>24)k=k.slice(0,24);
+    const line=pkg+'|'+k;
+    if(dup.has(line))return;
+    dup.add(line);out.push(line);
+  };
+  arr.forEach(obj=>{
+    if(!obj||typeof obj!=='object')return;
+    Object.keys(obj).forEach(uidKey=>{
+      const pkg=uid2pkg[uidKey];
+      let inner=obj[uidKey];
+      if(typeof inner==='string'){
+        try{inner=JSON.parse(inner)}catch(x){return}
+      }
+      const rules=(inner&&inner.popup_rules)||[];
+      if(!pkg){skipped.push(uidKey);return}
+      rules.forEach(r=>{
+        if(!r)return;
+        add(pkg,r.id);add(pkg,r.action);
+      });
+    });
+  });
+  const box=$('#jtjOut');box.hidden=false;
+  if(!out.length){
+    box.textContent='没有转换出可用规则。\n未匹配到包名的 uid：'+(skipped.length?skipped.join(', '):'无');
+    toast('没有可用规则','warn');return;
+  }
+  box.textContent='转换结果（'+out.length+' 条，已去重）\n'+
+    (skipped.length?('⚠ 以下 uid 在本机找不到对应包名，已跳过：'+skipped.join(', ')+'\n\n'):'')+
+    out.join('\n')+'\n\n'+
+    '⚠ 以上是「关键词」匹配，不是李跳跳的成对规则，可能误点。确认后再保存。';
+  // 自动追加到规则文本框（不覆盖已有内容）
+  const ta=$('#krules');
+  if(ta){
+    const cur=(ta.value||'').trimEnd();
+    ta.value=(cur?cur+'\n':'')+out.join('\n');
+    toast('已追加 '+out.length+' 条到规则框，请检查后保存','ok');
+  }
+});
 $('#sKR').onclick=e=>busy(e.currentTarget,async()=>{await exec(`echo '${b64($('#krules').value)}' | base64 -d > ${DATA}/skip_rules.txt`);toast('规则已保存')});
 $('#bKLog').onclick=e=>busy(e.currentTarget,async()=>{const t=(await exec(`${KS} log`)).trim();const p=$('#klog');p.hidden=false;p.textContent=t||'暂无记录'});
 // ---- 开屏广告缓存锁定 ----

@@ -32,7 +32,12 @@ body{
 a{color:var(--ac);text-decoration:none}
 a:hover{text-decoration:underline}
 .wrap{max-width:960px;margin:0 auto;padding:0 20px}
-header{padding:26px 0 8px}
+header{padding:26px 0 8px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ghbtn{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:11px;
+       border:1px solid var(--line);background:color-mix(in srgb,var(--panel) 70%,transparent);
+       color:var(--tx);font-size:13.5px;font-weight:650;text-decoration:none;white-space:nowrap;transition:.15s}
+.ghbtn:hover{background:color-mix(in srgb,var(--panel) 95%,transparent);text-decoration:none}
+@media(max-width:420px){.ghbtn span{display:none}.ghbtn{padding:8px 10px}}
 .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;letter-spacing:.2px}
 .logo svg{width:26px;height:26px;flex:none}
 .hero{padding:44px 0 34px;text-align:center}
@@ -111,13 +116,28 @@ code{
   padding:1.5px 6px;border-radius:6px
 }
 .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--ok) 22%,transparent);color:var(--ok);font-weight:700;vertical-align:middle;margin-left:4px}
-#verlist details{background:color-mix(in srgb,var(--panel) 70%,transparent)}
+#verlist details{background:color-mix(in srgb,var(--panel) 70%,transparent);padding:0 16px}
+#verlist details[open]{padding-bottom:14px}
+#verlist summary{align-items:center}
+#verlist details[open] summary{border-bottom:1px solid var(--line);margin-bottom:10px}
 #verlist h4{margin:12px 0 5px;font-size:14.5px;color:var(--tx);letter-spacing:-.1px}
 #verlist h4:first-child{margin-top:0}
 #verlist p{margin:0 0 5px;color:var(--mut);font-size:14px;line-height:1.7}
 #verlist ul{margin:4px 0 8px;padding-left:20px;color:var(--mut);font-size:14px;line-height:1.75}
 #verlist li{margin:2px 0}
 #verlist code{font-size:.88em}
+#history table td:last-child a{white-space:nowrap}
+#history table td:last-child{white-space:nowrap}
+@media(max-width:600px){
+  #history table,#history tbody,#history tr,#history td{display:block;width:100%}
+  #history table tr{position:relative;border:1px solid var(--line);border-radius:14px;
+    padding:12px 14px;margin-bottom:10px;background:color-mix(in srgb,var(--panel) 66%,transparent)}
+  #history table td{border:0;padding:0}
+  #history table td:first-child{font-weight:800;font-size:15px;margin-bottom:3px}
+  #history table td:nth-child(2){color:var(--mut);font-size:13.5px;line-height:1.6;margin-bottom:8px}
+  #history table td:last-child{white-space:normal;font-size:13.5px}
+  #history table tr:first-child{display:none}
+}
 footer{margin-top:26px;padding:28px 0 44px;border-top:1px solid var(--line);color:var(--mut);font-size:13.5px;text-align:center;line-height:1.9}
 footer a{color:var(--mut);text-decoration:underline}
 </style>
@@ -133,6 +153,10 @@ footer a{color:var(--mut);text-decoration:underline}
     </svg>
     净网 · 去广告
   </div>
+  <a class="ghbtn" href="https://github.com/10086qaz-2025/ksu_adblock" target="_blank" rel="noopener" aria-label="GitHub 仓库">
+    <svg viewBox="0 0 16 16" width="17" height="17" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.012 8.012 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+    <span>GitHub</span>
+  </a>
 </header>
 
 <div class="hero">
@@ -148,8 +172,8 @@ footer a{color:var(--mut);text-decoration:underline}
     <span class="badge">3 MB</span>
   </div>
   <div class="cta">
-    <a class="btn primary" href="https://gcore.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.85.zip">直接下载安装包（3 MB）</a>
-    <a class="btn ghost" href="./ksu_adblock-v3.9.85.zip" download>备用下载（本站）</a>
+    <a class="btn primary" href="https://gcore.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.86.zip">直接下载安装包（3 MB）</a>
+    <a class="btn ghost" href="./ksu_adblock-v3.9.86.zip" download>备用下载（本站）</a>
     <a class="btn ghost" href="#changes">更新说明</a>
     <a class="btn ghost" href="#history">历史版本</a>
     <a class="btn ghost" href="#install">怎么刷入</a>
@@ -157,7 +181,7 @@ footer a{color:var(--mut);text-decoration:underline}
   <p class="note" style="margin-top:22px;text-align:left">
     <b>下载说明：</b>安装包约 3 MB。两个按钮都<b>不含 github.com 域名</b>，不会被「GitHub 加速」类插件改写。
     主按钮走 jsDelivr Gcore 节点（国内实测约 4 秒）；不行就点「备用下载（本站）」。
-    下载后建议核对 <a href="./ksu_adblock-v3.9.85.zip.sha256">.sha256 校验值</a>。
+    下载后建议核对 <a href="./ksu_adblock-v3.9.86.zip.sha256">.sha256 校验值</a>。
   </p>
 </div>
 
@@ -210,10 +234,10 @@ footer a{color:var(--mut);text-decoration:underline}
   <p class="lead">新版有问题想退回旧版时用。每个包都附 <code>.sha256</code> 校验值。</p>
   <table>
     <tr><th>版本</th><th>说明</th><th>下载</th></tr>
-    <tr><td><b>v3.9.85</b> <span class="tag">最新</span></td><td>修 4 个 bug（关闭清空规则 / 修复失效 / 暂停冲突 / 状态显示）+ 全局护栏</td><td><a href="./ksu_adblock-v3.9.85.zip">下载</a> · <a href="./ksu_adblock-v3.9.85.zip.sha256">校验</a></td></tr>
+    <tr><td><b>v3.9.86</b> <span class="tag">最新</span></td><td>暂停可主动恢复、李跳跳规则导入、官网优化</td><td><a href="./ksu_adblock-v3.9.86.zip">下载</a> · <a href="./ksu_adblock-v3.9.86.zip.sha256">校验</a></td></tr>
+    <tr><td><b>v3.9.85</b></td><td>修 4 个 bug（关闭清空规则 / 修复失效 / 暂停冲突 / 状态显示）+ 全局护栏</td><td><a href="./history/ksu_adblock-v3.9.85.zip">下载</a> · <a href="./history/ksu_adblock-v3.9.85.zip.sha256">校验</a></td></tr>
     <tr><td><b>v3.9.84</b></td><td>加自动更新清单、SHA256、静态官网</td><td><a href="./history/ksu_adblock-v3.9.84.zip">下载</a> · <a href="./history/ksu_adblock-v3.9.84.zip.sha256">校验</a></td></tr>
     <tr><td><b>v3.9.83</b></td><td>规则源开关提速、加即时进度提示</td><td><a href="./history/ksu_adblock-v3.9.83.zip">下载</a> · <a href="./history/ksu_adblock-v3.9.83.zip.sha256">校验</a></td></tr>
-    <tr><td><b>v3.9.81</b></td><td>酷安已发布版</td><td><a href="./history/ksu_adblock-v3.9.81.zip">下载</a> · <a href="./history/ksu_adblock-v3.9.81.zip.sha256">校验</a></td></tr>
   </table>
   <p class="note" style="margin-top:16px">
     国内直连 GitHub 慢，上面这些链接走本页同域，下载速度取决于 GitHub Pages 节点。
@@ -291,6 +315,26 @@ footer a{color:var(--mut);text-decoration:underline}
 </div>
 <script>
 const VERSIONS=[
+{v:`v3.9.86`,h:`<h4>修复：暂停中可以主动恢复了</h4>
+<p>v3.9.85 误把「暂停期间不允许强行结束」做成禁用按钮，用户明确要求的是**要能主动恢复**。</p>
+<p>已改回可点击，按钮文字「立即恢复拦截」，提示写「也可点按钮立即恢复」。</p>
+<h4>改进：暂停时间彻底统一</h4>
+<p>保留下拉预设与手动输入两个入口，但**只有一个状态源**：</p>
+<ul><li>输入 0.1 → 下拉按钮文字同步变「0.1 分钟」，菜单里仍是 15/30/1h/2h/8h</li>
+<li>下拉选 15 → 输入框自动变 15</li>
+<li>只有当次改动才更新，之后保持记忆</li>
+</ul><h4>新增：李跳跳规则导入</h4>
+<p>「应用 → 开屏自动跳过 → 自定义规则」新增「导入李跳跳规则」按钮：</p>
+<ul><li>粘贴李跳跳导出的 JSON</li>
+<li>自动用 <code>pm list packages -U</code> 把 uid 换成包名</li>
+<li>提取 id / action 作为关键词</li>
+<li>**转换结果只写进规则文本框**，你确认后再点「保存规则」</li>
+</ul><p>⚠ 李跳跳的「找到 A 再点 B」是成对语义，本模块是单关键词匹配，会退化成「任一关键词命中就点」，</p>
+<p>可能误点。纯数字/哈希类关键词会被自动跳过。</p>
+<h4>官网</h4>
+<ul><li>顶部加 GitHub 入口按钮</li>
+<li>历史版本只保留最近 4 个（完整历史在 GitHub Releases）</li>
+<li>移动端历史版本表格改为卡片式，不再被挤成三行</li></ul>`},
 {v:`v3.9.85`,h:`<h4>🔴 修复：关闭拦截会把规则副本清空</h4>
 <p><code>build()</code> 末尾无条件把临时文件覆盖到 <code>hosts.full</code>。关闭拦截时规则生成被跳过，</p>
 <p>临时文件只有 3 行模板 → 17 万条规则被冲成 3 行，再打开拦截就是 0 条。</p>
@@ -344,14 +388,6 @@ const VERSIONS=[
 <ul><li>开：<code>正在启用拦截并生成规则…</code></li>
 <li>关：<code>正在关闭拦截并卸载挂载…</code></li>
 </ul><p>BUILDREV 114 → 115。</p>
-<p>回归：custom 77、install 27、system 50、daemon 25、splash 40、ui 55 全过。</p>`},
-{v:`v3.9.81`,h:`<h4>删掉 WebUI 底部的致谢块</h4>
-<p>v3.9.80 我在 WebUI 页面最底部加了一段作者/来源致谢，用户反馈「底下的这些不要」。</p>
-<p>已整块删除（509 字节），页面结尾恢复成 <code>&lt;/section&gt;</code> + 底部导航栏。</p>
-<p>**保留**：</p>
-<ul><li>安装界面的作者行与来源说明（刷入时能看到）</li>
-<li>README.md 的「来源与致谢」章节（源码里，不进包）</li>
-</ul><p>BUILDREV 112 → 113。</p>
 <p>回归：custom 77、install 27、system 50、daemon 25、splash 40、ui 55 全过。</p>`}
 ];
 (function(){
