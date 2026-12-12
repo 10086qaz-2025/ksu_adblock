@@ -13,3 +13,7 @@
 *.tmp
 *.bak
 *~
+
+# 官网页里要提供下载，这些 zip 必须入库（仅 docs/ 下的）
+!docs/*.zip
+!docs/*.zip.sha256
