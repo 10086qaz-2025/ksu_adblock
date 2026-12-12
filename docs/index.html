@@ -381,8 +381,8 @@ footer a{color:var(--muted);text-decoration:underline}
     <span class="badge">76,761 条内置规则</span>
   </div>
   <div class="cta2 rise d3">
-    <a class="btn primary" href="./ksu_adblock-v3.9.97.zip">直接下载</a>
-    <a class="btn ghost" href="https://gcore.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.97.zip">备用下载</a>
+    <a class="btn primary" href="https://gcore.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.97.zip">下载安装包</a>
+    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.97/ksu_adblock-v3.9.97.zip">备用线路</a>
     <a class="btn ghost" href="#changes">更新说明</a>
     <a class="btn ghost" href="#history">历史版本</a>
   </div>
@@ -654,77 +654,12 @@ const VERSIONS=[
 <li>已知限制 11 条压到 6 条，能力卡 7 张并到 6 张，正文 4136 → 3711 字</li>
 <li>「三步开始」改成「怎么装」，去掉数字</li>
 <li>留白收紧（section 42→32px，hero 56→40px）</li></ul>`},
-{v:`v3.9.92`,h:`<h4>增强：冲突检测（原来只查 3 个固定路径）</h4>
-<p>之前只扫模块目录下的 <code>hosts</code>、<code>system/etc/hosts</code>、<code>Host/all</code>，漏两种情况：</p>
-<ul><li>模块**开机时才生成** hosts（静态文件是空的）→ 查不到</li>
-<li>已经有模块**正在挂载**覆盖 → 完全没检查 <code>/proc/mounts</code></li>
-</ul><p>现在三层判断，任一层命中就报：</p>
-<p>已跳过：本模块自己、带 <code>disable</code>/<code>remove</code> 标记的、不足 100 条的。</p>
-<p>自检里的提示也改成人话了，能区分两种情况：</p>
-<p>✗ 发现其他模块也在改 hosts：</p>
-<p>· BindHosts（300 条规则）</p>
-<p>它们会互相覆盖，建议只留一个</p>
-<p>或（更严重的那种）：</p>
-<p>· 当前挂载来自 /data/adb/modules/bindhosts/hosts（不是本模块）</p>
-<h4>🔴 修：mksh 把 <code>|</code> 当「或」导致取值为空</h4>
-<p>新代码里 <code>_n=\${_f%%|*}</code> 在 mksh 下**永远返回空** —— 因为 <code>|</code> 不加引号会被当成模式里的</p>
-<p>「或」，整个字符串都被剥掉。同一个坑之前在 <code>\${x#pat}</code> 上踩过，这次在 <code>%%</code> 上又踩了一次。</p>
-<p>正确写法：<code>\${_f%%&quot;|&quot;*}</code>。这个 bug 会让「文件里有 500 条规则」被误报成「未找到规则文件」。</p>
-<h4>修：proot/容器环境误报</h4>
-<p><code>/proc/mounts</code> 里宿主自己的 <code>/etc/hosts</code>（源是 <code>/dev/block/dm-54</code> 这类块设备）</p>
-<p>会被误判成「别的模块在挂 hosts」。现在只认看起来像模块/文件的源</p>
-<p>（<code>/data/</code>、<code>/storage/</code>、<code>/sdcard/</code>、<code>/mnt/</code>），排除 <code>/dev/block/*</code> 和 <code>/dev/root</code>。</p>`},
-{v:`v3.9.91`,h:`<h4>🔴 修：无障碍 APK 不看「应用选择」</h4>
-<p>这是个语义不一致的真 bug：</p>
-<p>后果：</p>
-<ul><li>你选了「微信」但没给它写规则 → APK 什么也不做</li>
-<li>你没选「淘宝」但写了规则 → APK 照样会去点</li>
-</ul><p>现在 <code>sync</code> 会按 <code>skip_apps.txt</code> 裁剪规则再给 APK 用，两边判断一致。</p>
-<p>边界也测了：一个应用都没选 → 写空文件，APK 完全不动手。</p>
-<h4>修：两条路径同时开的冲突提示</h4>
-<p>兜底和无障碍对同一个应用同时开，会**各点一次**，第二下可能点偏。</p>
-<p>界面补了红字提醒，但没做硬禁止（有些用户确实想两条都留）。</p>
-<h4>官网动效</h4>
-<ul><li>每屏动画各不相同，不再都是一个点击光标：</li>
-</ul><p>- 首页：今日拦截**数字跳动** + 底部按钮点击</p>
-<p>- 应用 / 规则源：**开关自己拨动**（关→开→关）</p>
-<p>- 名单：黑名单列表**向上滑动**</p>
-<p>- 自检：6 个检查项**逐条点亮**</p>
-<ul><li>**可以手动切图**：左右各加一个箭头按钮，手机上也支持**左右滑动**切页</li>
-<li>自动播放间隔 4.2s → **3s**，单个动画时长 6s → **2.6s**</li>
-<li>提示文字「左右滑动或点箭头切换」</li></ul>`},
-{v:`v3.9.90`,h:`<h4>🔴 修：冲突检测把 KernelSU 管理器当成李跳跳</h4>
-<p><code>skipapk.sh</code> 的 <code>KNOWN_APPS</code> 里写了 <code>me.weishu.kernelsu.manager</code> —— 那是 KernelSU</p>
-<p>管理器自己的包名，不是跳过类应用。结果是**所有 KernelSU 用户**（就是这个模块的主要用户）</p>
-<p>永远被判 <code>conflict=1</code>，WebUI 一直弹「检测到已装同类无障碍应用」，点开启还多弹一个误导确认框。</p>
-<p>现在改成两层判断：</p>
-<ul><li>**扫 <code>enabled_accessibility_services</code>**（最准：真在跑的服务才会抢点击），排除自己</li>
-<li>只保留能确认的包名 <code>li.songe.gkd</code>（GKD）；<code>com.ma.account</code> 等查不到可靠来源的一并删掉</li>
-</ul><p>实测：装 KernelSU 管理器不再误报；装了第三方无障碍服务或 GKD 才报。</p>
-<h4>🔴 修：卸载模块不卸 APK</h4>
-<p><code>uninstall.sh</code> 原来只清防火墙、路径锁、开屏锁和 <code>$DATA</code>，**没卸 <code>io.ksuadblock.skip</code>**。</p>
-<p>用户卸载模块后 APK 残留，开过无障碍的话设置里还留一条死服务。</p>
-<p>现在在 <code>rm -rf /data/adb/ksu_adblock</code> 之前调 <code>skipapk.sh remove</code>（它内部先 disable 再 uninstall，</p>
-<p>顺序不能反，否则设置里会留下指向已删应用的条目）。</p>
-<h4>修：外部目录改用真实路径</h4>
-<p><code>/storage/emulated/0/...</code> 是 FUSE 视图，root 在个别 ROM 上写入会失败。</p>
-<p>改用 <code>/data/media/0/Android/data/$PKG/files</code>（<code>splash.sh</code> 的 <code>@sdcard:</code> 早就这么处理了）。</p>
-<h4>清理：<code>status</code> 里的死代码</h4>
-<p><code>apkver=$(unzip -p ... | head -c 0; echo 1.0)</code> 永远输出 <code>1.0</code>，<code>head -c 0</code> 什么都没读。</p>
-<p>改成报「包内有没有 APK + 文件大小」，真能用于定位问题。</p>
-<h4>新增：支持导入 GKD 规则</h4>
-<p><code>导入 GKD</code> 按钮。GKD 的规则是**高级选择器**，我们做两件事：</p>
-<ul><li>**json5 容错解析**：GKD 订阅是 <code>{id:0,name:&#x27;默认订阅&#x27;}</code> 这种无引号键 + 单引号字符串，</li>
-</ul><p><code>JSON.parse</code> 直接报错。写了一个字符级重写器，顺带处理 <code>\&#x27;</code> 这类「非法 JSON 转义」</p>
-<p>（不处理就会报 <code>Bad escaped character</code>）。</p>
-<ul><li>**只提取文字/资源 ID 当关键词**：把 <code>[text=&quot;跳过&quot;]</code>、<code>[desc=&quot;关闭&quot;]</code>、<code>[id=&quot;.../iv_close&quot;]</code></li>
-</ul><p>里的值抽出来，忽略结构判断（层级、childCount、clickable）。</p>
-<p>实测真实订阅（514 KB，610 个应用、1371 个规则组）：**提取出 1336 条关键词，覆盖 433 个应用**，</p>
-<p>解析耗时 43 ms。</p>
-<p>⚠ 折损必须知道：GKD 的结构判断全部丢失，只剩关键词匹配，可能误点。危险词黑名单仍然生效。</p>
-<h4>界面：回到两张卡</h4>
-<p>上一版把「自定义规则」和「李跳跳导入」单独拆成卡片，结果卡片变多、更乱。现在：</p>
-<p>说明文字也压缩了：原来无障碍那段有 6 行必读，现在一句话讲清，细节收进「限制」折叠。</p>`}
+{v:`v3.9.96`,h:`<p>规则改成「规则集」：李跳跳 / GKD 二选一，每条规则可独立开关、改名、删除。</p>
+<p>规则内容只存本机 <code>ruleset/</code> 目录，界面只显示名字与关键词数；支持订阅链接导入。</p>
+<p>兜底跳过默认收起、标注不推荐。修掉「同步按应用选择裁剪 → 导入 219 条规则却没勾应用 →</p>
+<p>同步出空文件 → 规则永远不生效」的静默 bug。</p>`},
+{v:`v3.9.95`,h:`<p>「开屏兜底」和「无障碍」合并成单卡，导入后自动把规则框滚进视野并高亮。</p>`},
+{v:`v3.9.94`,h:`<p>修：改「应用选择」后没有重新同步规则，导致「先存规则、后勾应用」时 APK 一直拿到空规则。</p>`}
 ];
 (function(){
   var box = document.getElementById('verlist');
