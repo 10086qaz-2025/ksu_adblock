@@ -201,7 +201,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;font-size:15px;font-weight:700}
 #suspendNote{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.93</div>
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.94</div>
 <h1 id="ttl">首页</h1>
 <div id="bad"></div>
 <section class="tab active" id="tab-home">
@@ -1721,6 +1721,9 @@ $('#sSkip').onclick=e=>busy(e.currentTarget,async()=>{
   const body=SKIP.size?[...SKIP].join('\n')+'\n':'';
   // 开屏跳过与「应用排除」共用同一条 logcat 事件流（fgwatch），交给 guard 统一拉起
   await exec(`echo '${b64(body)}' | base64 -d > ${DATA}/skip_apps.txt && sh ${MOD}/scripts/guard.sh ensure`);
+  // sync 是按 skip_apps.txt 过滤后写给 APK 的：改了应用选择必须重同步，
+  // 否则「先存规则、后勾应用」这个顺序会让 APK 一直拿到空规则。
+  try{await exec(`sh ${MOD}/scripts/skipapk.sh sync`)}catch(x){}
   await sleep(600);await skipStatus();toast('已保存（'+SKIP.size+' 个应用）')});
 $('#bJtj').onclick=()=>{
   const box=$('#jtjBox');box.hidden=!box.hidden;

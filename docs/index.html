@@ -371,15 +371,15 @@ footer a{color:var(--muted);text-decoration:underline}
   <h1 class="rise d1">装好就拦，随时可关</h1>
   <p class="sub rise d2">纯 hosts 方案的去广告模块。不装 VPN、不占 53 端口、不跑常驻服务，改的只是系统里那个 hosts 文件。</p>
   <div class="badges rise d2">
-    <span class="badge">v3.9.93</span>
+    <span class="badge">v3.9.94</span>
     <span class="badge">零常驻服务</span>
     <span class="badge">离线可用</span>
     <span class="badge">3 MB</span>
     <span class="badge">76,761 条内置规则</span>
   </div>
   <div class="cta rise d3">
-    <a class="btn primary" href="./ksu_adblock-v3.9.93.zip">直接下载安装包（3 MB）</a>
-    <a class="btn ghost" href="https://gcore.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.93.zip">备用下载</a>
+    <a class="btn primary" href="./ksu_adblock-v3.9.94.zip">直接下载安装包（3 MB）</a>
+    <a class="btn ghost" href="https://gcore.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.94.zip">备用下载</a>
     <a class="btn ghost" href="#changes">更新说明</a>
     <a class="btn ghost" href="#history">历史版本</a>
   </div>
@@ -541,11 +541,11 @@ footer a{color:var(--muted);text-decoration:underline}
   <p class="lead">新版有问题想退回旧版时用。只保留最近 4 个，完整历史在 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。</p>
   <table>
     <tr><th>版本</th><th>说明</th><th>下载</th></tr>
-    <tr><td><b>v3.9.93</b> <span class="tag">最新</span></td><td>李跳跳导入修操作符前缀与垃圾词；APK 加 8 秒时间窗防误点</td><td><a href="./ksu_adblock-v3.9.93.zip">下载</a> · <a href="./ksu_adblock-v3.9.93.zip.sha256">校验</a></td></tr>
-    <tr><td><b>v3.9.92</b></td><td>冲突检测加运行时挂载与名称启发；修 mksh 剥串陷阱</td><td><a href="./ksu_adblock-v3.9.93.zip">下载</a> · <a href="./ksu_adblock-v3.9.93.zip.sha256">校验</a></td></tr>
-    <tr><td><b>v3.9.91</b></td><td>修 APK 忽略应用选择；官网加多段动画与手动切图</td><td><a href="./ksu_adblock-v3.9.93.zip">下载</a> · <a href="./ksu_adblock-v3.9.93.zip.sha256">校验</a></td></tr>
-    <tr><td><b>v3.9.90</b></td><td>修冲突误判与卸载残留；支持导入 GKD 规则（含 json5）；界面回到两卡结构</td><td><a href="./ksu_adblock-v3.9.93.zip">下载</a> · <a href="./ksu_adblock-v3.9.93.zip.sha256">校验</a></td></tr>
-    <tr><td><b>v3.9.89</b></td><td>李跳跳规则改用 hashCode 解析（修导入失败）+ 界面拆成独立卡片</td><td><a href="./ksu_adblock-v3.9.93.zip">下载</a> · <a href="./ksu_adblock-v3.9.93.zip.sha256">校验</a></td></tr>
+    <tr><td><b>v3.9.94</b> <span class="tag">最新</span></td><td>改应用选择后自动重同步规则（修顺序导致规则失效）</td><td><a href="./ksu_adblock-v3.9.94.zip">下载</a> · <a href="./ksu_adblock-v3.9.94.zip.sha256">校验</a></td></tr>
+    <tr><td><b>v3.9.93</b></td><td>李跳跳导入修操作符前缀与垃圾词；APK 加 8 秒时间窗防误点</td><td><a href="./ksu_adblock-v3.9.94.zip">下载</a> · <a href="./ksu_adblock-v3.9.94.zip.sha256">校验</a></td></tr>
+    <tr><td><b>v3.9.92</b></td><td>冲突检测加运行时挂载与名称启发；修 mksh 剥串陷阱</td><td><a href="./ksu_adblock-v3.9.94.zip">下载</a> · <a href="./ksu_adblock-v3.9.94.zip.sha256">校验</a></td></tr>
+    <tr><td><b>v3.9.91</b></td><td>修 APK 忽略应用选择；官网加多段动画与手动切图</td><td><a href="./ksu_adblock-v3.9.94.zip">下载</a> · <a href="./ksu_adblock-v3.9.94.zip.sha256">校验</a></td></tr>
+    <tr><td><b>v3.9.90</b></td><td>修冲突误判与卸载残留；支持导入 GKD 规则（含 json5）；界面回到两卡结构</td><td><a href="./ksu_adblock-v3.9.94.zip">下载</a> · <a href="./ksu_adblock-v3.9.94.zip.sha256">校验</a></td></tr>
   </table>
   <p class="note" style="margin-top:18px">
     下载后建议核对 <code>.sha256</code> 校验值。主下载按钮走 jsDelivr Gcore 节点，域名不含 github.com，
@@ -612,7 +612,7 @@ footer a{color:var(--muted);text-decoration:underline}
   <p>唯一的副作用：如果 VPN 自己接管了 DNS（TUN 模式的某些实现），解析结果不经过 hosts，拦截会失效——这是「VPN 让拦截失效」，不是两个模块打架。</p></details>
 
   <details><summary>怎么核对下载的包没被改？</summary>
-  <p>每个版本附一个 <code>.sha256</code> 文件。下载后计算哈希比对：<code>sha256sum ksu_adblock-v3.9.93.zip</code>，和 <code>.sha256</code> 里的字符串一致即可。</p></details>
+  <p>每个版本附一个 <code>.sha256</code> 文件。下载后计算哈希比对：<code>sha256sum ksu_adblock-v3.9.94.zip</code>，和 <code>.sha256</code> 里的字符串一致即可。</p></details>
 </section>
 
 <section>
