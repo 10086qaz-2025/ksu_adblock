@@ -110,6 +110,14 @@ code{
   background:color-mix(in srgb,var(--panel) 82%,transparent);border:1px solid var(--line);
   padding:1.5px 6px;border-radius:6px
 }
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--ok) 22%,transparent);color:var(--ok);font-weight:700;vertical-align:middle;margin-left:4px}
+#verlist details{background:color-mix(in srgb,var(--panel) 70%,transparent)}
+#verlist h4{margin:12px 0 5px;font-size:14.5px;color:var(--tx);letter-spacing:-.1px}
+#verlist h4:first-child{margin-top:0}
+#verlist p{margin:0 0 5px;color:var(--mut);font-size:14px;line-height:1.7}
+#verlist ul{margin:4px 0 8px;padding-left:20px;color:var(--mut);font-size:14px;line-height:1.75}
+#verlist li{margin:2px 0}
+#verlist code{font-size:.88em}
 footer{margin-top:26px;padding:28px 0 44px;border-top:1px solid var(--line);color:var(--mut);font-size:13.5px;text-align:center;line-height:1.9}
 footer a{color:var(--mut);text-decoration:underline}
 </style>
@@ -142,6 +150,8 @@ footer a{color:var(--mut);text-decoration:underline}
   <div class="cta">
     <a class="btn primary" href="https://gcore.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.85.zip">直接下载安装包（3 MB）</a>
     <a class="btn ghost" href="./ksu_adblock-v3.9.85.zip" download>备用下载（本站）</a>
+    <a class="btn ghost" href="#changes">更新说明</a>
+    <a class="btn ghost" href="#history">历史版本</a>
     <a class="btn ghost" href="#install">怎么刷入</a>
   </div>
   <p class="note" style="margin-top:22px;text-align:left">
@@ -187,6 +197,28 @@ footer a{color:var(--mut);text-decoration:underline}
     <tr><td>卸载残留</td><td class="ok">自动还原挂载与锁定</td><td>视实现而定</td></tr>
   </table>
   <p class="note" style="margin-top:16px">代价：hosts 方案对「同域广告」「自有 API 广告」「加密 DNS」无效。<a href="#faq">见下方限制</a>。</p>
+</section>
+
+<section id="changes">
+  <h2>版本更新</h2>
+  <p class="lead">最近几个版本改了什么。倒序排列，最新的在最上面。</p>
+  <div id="verlist"></div>
+</section>
+
+<section id="history">
+  <h2>历史版本下载</h2>
+  <p class="lead">新版有问题想退回旧版时用。每个包都附 <code>.sha256</code> 校验值。</p>
+  <table>
+    <tr><th>版本</th><th>说明</th><th>下载</th></tr>
+    <tr><td><b>v3.9.85</b> <span class="tag">最新</span></td><td>修 4 个 bug（关闭清空规则 / 修复失效 / 暂停冲突 / 状态显示）+ 全局护栏</td><td><a href="./ksu_adblock-v3.9.85.zip">下载</a> · <a href="./ksu_adblock-v3.9.85.zip.sha256">校验</a></td></tr>
+    <tr><td><b>v3.9.84</b></td><td>加自动更新清单、SHA256、静态官网</td><td><a href="./history/ksu_adblock-v3.9.84.zip">下载</a> · <a href="./history/ksu_adblock-v3.9.84.zip.sha256">校验</a></td></tr>
+    <tr><td><b>v3.9.83</b></td><td>规则源开关提速、加即时进度提示</td><td><a href="./history/ksu_adblock-v3.9.83.zip">下载</a> · <a href="./history/ksu_adblock-v3.9.83.zip.sha256">校验</a></td></tr>
+    <tr><td><b>v3.9.81</b></td><td>酷安已发布版</td><td><a href="./history/ksu_adblock-v3.9.81.zip">下载</a> · <a href="./history/ksu_adblock-v3.9.81.zip.sha256">校验</a></td></tr>
+  </table>
+  <p class="note" style="margin-top:16px">
+    国内直连 GitHub 慢，上面这些链接走本页同域，下载速度取决于 GitHub Pages 节点。
+    若下不动，可改用 <a href="https://gcore.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/history/">jsDelivr 目录</a>。
+  </p>
 </section>
 
 <section id="install">
@@ -257,5 +289,80 @@ footer a{color:var(--mut);text-decoration:underline}
   <p style="margin-top:14px">仅限个人学习与使用。拦截可能导致个别 App 功能异常、登录失败或支付失败，风险自负。</p>
 </footer>
 </div>
+<script>
+const VERSIONS=[
+{v:`v3.9.85`,h:`<h4>🔴 修复：关闭拦截会把规则副本清空</h4>
+<p><code>build()</code> 末尾无条件把临时文件覆盖到 <code>hosts.full</code>。关闭拦截时规则生成被跳过，</p>
+<p>临时文件只有 3 行模板 → 17 万条规则被冲成 3 行，再打开拦截就是 0 条。</p>
+<p>实机复现：272 条 → 0 条。已修：关闭状态下 <code>hosts.full</code> 保持不动。</p>
+<h4>🔴 修复：一键修复报 fail=rebuild 却修不好</h4>
+<p>两个原因叠加：<code>rebuild</code> 是 case 子命令不是函数（直接写 <code>rebuild</code> 会 command not found 并静默失败），</p>
+<p>且 <code>disabled</code> 状态下 rebuild 不生成规则。已改用 <code>sh &quot;$SELF&quot; rebuild</code> 并临时解除 disabled。</p>
+<h4>🔴 修复：暂停时间冲突</h4>
+<p>下拉和输入框是两个独立时间源，输入框有值时下拉被忽略（选 15 分钟却按 0.1 暂停）。</p>
+<p>已改为下拉选项直接写入输入框，只保留一个时间源。</p>
+<h4>🔴 修复：暂停中可被强行结束</h4>
+<p>已改为暂停期间按钮禁用锁定，只能到期自动恢复。</p>
+<h4>修复：关闭状态显示「0 条」误导</h4>
+<p><code>home</code> 的 <code>rules=</code> 读生效文件（关闭时是 0），改为优先读 <code>hosts.full</code>。</p>
+<h4>新增：全局规则骤降护栏</h4>
+<p>借鉴 RULE_DROP_GUARD 思路：新规则比现有少 30% 且差额超 1000 条时拒绝覆盖并保留旧规则。</p>
+<p>用户主动关源时不触发（比对源开关数量）。</p>
+<h4>优化：build 减少重复遍历</h4>
+<p>去掉对 17 万条的重复 norm（每源输出已 norm），移除冗余 <code>$t.all</code> 中间文件。</p>
+<p>实测 3.5s → 2.4s。</p>`},
+{v:`v3.9.84`,h:`<p>这一版**不动任何功能代码**，只加专业化的配套（零回归风险）。</p>
+<h4>1. 自动更新提示（update.json）</h4>
+<p><code>module.prop</code> 新增 <code>updateJson=</code> 字段。配好地址后，KernelSU / Magisk 模块页会直接显示</p>
+<p>「有新版本」并能一键跳转，不用用户自己盯酷安。</p>
+<p>配套文件 <code>site/update.json</code> 是模板，改三行（version / versionCode / zipUrl）即可。</p>
+<h4>2. 发布包附 SHA256 校验文件</h4>
+<p><code>pack.py</code> 打完包顺手生成 <code>&lt;包名&gt;.sha256</code>。用户下载后可自行核对：</p>
+<p>sha256sum 净网去广告-v3.9.84.zip</p>
+<h4>3. 静态官网</h4>
+<p><code>site/index.html</code> 单文件，无外部依赖（无 CDN、无字体、无统计脚本），可直接放 GitHub Pages。</p>
+<p>内容 6 节：它做什么 / 为什么选它（对比 DNS 方案）/ 三步开始 / 安全设计 / 已知限制（7 条 FAQ）/</p>
+<p>数据只存在本机。所有数字都是从源码实测的真实值。</p>
+<p>**注意**：<code>site/</code> 目录被 <code>pack.py</code> 排除，不进模块包（避免增大体积）。</p>
+<h4>4. README 重写</h4>
+<p>从 118 行扩到 199 行，补齐：功能表、为什么选它、三步开始、四页签界面说明、</p>
+<p>安全设计表、6 条已知限制、数据目录表、开发者命令与 4 个 mksh 坑、致谢表。</p>
+<p>回归：custom 77、install 27、system 50、daemon 25、splash 40、ui 55 全过。</p>`},
+{v:`v3.9.83`,h:`<h4>单个规则源开关也慢 + 点了没反馈</h4>
+<p>**慢**：<code>source_set</code> 之后 UI 调 <code>rebuild</code>，而 <code>build()</code> 会把**所有已启用源**重新解析</p>
+<p>（每个源 tr+awk+sort 全量扫一遍）。切一个开关却要重算全部，这是设计上的浪费。</p>
+<p>→ 新增**源解析缓存** <code>$DATA/cache/&lt;id&gt;.txt</code> + <code>.sig</code>（文件大小+mtime）：</p>
+<p>源文件没变就复用上次的解析结果，切开关时只变配置、不重解析。</p>
+<p>实测（17 万条，adrules 源）：冷 3.5s → 缓存命中 2.4s（**-30%**）。</p>
+<p>**没反馈**：从点开关到 done 之间几秒到几十秒界面毫无动静，只有最后才 toast。</p>
+<p>→ 在 <code>source_set</code> 之前就 <code>pillOn</code> 并 <code>await paint()</code>：</p>
+<ul><li>需要下载：<code>正在下载「xxx」…</code></li>
+<li>只需重建：<code>正在开启/关闭「xxx」并重新生成规则…</code></li>
+<li>结束：<code>已开启「xxx」，规则已更新</code>（成功时明确说开了还是关了，不再只说「规则已更新」）</li>
+</ul><h4>总开关（启用拦截）同样加反馈</h4>
+<p><code>enable</code>/<code>disable</code> 内部也要 build 全量：</p>
+<ul><li>开：<code>正在启用拦截并生成规则…</code></li>
+<li>关：<code>正在关闭拦截并卸载挂载…</code></li>
+</ul><p>BUILDREV 114 → 115。</p>
+<p>回归：custom 77、install 27、system 50、daemon 25、splash 40、ui 55 全过。</p>`},
+{v:`v3.9.81`,h:`<h4>删掉 WebUI 底部的致谢块</h4>
+<p>v3.9.80 我在 WebUI 页面最底部加了一段作者/来源致谢，用户反馈「底下的这些不要」。</p>
+<p>已整块删除（509 字节），页面结尾恢复成 <code>&lt;/section&gt;</code> + 底部导航栏。</p>
+<p>**保留**：</p>
+<ul><li>安装界面的作者行与来源说明（刷入时能看到）</li>
+<li>README.md 的「来源与致谢」章节（源码里，不进包）</li>
+</ul><p>BUILDREV 112 → 113。</p>
+<p>回归：custom 77、install 27、system 50、daemon 25、splash 40、ui 55 全过。</p>`}
+];
+(function(){
+  var box = document.getElementById('verlist');
+  if (!box) return;
+  box.innerHTML = VERSIONS.map(function (x, i) {
+    var open = i === 0 ? ' open' : '';
+    return '<details' + open + '><summary><b>' + x.v + '</b>' +
+      (i === 0 ? '<span class="tag">最新</span>' : '') + '</summary>' + x.h + '</details>';
+  }).join('');
+})();
+</script>
 </body>
 </html>
