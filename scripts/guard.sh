@@ -6,6 +6,7 @@ SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
 MODDIR=${SELF%/scripts/*}
 DATA=${ADB_DATA:-/data/adb/ksu_adblock}
 mkdir -p "$DATA"
+. "$MODDIR/scripts/powerlib.sh"
 GLOG=$DATA/guard.log
 spawned=0
 
@@ -137,10 +138,11 @@ mount_watchdog() {
 
 auto_update() {
   [ -f "$DATA/auto_update" ] || return 0
+  [ "${P_UPD:-1}" = 0 ] && return 0                       # 省电档位允许关闭自动更新
   now=$(date +%s); last=$(cat "$DATA/last_auto_ts" 2>/dev/null)
   if [ -z "$last" ]; then echo "$now" > "$DATA/last_auto_ts"; return 0; fi
-  if [ $((now - last)) -ge 86400 ]; then
-    echo "$now" > "$DATA/last_auto_ts"; glog "每日自动更新规则"
+  if [ $((now - last)) -ge $((${P_UPD:-1} * 86400)) ]; then
+    echo "$now" > "$DATA/last_auto_ts"; glog "自动更新规则（每 ${P_UPD:-1} 天）"
     sh "$MODDIR/scripts/spawn.sh" "$DATA/update.log" sh "$MODDIR/scripts/adblock.sh" update >/dev/null 2>&1
   fi
 }
@@ -158,8 +160,10 @@ case "$1" in
   daemon)
     # 已经有一个守护在跑就不重复启动（pid 文件里的进程必须确实是 guard.sh，见 alive）
     if gd_alive; then read -r gp < "$DATA/guard.pid"; [ "$gp" != "$$" ] && exit 0; fi
+    trap : USR1                                          # 先装信号处理再写 pid（power.sh 凭 pid 发信号）
     migrate; echo $$ > "$DATA/guard.pid"; glog "守护进程启动"
-    while true; do ensure_all; auto_update; sleep 60; done ;;
+    # 后台检查间隔按省电档位（P_GUARD）：低档位更省电，nap_i 可被 USR1 立即打断
+    while true; do power_load; ensure_all; auto_update; nap_i "${P_GUARD:-60}"; done ;;
   ensure)
     migrate; ensure_all
     if ! gd_alive; then glog "启动：守护进程"; spawn "$MODDIR/scripts/guard.sh" daemon; fi

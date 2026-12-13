@@ -4,6 +4,7 @@
 SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
 MODDIR=${SELF%/scripts/*}
 DATA=${ADB_DATA:-/data/adb/ksu_adblock}
+. "$MODDIR/scripts/powerlib.sh"
 pid_alive() { kill -0 "$1" 2>/dev/null && ! grep -q '^State:[[:space:]]*Z' "/proc/$1/status" 2>/dev/null; }
 APPS=$DATA/skip_apps.txt; RULES=$DATA/skip_rules.txt; LOG=$DATA/skip.log; XML=$DATA/skip_ui.xml
 mkdir -p "$DATA"; touch "$APPS" "$RULES" "$LOG"
@@ -51,9 +52,10 @@ skip_routine() { # 包名
   kws=$($AWK -F'|' -v p="$pkg" '$1==p && substr($2,1,1)!="@" {printf "%s ", $2}' "$RULES")
   coord=$($AWK -F'|' -v p="$pkg" '$1==p && substr($2,1,1)=="@" {print substr($2,2); exit}' "$RULES")
   start=$(date +%s); tapped_coord=0
+  power_load                                           # 读取界面次数按省电档位（P_TRIES）
   nap 0.6
   tries=0
-  while [ $tries -lt 5 ] && [ $(( $(date +%s) - start )) -lt 8 ]; do      # 最多读取 5 次界面，且不超过 8 秒
+  while [ $tries -lt "${P_TRIES:-5}" ] && [ $(( $(date +%s) - start )) -lt 8 ]; do      # 读取次数按档位，且不超过 8 秒
     [ -s "$APPS" ] || return 0                                             # 列表被清空：马上停止
     tries=$((tries+1)); rm -f "$XML"; $NICE uiautomator dump "$XML" >/dev/null 2>&1
     if [ -s "$XML" ]; then

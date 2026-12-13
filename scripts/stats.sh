@@ -3,6 +3,8 @@
 # 用 iptables 计数规则统计这些连接尝试，并累加到持久化文件中（重启、规则重置都不丢）。
 DATA=${ADB_DATA:-/data/adb/ksu_adblock}
 S=$DATA/stats; mkdir -p "$S"
+SELF=$(readlink -f "$0" 2>/dev/null || echo "$0"); MODDIR=${SELF%/scripts/*}
+. "$MODDIR/scripts/powerlib.sh"
 BOOTID=${BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}
 BB=
 for p in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/*/bin/busybox; do [ -x "$p" ] && BB=$p && break; done
@@ -59,9 +61,10 @@ running() {
 case "$1" in
   daemon)
     if running && [ "$(cat "$DATA/stats.pid")" != "$$" ]; then exit 0; fi
+    trap : USR1
     echo $$ > "$DATA/stats.pid"
-    # 60 秒间隔：拦截计数按分钟归档已足够；比 30 秒唤醒减半，更省电
-    while true; do harvest; sleep 60; done ;;
+    # 统计汇总间隔按省电档位（P_STATS）：低档位更省电；nap_i 可被 USR1 立即打断
+    while true; do power_load; harvest; nap_i "${P_STATS:-60}"; done ;;
   harvest) harvest && echo ok ;;
   status)
     # 慢的根源是 iptables -w -S：要抢 xtables 锁，手机上几百毫秒到 2 秒，

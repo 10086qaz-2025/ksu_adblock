@@ -8,6 +8,7 @@ HOSTS=${ADB_HOSTS:-$MODDIR/system/etc/hosts}
 APPROOT=${APP_ROOT:-/data/data}
 SCAN=$DATA/scan; LEARNED=$DATA/learned.txt; MON=$DATA/monitor_apps.txt
 AB="sh $MODDIR/scripts/adblock.sh"
+. "$MODDIR/scripts/powerlib.sh"
 export LC_ALL=C
 mkdir -p "$SCAN"; touch "$LEARNED" "$MON"
 
@@ -101,13 +102,18 @@ case "$1" in
     date '+%F %T' > $DATA/last_scan
     echo "已学习域名总数：$(cnt . "$LEARNED")"; echo DONE ;;
   daemon)
-    # 省电（移植自 v2.5）：只在充电时扫描，并降到最低优先级。
-    # 扫描要解包 APK + 遍历 /data/data，很吃 CPU，边充电边扫对体验影响最小。
-    echo $$ > $DATA/learn.pid; sleep 90
+    # 省电：扫描要解包 APK + 遍历 /data/data，很吃 CPU。
+    # 间隔与「仅充电时扫描」都按省电档位（P_LEARN / P_CHARGE），低档位更省电。
+    trap : USR1
+    echo $$ > $DATA/learn.pid; nap_i 90
     while true; do
-      case "$(cat /sys/class/power_supply/battery/status 2>/dev/null)" in
-        Discharging|"Not charging") sleep 1800; continue ;;
-      esac
+      power_load
+      # 仅充电时扫描：放电直接睡，等下次醒来再判断（nap_i 可被 USR1 打断）
+      if [ "${P_CHARGE:-1}" = 1 ]; then
+        case "$(cat /sys/class/power_supply/battery/status 2>/dev/null)" in
+          Discharging|"Not charging") nap_i "${P_LEARN:-3600}"; continue ;;
+        esac
+      fi
       changed=0
       for pkg in $(cat "$MON" 2>/dev/null); do
         if need_scan "$pkg"; then
@@ -118,7 +124,7 @@ case "$1" in
         fi
       done
       [ "$changed" = 1 ] && $AB rebuild >/dev/null 2>&1
-      sleep 3600
+      nap_i "${P_LEARN:-3600}"
     done ;;
   apply)
     stop_daemon

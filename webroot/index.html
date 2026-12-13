@@ -196,6 +196,12 @@ button.sec{background:var(--glass2);color:var(--tx);border:1px solid var(--edge)
 button.sec.on{background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 78%,#fff),var(--ac));color:var(--on-ac);box-shadow:0 8px 18px -8px var(--ac),inset 0 1px 0 rgba(255,255,255,.6)}
 button.sm{padding:6px 12px;font-size:var(--fs-md);border-radius:var(--radius-sm);flex:none}
 button.busy,button:disabled{opacity:.6;pointer-events:none}
+/* 省电模式：档位分段按钮 + 高级滑块（与主题变量统一，选中项用 --on-ac 前景） */
+.seg{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:4px;margin-top:10px;border-radius:18px;background:rgba(0,0,0,.12);border:1px solid var(--edge)}
+.seg button{background:none;border:0;box-shadow:none;color:var(--tx);padding:9px 0;font-size:var(--fs-md);border-radius:14px}
+.seg button.on{background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 78%,#fff),var(--ac));color:var(--on-ac);box-shadow:0 4px 12px -4px var(--ac)}
+.slid{margin-top:12px}.slid label{display:flex;justify-content:space-between;gap:8px;font-size:var(--fs-md)}.slid b{color:var(--ac);font-weight:600;white-space:nowrap}
+.slid input[type=range]{width:100%;margin:6px 0 0;accent-color:var(--ac)}
 @keyframes spin{to{transform:rotate(360deg)}}
 /* 输入框字号不低于 16px：Android WebView 遇到字号小于 16px 的输入框，一点进去就自动放大整页再缩回，
    打字时反复重排（文本框发卡的来源之一）。16px 是不触发自动放大的最低值 */
@@ -372,7 +378,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--radius-lg);font-size:var(--fs-lg);font-weight:700}
 #suspendNote{margin-top:8px;font-size:var(--fs-sm);line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.103
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.104
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -452,6 +458,14 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--
   <div class="mut" id="stNote" style="margin-top:8px"></div>
   <details class="note"><summary>ⓘ 说明</summary><div class="mut">统计 App 连接被拦域名的次数。同一个广告位可能重试多次，所以是请求次数，不是广告条数。数据存在手机上，重启不丢。</div></details>
   <div class="btns"><button class="sec sm" data-nc="1" id="bStReset">重置统计</button></div></div>
+
+<div class="card" id="pwCard"><h2>省电模式</h2>
+  <div class="mut" id="pwNote">加载中…</div>
+  <div class="seg" id="pwSeg"><button data-m="adaptive" data-nc="1">自适应</button><button data-m="performance" data-nc="1">性能</button><button data-m="balanced" data-nc="1">均衡</button><button data-m="saver" data-nc="1">省电</button><button data-m="ultra" data-nc="1">极省电</button></div>
+  <div class="mut" id="pwSum" style="margin-top:10px"></div>
+  <details class="note" id="pwAdv"><summary>⚙ 高级：自定义后台频率</summary><div id="pwAdvBox"></div></details>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut">自适应会按电量自动换档：充电或电量 ≥50% 用「均衡」，30–49% 用「省电」，低于 30% 用「极省电」。后台频率越低，手机被唤醒次数越少、越省电，但后台进程恢复、统计更新、应用监控重扫会更慢。拦截规则本身不受影响，拦截效果不变。设置立即生效，无需重启。</div></details>
+  <div class="btns"><button class="sec sm" data-nc="1" id="bPwReset">恢复默认（自适应）</button></div></div>
 
 <div class="card"><h2>规则组合</h2>
   <div class="mut">一键切换一组规则来源并自动下载。不确定就用「均衡」；「系统广告」可以和任意组合叠加。<span id="wxhint" style="display:none"></span></div>
@@ -902,6 +916,7 @@ const SY=`sh ${MOD}/scripts/system.sh`;
 const IM=`sh ${MOD}/scripts/import.sh`;
 const PL=`sh ${MOD}/scripts/pathlock.sh`;
 const FW=`sh ${MOD}/scripts/firewall.sh`;
+const PWS=`sh ${MOD}/scripts/power.sh`;
 const b64=s=>btoa(unescape(encodeURIComponent(s)));
 function ask(m){return new Promise(r=>{
   __pauseBusy();                       // 先撤掉「处理中」浮条和按钮转圈
@@ -2000,11 +2015,52 @@ $('#bStReset').onclick=async e=>{const b=e.currentTarget;if(!await ask('清空�
 // 两个关键条件避免和用户操作抢命令队列（用户反馈：点了没反应，过一会才行）：
 //   · __op 非空 = 有按钮操作在跑，跳过本轮
 //   · 页面隐藏不跑
-setInterval(async()=>{
-  if(curTab!=='home'||document.hidden)return;
-  if(__op)return;                    // 有操作在执行，别插队
-  try{await refresh();await loadStats()}catch(e){}
-},30000);
+// 刷新间隔按省电档位（P_UI）：低档位更长，减少唤醒。
+let pollSec=30, pollT=null;
+function startPoll(sec){
+  clearInterval(pollT);
+  pollSec=Math.max(10, Number(sec)||30);
+  pollT=setInterval(async()=>{
+    if(curTab!=='home'||document.hidden)return;
+    if(__op)return;                    // 有操作在执行，别插队
+    try{await refresh();await loadStats();loadPower().catch(()=>{})}catch(e){}
+  },pollSec*1000);
+}
+
+// ---- 省电模式 ----
+const PW_NAME={adaptive:'自适应',performance:'性能',balanced:'均衡',saver:'省电',ultra:'极省电',custom:'自定义'};
+const fdur=s=>s>=3600?(s%3600===0?s/3600:(s/3600).toFixed(1))+' 小时':s>=120?Math.round(s/60)+' 分钟':s+' 秒';
+const PW_FIELDS=[
+ {k:'guard',key:'guard',name:'后台检查间隔',min:15,max:1800,step:15,fmt:fdur},
+ {k:'stats',key:'stats',name:'统计汇总间隔',min:60,max:7200,step:60,fmt:fdur},
+ {k:'learn',key:'learn',name:'应用监控检查间隔',min:1800,max:172800,step:1800,fmt:fdur},
+ {k:'rescan_h',key:'rescan_h',name:'应用监控重扫最短间隔',min:1,max:168,step:1,fmt:v=>v+' 小时'},
+ {k:'tries',key:'tries',name:'开屏跳过读取界面次数',min:1,max:5,step:1,fmt:v=>v+' 次'},
+ {k:'ui_poll',key:'ui',name:'WebUI 自动刷新间隔',min:10,max:120,step:5,fmt:v=>v+' 秒'},
+ {k:'upd_days',key:'upd',name:'自动更新规则间隔',min:0,max:30,step:1,fmt:v=>v?v+' 天':'关闭'}];
+let PW={},PW_DRAG=false;
+$('#pwAdvBox').innerHTML=PW_FIELDS.map(f=>`<div class="slid"><label><span>${f.name}</span><b id="v_${f.k}"></b></label><input type="range" id="r_${f.k}" min="${f.min}" max="${f.max}" step="${f.step}"></div>`).join('')+
+  `<div class="row" style="margin-top:12px"><span>仅充电时扫描应用</span><label class="sw"><input type="checkbox" id="r_charge_only"><i></i></label></div>`;
+async function loadPower(){
+  const k=kv(await exec(`${PWS} get`));PW=k;
+  document.querySelectorAll('#pwSeg button').forEach(b=>b.classList.toggle('on',b.dataset.m===k.mode));
+  const bat=k.charging==='1'?'充电中':'未充电';
+  $('#pwNote').textContent=k.mode==='adaptive'?'自适应：电量 '+k.battery+'%（'+bat+'），现在按「'+PW_NAME[k.eff]+'」档运行':k.mode==='custom'?'自定义：按「高级」里的设置运行':'当前档位：'+PW_NAME[k.mode];
+  $('#pwSum').textContent='后台检查每 '+fdur(+k.guard)+' · 统计每 '+fdur(+k.stats)+' · 应用监控每 '+fdur(+k.learn)+' · '+(k.charge_only==='1'?'仅充电时扫描':'随时扫描');
+  if(!PW_DRAG){PW_FIELDS.forEach(f=>{$('#r_'+f.k).value=k[f.k];$('#v_'+f.k).textContent=f.fmt(+k[f.k])});$('#r_charge_only').checked=k.charge_only==='1'}
+  const ui=Number(k.ui_poll)||30; if(ui!==pollSec) startPoll(ui);
+}
+async function commitCustom(){
+  const a=PW_FIELDS.map(f=>f.key+'='+Number($('#r_'+f.k).value)).concat('charge='+($('#r_charge_only').checked?1:0));
+  try{const r=(await exec(`${PWS} set_custom ${a.join(' ')}`)).trim();toast(r==='ok'?'已按自定义频率运行':'设置无效')}catch(e){toast('操作失败，请重试')}
+  PW_DRAG=false;try{await loadPower()}catch(e){}
+}
+PW_FIELDS.forEach(f=>{const r=$('#r_'+f.k);r.addEventListener('input',()=>{PW_DRAG=true;$('#v_'+f.k).textContent=f.fmt(+r.value)});r.addEventListener('change',commitCustom)});
+$('#r_charge_only').addEventListener('change',()=>{PW_DRAG=true;commitCustom()});
+$('#pwSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!b.dataset.m)return;
+  busy(b,async()=>{await exec(`${PWS} set_mode ${b.dataset.m}`);await loadPower();toast('已切换到「'+PW_NAME[b.dataset.m]+'」')})});
+$('#bPwReset').onclick=e=>busy(e.currentTarget,async()=>{await exec(`${PWS} reset`);await loadPower();toast('已恢复为自适应')});
+startPoll(30);
 
 // ---- 开屏广告自动跳过 ----
 async function skipStatus(){
@@ -3005,6 +3061,8 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
   // 「规则组合」按钮的高亮：以前只跟着 loadSources() 走，而它只在「规则」页调用，
   // 停在首页时按钮永远不亮 —— 用户以为品牌过滤/组合被关掉了。启动补一次。
   defer(()=>{paintPresetState().catch(()=>{})});
+  // 省电卡片：和其他初始化并行加载，不排在最后
+  defer(()=>{loadPower().catch(()=>{})});
   // 应用页「前台监听」状态：直接用 refresh() 已经拿到的 HOMEK，不再多发一条 status
   defer(()=>{
     try{const el=$('#wstat');if(el)el.textContent=excText(HOMEK)}catch(e){}
