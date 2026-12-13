@@ -534,7 +534,7 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--
 <div class="card" id="impCard"><h2>从其他模块导入规则</h2>
   <div class="mut" id="impstat" style="margin-bottom:6px">还没扫描</div>
   <div id="implist"></div>
-  <div class="btns three"><button id="impScan">扫描已装模块</button><button class="sec" id="impApply">导入并生效</button><button class="sec" data-nc="1" id="impClear">清空导入</button></div>
+  <div class="btns three"><button data-nc="1" id="impScan">扫描已装模块</button><button class="sec" data-nc="1" id="impApply">导入并生效</button><button class="sec" data-nc="1" id="impClear">清空导入</button></div>
   <details class="note"><summary>ⓘ 说明</summary><div class="mut">别的去广告模块把规则写死在包里、没法自动更新。这个功能把它们的规则抽出来并进本模块，跟着一起更新。只读取，不动对方模块。</div></details>
 </div>
 
@@ -600,13 +600,13 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--
   </div>
   <div id="subBox" hidden style="margin-top:8px">
     <input type="text" id="subUrl" placeholder="订阅地址（https 开头）" autocapitalize="none" autocomplete="off" spellcheck="false">
-    <div class="btns"><button id="subOk">下载并导入</button><button class="sec" data-nc="1" id="subCancel">取消</button></div>
+    <div class="btns"><button data-nc="1" id="subOk">下载并导入</button><button class="sec" data-nc="1" id="subCancel">取消</button></div>
   </div>
 
   <div id="jtjBox" hidden style="margin-top:8px">
     <div class="mut" style="margin-bottom:6px;line-height:1.6" id="impTip">粘贴导出的 JSON，点下方按钮一次性存好并启用。</div>
     <textarea id="jtjIn" placeholder="粘贴 JSON，或直接写纯文本规则（每行：包名|关键词）"></textarea>
-    <div class="btns"><button id="jtjDo">导入并启用</button><button class="sec" data-nc="1" id="jtjCancel">取消</button></div>
+    <div class="btns"><button data-nc="1" id="jtjDo">导入并启用</button><button class="sec" data-nc="1" id="jtjCancel">取消</button></div>
     <div class="mut" id="jtjHintLocal" style="margin-top:6px;line-height:1.6">
       也可以<b>直接手写</b>，每行一条：<code>com.xxx.app|跳过</code>（竖线左边是包名，右边是按钮文字）。
       纯文本会跳过转换直接存好。
