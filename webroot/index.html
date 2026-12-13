@@ -15,7 +15,25 @@
    变量名沿用旧的一套（--tx/--mut/--ac/--glass/--edge…），
    这样 2000 多行 CSS 与 JS 一行都不用改，只是重新定义了每个变量的取值。 */
 :root{
-  --radius:24px; --radius-sm:14px; --radius-btn:999px;
+  /* ===== 设计令牌：圆角与字号的唯一来源 =====
+     以前圆角散落 13 种（6/7/9/10/11/12/14/16/18/20/26/28/32/99），
+     按钮、输入框、卡片、弹窗各自为政，看起来"不是一个界面做的"。
+     现在统一成 5 档圆角 + 6 档字号，新代码只许用变量。 */
+  --radius-xl:26px;      /* 弹窗、底部导航这类大容器 */
+  --radius:24px;         /* 卡片 */
+  --radius-lg:16px;      /* 大按钮、输入框 */
+  --radius-sm:12px;      /* 小按钮、下拉菜单项 */
+  --radius-xs:9px;       /* 标签、小胶囊 */
+  --radius-pill:999px;   /* 药丸形 */
+  --radius-btn:999px;    /* 兼容旧写法 */
+
+  --fs-xs:11px;          /* 角标、辅助说明 */
+  --fs-sm:12.5px;        /* 次要文字 */
+  --fs-md:13.5px;        /* 正文、按钮默认 */
+  --fs-lg:15px;          /* 强调按钮 */
+  --fs-head:22px;        /* 中号数字、h1 小标题 */
+  --fs-num:30px;         /* 大数字 */
+  --fs-title:34px;       /* 页面标题 */
 }
 /* 底部导航栏配色：默认（m3/中性）随明暗走；极光保持原来的深色玻璃 */
 :root{--tab-bg:linear-gradient(140deg,rgba(255,255,255,.88),rgba(248,249,252,.94));
@@ -173,11 +191,11 @@ background:var(--bg1);opacity:1}
 html[data-skin="aurora"] body::before{
 background:radial-gradient(55vmax 55vmax at 8% -8%,var(--b1),transparent 62%),radial-gradient(50vmax 50vmax at 105% 22%,var(--b2),transparent 60%),
 radial-gradient(60vmax 60vmax at -5% 105%,var(--b3),transparent 60%),linear-gradient(160deg,var(--bg1),var(--bg2) 55%,var(--bg3));opacity:.9}
-h1{font-size:21px;margin:4px 2px 14px;letter-spacing:.01em}
+h1{font-size:var(--fs-head);margin:4px 2px 14px;letter-spacing:.01em}
 /* 主题切换：只换 CSS 变量，不改任何布局 */
 .brand{position:relative}
 /* 原来是 30×30 的 🎨 图标，改成中文「主题」后要自适应宽度，否则文字被裁 */
-.skinbtn{height:30px;min-width:30px;padding:0 10px;border-radius:9px;font-size:13px;line-height:1;
+.skinbtn{height:30px;min-width:30px;padding:0 10px;border-radius:var(--radius-xs);font-size:var(--fs-md);line-height:1;
   background:var(--glass);border:1px solid var(--edge);color:var(--tx);cursor:pointer;flex:none;
   display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
 .skinbtn:active{background:var(--glass2)}
@@ -185,16 +203,16 @@ h1{font-size:21px;margin:4px 2px 14px;letter-spacing:.01em}
 /* left:auto 必须显式写：下面通用的 .dd .menu{left:0;right:0} 也会命中这里，
    菜单会从按钮左边缘往右铺 184px，右边直接顶出屏幕（360px 宽的机器整页横向滚动） */
 #skinDd .menu{display:none;position:absolute;left:auto;right:0;top:36px;z-index:60;padding:6px;
-  border-radius:14px;background:var(--menu-bg);border:1px solid var(--edge);box-shadow:0 12px 30px -10px var(--shadow)}
+  border-radius:var(--radius-sm);background:var(--menu-bg);border:1px solid var(--edge);box-shadow:0 12px 30px -10px var(--shadow)}
 /* 和 .dd 的下拉保持同一套观感：圆角/阴影/内边距一致，选中项用 --on-ac 前景 */
 #skinDd.open .menu{display:block;animation:ddpop .13s ease-out}
 @keyframes ddpop{from{opacity:0;transform:translateY(-4px)}}
-#skinDd .menu .skinhead{font-size:11px;color:var(--mut);padding:7px 10px 3px;letter-spacing:.06em}
-#skinDd .menu button{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:10px;font-size:13.5px;
+#skinDd .menu .skinhead{font-size:var(--fs-xs);color:var(--mut);padding:7px 10px 3px;letter-spacing:.06em}
+#skinDd .menu button{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:var(--radius-xs);font-size:var(--fs-md);
   background:none;border:0;color:var(--tx);box-shadow:none}
 #skinDd .menu button:active{background:color-mix(in srgb,var(--ac) 20%,transparent)}
 #skinDd .menu button.on{background:var(--ac);color:var(--on-ac);font-weight:700}
-h2{font-size:13px;letter-spacing:.08em;color:var(--mut);margin:0 0 10px;font-weight:600}
+h2{font-size:var(--fs-md);letter-spacing:.08em;color:var(--mut);margin:0 0 10px;font-weight:600}
 .card{position:relative;margin-bottom:12px;padding:18px;border-radius:var(--radius);
 background:var(--card-bg);border:1px solid var(--card-bd);box-shadow:var(--card-sh)}
 /* 输入时关闭卡片模糊：backdrop-filter 会在每次按键重绘时重算，是打字卡的主因 */
@@ -207,26 +225,26 @@ background:linear-gradient(125deg,rgba(255,255,255,.30),rgba(255,255,255,0) 38%)
    所以不需要「不支持模糊就换底色」的兜底 —— 那条兜底会把白卡冲成灰紫。 */
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0}
 .row+.row{border-top:1px solid color-mix(in srgb,var(--edge) 55%,transparent)}
-.big{font-size:30px;font-weight:700;line-height:1.1}.mut{color:var(--mut);font-size:13px}
-.pill{padding:4px 12px;border-radius:99px;font-size:12px;font-weight:700;border:1px solid var(--edge);background:var(--glass)}
+.big{font-size:var(--fs-num);font-weight:700;line-height:1.1}.mut{color:var(--mut);font-size:var(--fs-md)}
+.pill{padding:4px 12px;border-radius:var(--radius-pill);font-size:var(--fs-sm);font-weight:700;border:1px solid var(--edge);background:var(--glass)}
 .pill.on{color:var(--ok)}.pill.off{color:var(--bad)}
 .btns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 /* 关键：flex 子项默认可被压缩，按钮文字会被挤到显示不全。
    设为不压缩，放不下时整体换行（用户反馈"字体显示不完全"） */
 .btns>button{flex:none;white-space:nowrap;max-width:100%}
-button{font:inherit;font-weight:600;color:var(--on-ac);border:1px solid rgba(255,255,255,.4);border-radius:16px;padding:10px 16px;cursor:pointer;
+button{font:inherit;font-weight:600;color:var(--on-ac);border:1px solid rgba(255,255,255,.4);border-radius:var(--radius-lg);padding:10px 16px;cursor:pointer;
 background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 78%,#fff),var(--ac));
 box-shadow:0 8px 18px -8px var(--ac),inset 0 1px 0 rgba(255,255,255,.6);
 touch-action:manipulation;user-select:none;-webkit-user-select:none}
 
 button.sec{background:var(--glass);color:var(--tx);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
 button.sec.on{background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 78%,#fff),var(--ac));color:var(--on-ac);box-shadow:0 8px 18px -8px var(--ac),inset 0 1px 0 rgba(255,255,255,.6)}
-button.sm{padding:6px 12px;font-size:13px;border-radius:12px;flex:none}
+button.sm{padding:6px 12px;font-size:var(--fs-md);border-radius:var(--radius-sm);flex:none}
 button.busy,button:disabled{opacity:.6;pointer-events:none}
 @keyframes spin{to{transform:rotate(360deg)}}
 /* 输入框字号不低于 16px：Android WebView 遇到字号小于 16px 的输入框，一点进去就自动放大整页再缩回，
    打字时反复重排（文本框发卡的来源之一）。16px 是不触发自动放大的最低值 */
-textarea,input[type=text]{width:100%;color:var(--tx);border:1px solid var(--edge);border-radius:16px;padding:10px 12px;font:16px/1.4 ui-monospace,monospace;
+textarea,input[type=text]{width:100%;color:var(--tx);border:1px solid var(--edge);border-radius:var(--radius-lg);padding:10px 12px;font:16px/1.4 ui-monospace,monospace;
 /* 打字卡顿：输入框本身不做过渡；卡片在输入时也临时去掉模糊（见 .card:focus-within） */
 background:rgba(0,0,0,.14);box-shadow:inset 0 2px 6px rgba(0,0,0,.18);outline:none}
 @media(prefers-color-scheme:light){textarea,input[type=text]{background:rgba(255,255,255,.55)}}
@@ -234,24 +252,24 @@ textarea:focus,input[type=text]:focus{border-color:var(--ac)}
 textarea{height:120px;resize:vertical}
 .sw{position:relative;width:52px;height:31px;flex:none;touch-action:manipulation}
 .sw input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;z-index:2}
-.sw i{position:absolute;inset:0;border-radius:99px;background:rgba(120,130,165,.38);border:1px solid var(--edge);
+.sw i{position:absolute;inset:0;border-radius:var(--radius-pill);background:rgba(120,130,165,.38);border:1px solid var(--edge);
 box-shadow:inset 0 2px 5px rgba(0,0,0,.22);transition:background-color .2s}
 .sw i::before{content:"";position:absolute;left:2px;top:2px;width:25px;height:25px;border-radius:50%;
 background:linear-gradient(180deg,#fff,#e6edfb);box-shadow:0 3px 8px rgba(0,0,0,.35);transition:transform .25s cubic-bezier(.3,1.4,.5,1)}
 .sw input:checked+i{background:var(--ac)}.sw input:checked+i::before{transform:translateX(21px)}
 .sw input:disabled+i{opacity:.55}
 pre{margin:10px 0 0;white-space:pre-wrap;font:12px/1.4 ui-monospace,monospace;color:var(--mut);max-height:180px;overflow:auto;-webkit-overflow-scrolling:touch}
-.warn{color:var(--bad);font-size:13px;margin-top:8px;display:none}
+.warn{color:var(--bad);font-size:var(--fs-md);margin-top:8px;display:none}
 .apps{margin-top:6px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 /* 只有真正有列表时才限高；只有一行"加载中"时不要撑出 300px 空白（用户反馈应用页长空白） */
 .apps.has-rows{max-height:300px;overflow:auto}
 .ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* overflow-wrap:anywhere：提示里有 `sh /data/adb/modules/...` 这种超长不可断的路径，
    不加的话在 360px 宽的机器上会把整页撑出横向滚动条 */
-#bad{display:none;margin-bottom:12px;padding:12px 14px;border-radius:18px;background:var(--bad);color:#fff;
+#bad{display:none;margin-bottom:12px;padding:12px 14px;border-radius:var(--radius-lg);background:var(--bad);color:#fff;
   overflow-wrap:anywhere;word-break:break-word}
 #toast{position:fixed;left:50%;bottom:calc(118px + env(safe-area-inset-bottom));z-index:70;max-width:90vw;text-align:center;
-padding:13px 22px;border-radius:20px;border:1px solid rgba(127,132,152,.5);color:#fff;font-size:15px;font-weight:600;
+padding:13px 22px;border-radius:var(--radius-lg);border:1px solid rgba(127,132,152,.5);color:#fff;font-size:var(--fs-lg);font-weight:600;
 line-height:1.4;
 -webkit-backdrop-filter:none;backdrop-filter:none;background:rgba(28,32,46,.95);box-shadow:0 10px 26px -10px var(--shadow);
 opacity:0;transform:translate(-50%,16px);pointer-events:none;transition:transform .25s ease,opacity .25s ease}
@@ -260,8 +278,8 @@ opacity:0;transform:translate(-50%,16px);pointer-events:none;transition:transfor
    之前的 3px 顶栏在真机上被状态栏遮住、又太细，等于看不见（用户反馈「点了没反应」）。 */
 #busybar{position:fixed;left:50%;bottom:calc(104px + env(safe-area-inset-bottom));z-index:65;
 transform:translate(-50%,8px);display:flex;align-items:center;gap:9px;
-padding:11px 18px;border-radius:99px;border:1px solid var(--edge);
-background:rgba(28,32,46,.95);color:#fff;font-size:14px;font-weight:600;white-space:nowrap;
+padding:11px 18px;border-radius:var(--radius-pill);border:1px solid var(--edge);
+background:rgba(28,32,46,.95);color:#fff;font-size:var(--fs-md);font-weight:600;white-space:nowrap;
 box-shadow:0 12px 30px -10px var(--shadow);
 opacity:0;pointer-events:none;transition:opacity .16s,transform .16s}
 #busybar.on{opacity:1;transform:translate(-50%,0)}
@@ -276,7 +294,7 @@ border:2px solid rgba(255,255,255,.35);border-top-color:var(--ac);animation:spin
 #modal{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;padding:26px;background:rgba(0,0,0,.38)}
 #modal.show{display:flex}
 /* 弹窗必须是实色：半透明玻璃底会让下层文字透上来，看起来「弹窗把文字挡住」且糊成一片 */
-#modal .box{width:100%;max-width:340px;padding:20px;border-radius:28px;background:var(--panel);
+#modal .box{width:100%;max-width:340px;padding:20px;border-radius:var(--radius-xl);background:var(--panel);
 border:1px solid var(--edge);box-shadow:0 20px 50px -12px var(--shadow),inset 0 1px 0 rgba(255,255,255,.5);
 /* 精简动画：去掉 backdrop blur（最耗合成器的部分）与缩放，只做 140ms 淡入，
    低端 WebView 上弹窗不再「卡一下」 */
@@ -288,74 +306,72 @@ animation:pop .14s ease-out}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
 
 body{padding-bottom:calc(128px + env(safe-area-inset-bottom))}
-.brand{font-size:13px;font-weight:600;color:var(--mut);letter-spacing:.04em;margin:2px 4px 0}
-h1#ttl{font-size:34px;line-height:1.15;font-weight:800;letter-spacing:.01em;margin:2px 4px 16px}
+.brand{font-size:var(--fs-md);font-weight:600;color:var(--mut);letter-spacing:.04em;margin:2px 4px 0}
+h1#ttl{font-size:var(--fs-title);line-height:1.15;font-weight:800;letter-spacing:.01em;margin:2px 4px 16px}
 .tab{display:none;isolation:isolate}
 .tab.active{display:block;animation:tabfade .16s ease-out}
 @keyframes tabfade{from{opacity:.4}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.tab.active{animation:none}}
 .tab.active{display:block}
 details.note{margin-top:10px}
-details.note summary{list-style:none;cursor:pointer;color:var(--ac);font-size:13px;font-weight:600;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+details.note summary{list-style:none;cursor:pointer;color:var(--ac);font-size:var(--fs-md);font-weight:600;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 details.note summary::-webkit-details-marker{display:none}
 details.note summary::after{content:" ›";display:inline-block;transition:transform .2s}
 details.note[open] summary::after{transform:rotate(90deg)}
 details.note>div{margin-top:6px}
 #toast{bottom:calc(104px + env(safe-area-inset-bottom))}
 #tabbar{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;transform:translateX(-50%);
-width:min(calc(100% - 28px),430px);display:grid;grid-template-columns:repeat(4,1fr);padding:6px;border-radius:32px;
+width:min(calc(100% - 28px),430px);display:grid;grid-template-columns:repeat(4,1fr);padding:6px;border-radius:var(--radius-xl);
 background:var(--tab-bg);border:1px solid var(--tab-bd);
 -webkit-backdrop-filter:none;backdrop-filter:none;
 box-shadow:0 16px 36px -12px var(--shadow),inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(255,255,255,.1)}
-#tabbar .ind{position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 12px) / 4);border-radius:26px;
+#tabbar .ind{position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 12px) / 4);border-radius:var(--radius-xl);
 background:var(--tab-ind);border:1px solid var(--tab-ind-bd);
 box-shadow:0 4px 12px -4px var(--shadow),inset 0 1px 0 rgba(255,255,255,.65);pointer-events:none}
 #tabbar button{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0 7px;
-background:none;border:0;box-shadow:none;color:var(--mut);font-size:11px;font-weight:600;border-radius:26px;transition:color .2s}
+background:none;border:0;box-shadow:none;color:var(--mut);font-size:var(--fs-xs);font-weight:600;border-radius:var(--radius-xl);transition:color .2s}
 #tabbar button.on{color:var(--ac)}
 #tabbar svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .kpi{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}.kpi>div{min-width:0}
-.mid{font-size:22px;font-weight:700;line-height:1.1}
+.mid{font-size:var(--fs-head);font-weight:700;line-height:1.1}
 .bars{display:flex;align-items:stretch;gap:8px;height:104px;margin-top:14px}
 /* 数据没回来时不占满 104px：空柱会让统计卡中间一大片留白（用户反馈「很长时间空白」） */
 .bars.wait{height:auto;min-height:0;margin-top:8px}
 .bars.wait .col{display:none}
-.bars.wait::after{content:"";display:block;flex:1;height:14px;border-radius:7px;
+.bars.wait::after{content:"";display:block;flex:1;height:14px;border-radius:var(--radius-xs);
 background:linear-gradient(90deg,color-mix(in srgb,var(--mut) 18%,transparent),color-mix(in srgb,var(--mut) 30%,transparent),color-mix(in srgb,var(--mut) 18%,transparent));
 background-size:200% 100%;animation:shimmer 1.2s linear infinite}
 @keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
 .bars .col{flex:1;display:flex;flex-direction:column;align-items:center;min-width:0}
 .bars .track{flex:1;min-height:0;width:100%;display:flex;align-items:flex-end;justify-content:center}
-.bars .b{width:100%;max-width:26px;border-radius:9px 9px 5px 5px;opacity:.5;background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 70%,#fff),var(--ac));transition:height .5s cubic-bezier(.3,1.2,.5,1)}
+.bars .b{width:100%;max-width:26px;border-radius:var(--radius-xs) var(--radius-xs) 5px 5px;opacity:.5;background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 70%,#fff),var(--ac));transition:height .5s cubic-bezier(.3,1.2,.5,1)}
 .bars .b.now{opacity:1;box-shadow:0 6px 14px -6px var(--ac)}
-.bars .v{font-size:10px;line-height:14px;height:14px;color:var(--mut)}
-.bars .w{font-size:11px;margin-top:4px;color:var(--mut)}
+.bars .v{font-size:var(--fs-xs);line-height:14px;height:14px;color:var(--mut)}
+.bars .w{font-size:var(--fs-xs);margin-top:4px;color:var(--mut)}
 /* 新添加的规则源：定位到那一行时短暂高亮，2.8 秒后自动消失 */
 @keyframes rowhl{0%,65%{background:rgba(110,168,255,.22);background:color-mix(in srgb,var(--ac) 24%,transparent)}100%{background:transparent}}
-.row.hl{animation:rowhl 2.8s ease-out;border-radius:14px}
+.row.hl{animation:rowhl 2.8s ease-out;border-radius:var(--radius-sm)}
 /* 临时暂停：独立小分区，弱于主按钮，避免首页一堆同级按钮 */
-.btns.two button{flex:1 1 0;min-width:0;padding:10px 6px;font-size:13.5px;white-space:nowrap;letter-spacing:-.2px}
+.btns.two button{flex:1 1 0;min-width:0;padding:10px 6px;font-size:var(--fs-md);white-space:nowrap;letter-spacing:-.2px}
 /* 4 个按钮排成 2×2：flex-wrap 折成 3+1 会看着错位（实机截图里就歪了） */
 .btns.quad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.btns.quad>button{width:100%;padding:10px 6px;font-size:13.5px;letter-spacing:-.2px}
-.btns.three button{flex:1 1 0;min-width:0;padding:10px 4px;font-size:13px;white-space:nowrap;
+.btns.quad>button{width:100%;padding:10px 6px;font-size:var(--fs-md);letter-spacing:-.2px}
+.btns.three button{flex:1 1 0;min-width:0;padding:10px 4px;font-size:var(--fs-md);white-space:nowrap;
 letter-spacing:-.2px}
-.susp{margin-top:14px;padding:12px 12px 10px;border-radius:18px;border:1px solid color-mix(in srgb,var(--edge) 70%,transparent);
+.susp{margin-top:14px;padding:12px 12px 10px;border-radius:var(--radius-lg);border:1px solid color-mix(in srgb,var(--edge) 70%,transparent);
 background:color-mix(in srgb,var(--glass) 60%,transparent)}
 /* 开屏卡内的二级分区（无障碍组件）：虚线分隔，视觉上比卡片弱一级，不再单独占一张卡 */
-.skipimpl{margin-top:14px;padding-top:12px;border-top:1px dashed color-mix(in srgb,var(--edge) 70%,transparent)}
 /* 导入/订阅面板出现得太突然（用户说「李跳跳的弹窗有点突兀」）：
    给它和下拉框同一套 140ms 淡入+上移，和整页风格统一 */
 #jtjBox,#subBox{animation:panelIn .16s ease-out}
 @keyframes panelIn{from{opacity:0;transform:translateY(-4px)}}
-.skipimpl-hd{font-size:13px;font-weight:700;color:var(--mut);letter-spacing:.02em;margin-bottom:6px}
-.susp-hd{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:14px;font-weight:600}
+.susp-hd{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:var(--fs-md);font-weight:600}
 .susp-row{display:flex;gap:8px;align-items:stretch}
 /* 时长：站内下拉（胶囊 + 浮层），不用原生 select —— 原生列表和玻璃风格不搭 */
 .dd{position:relative;flex:0 0 46%;min-width:0}
 #srcDd{flex:1 1 auto}
 #srcDd .menu{left:0;right:0}
-.dd>button{width:100%;text-align:left;padding:9px 12px;border-radius:14px;font-size:14px;
+.dd>button{width:100%;text-align:left;padding:9px 12px;border-radius:var(--radius-sm);font-size:var(--fs-md);
 border:1px solid var(--edge);background:color-mix(in srgb,var(--glass2) 70%,transparent);color:var(--tx);
 display:flex;align-items:center;justify-content:space-between;gap:8px}
 .dd>button::after{content:"⌄";opacity:.6;transition:transform .18s}
@@ -363,7 +379,7 @@ display:flex;align-items:center;justify-content:space-between;gap:8px}
 /* 用 fixed 定位摆脱 .card 的 contain:layout 裁切（否则菜单会被下一张卡片盖住，
    看起来像"透明、挡字"）。坐标由 JS 打开时按按钮位置算。 */
 .dd .menu{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:60;
-border-radius:16px;border:1px solid var(--edge);
+border-radius:var(--radius-lg);border:1px solid var(--edge);
 /* 实色 + 和卡片同一套玻璃风格：用 body 的深底色压住，不用半透明 */
 background:var(--menu-bg,#1b2242);isolation:isolate;
 box-shadow:0 20px 38px -14px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.10);padding:6px;
@@ -379,24 +395,24 @@ transition:max-height .18s ease,opacity .14s,visibility 0s}
 .dd.up .menu{top:auto;bottom:calc(100% + 6px)}
 .dd.up .menu{transform-origin:bottom center}
 @keyframes ddflip{from{opacity:0;transform:translateY(4px)}}
-.dd .menu button{display:block;width:100%;text-align:left;padding:11px 14px;border-radius:11px;
-font-size:14px;background:none;border:0;color:var(--tx);transition:none}
+.dd .menu button{display:block;width:100%;text-align:left;padding:11px 14px;border-radius:var(--radius-xs);
+font-size:var(--fs-md);background:none;border:0;color:var(--tx);transition:none}
 .dd .menu button:active{background:color-mix(in srgb,var(--ac) 22%,transparent)}
 .dd .menu button.on{background:var(--ac);color:var(--on-ac);font-weight:700}
 .dd .menu button.dim{opacity:.4;pointer-events:none}
-.custom-link{flex:none;padding:9px 12px;border-radius:14px;font-size:14px;
+.custom-link{flex:none;padding:9px 12px;border-radius:var(--radius-sm);font-size:var(--fs-md);
 border:1px solid var(--edge);background:transparent;color:var(--tx);white-space:nowrap}
 .custom-link.on{background:var(--ac);border-color:transparent;color:var(--on-ac);font-weight:700}
 .custom-link.dim{opacity:.4;pointer-events:none}
 /* 内联分钟输入框：紧凑，且不做任何过渡动画（打字时不要有动画抖动） */
 
-.cust{display:flex;align-items:center;gap:5px;flex:1 1 auto;min-width:0;font-size:13px;color:var(--mut);white-space:nowrap}
-.cust input{width:100%;min-width:0;padding:9px 6px;border-radius:12px;font-size:14px;text-align:center;
+.cust{display:flex;align-items:center;gap:5px;flex:1 1 auto;min-width:0;font-size:var(--fs-md);color:var(--mut);white-space:nowrap}
+.cust input{width:100%;min-width:0;padding:9px 6px;border-radius:var(--radius-sm);font-size:var(--fs-md);text-align:center;
 border:1px solid var(--edge);background:color-mix(in srgb,var(--glass2) 70%,transparent);color:var(--tx);
 transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
-button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;font-size:15px;font-weight:700}
-#suspendNote{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--warn)}
+button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--radius-lg);font-size:var(--fs-lg);font-weight:700}
+#suspendNote{margin-top:8px;font-size:var(--fs-sm);line-height:1.5;color:var(--warn)}
 </style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.100
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
@@ -553,7 +569,7 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
 
   <!-- 规则来源：下拉选择，一屏只留一行 -->
   <div class="row" style="align-items:center;gap:10px;margin-bottom:8px">
-    <span style="flex:none;font-size:13.5px;color:var(--mut)">规则</span>
+    <span style="flex:none;font-size:var(--fs-md);color:var(--mut)">规则</span>
     <span class="dd" id="srcDd" style="flex:1;min-width:0">
       <button id="srcBtn" data-nc="1">未选择来源</button>
       <div class="menu" id="srcMenu">
@@ -561,10 +577,23 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
         <button data-nc="1" data-src="gkd">GKD</button>
       </div>
     </span>
-    <button class="sm" id="bImp" style="flex:none">导入</button>
+    <button class="sm" data-nc="1" id="bImp" style="flex:none">导入</button>
   </div>
   <div class="mut" id="srcHint" style="margin-bottom:8px"></div>
   <div id="ruleList"></div>
+
+  <!-- 无障碍跳过：同一件事的另一种做法（规则一样，只是谁来点）。
+       以前它是卡片底下虚线隔开的独立分区，看着像两套功能；
+       现在并到规则区里，按钮跟着规则走，不再分成两块。 -->
+  <div id="apkCard" style="margin-top:10px">
+    <div class="mut" id="apkStat" style="margin-bottom:6px">正在读取状态…</div>
+    <div class="btns quad">
+      <button class="sec" data-nc="1" id="apkInstall">安装组件</button>
+      <button class="sec" data-nc="1" id="apkOn">开启无障碍</button>
+      <button class="sec" data-nc="1" id="apkOff">关闭无障碍</button>
+      <button class="sec" data-nc="1" id="apkSync">同步规则</button>
+    </div>
+  </div>
 
   <div class="btns">
     <button class="sec" data-nc="1" id="bAddSub">添加订阅链接</button>
@@ -589,9 +618,12 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
   <!-- 兜底收进一个折叠（无障碍单独成卡，见下方 #apkCard） -->
   <details class="note" style="margin-top:12px"><summary>ⓘ 手势兜底（默认关，只在规则没生效时用）</summary>
     <div class="mut" style="line-height:1.7">
-      靠系统手势点屏幕，只覆盖切前台后 8 秒，默认关闭，只在没网或上面规则没生效时用。
+      靠系统手势点屏幕，只覆盖切前台后 8 秒，默认关闭，只在没网或上面规则没生效时用。<br>
+      和上面的「无障碍组件」、以及李跳跳 / GKD 本体都是同一类方案（<b>谁来点这个「跳过」</b>）：
+      同一时刻只建议开一个，否则同一个按钮被点两次可能点错位置。装过 GKD / 李跳跳本体的，
+      保持那个开着，这里用「开启无障碍」就够了。
       <div class="btns"><button class="sec sm" data-nc="1" id="fdToggle">兜底应用</button>
-        <button class="sec sm" id="bKLog2">最近记录</button></div>
+        <button class="sec sm" data-nc="1" id="bKLog2">最近记录</button></div>
       <div id="fdBody" hidden style="margin-top:8px">
         <input type="text" id="kq" placeholder="搜索应用…" autocapitalize="none" autocomplete="off" spellcheck="false">
         <div class="apps" id="kapps"><div class="mut" style="padding:8px 0">展开后加载</div></div>
@@ -599,26 +631,6 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
       </div>
     </div>
   </details>
-
-<div class="skipimpl" id="apkCard">
-    <div class="skipimpl-hd">用无障碍组件（可选，覆盖更久）</div>
-  <div class="mut" id="apkStat" style="margin-bottom:8px">正在读取状态…</div>
-  <div class="mut" style="line-height:1.6;margin-bottom:6px">
-    装一个独立小 App，靠无障碍服务读屏幕点「跳过」，不受 8 秒限制，覆盖更久。
-    <b>需要你单独授权</b>，模块不会偷偷开。
-  </div>
-  <div class="btns quad">
-    <button class="sec" data-nc="1" id="apkInstall">安装</button>
-    <button class="sec" data-nc="1" id="apkOn">开启无障碍</button>
-    <button class="sec" data-nc="1" id="apkOff">关闭无障碍</button>
-    <button class="sec" data-nc="1" id="apkSync">同步规则</button>
-  </div>
-  <details class="note"><summary>ⓘ 和李跳跳 / GKD 的关系</summary><div class="mut">
-    三者都是「无障碍类」跳过方案，<b>同一时刻只建议开一个</b>，否则同一个「跳过」按钮被点两次可能点错位置。<br>
-    装过 GKD 或李跳跳本体的话：保持那个开着，这里就别开无障碍，只用模块自带的开屏跳过即可。<br>
-    这个 App 只做一件事——匹配到「跳过」类按钮就点掉，不联网、不上传、不读输入框。
-  </div></details>
-</div>
 
 </div>
 
@@ -856,7 +868,7 @@ function askText(title, def){
     const p=document.createElement('div');p.textContent=title;
     const inp=document.createElement('input');inp.type='text';
     inp.value=def||'';inp.maxLength=40;
-    inp.style.cssText='margin-top:10px;width:100%;font:16px/1.4 inherit;padding:10px 12px;border-radius:14px;border:1px solid var(--edge);background:var(--glass);color:var(--tx)';
+    inp.style.cssText='margin-top:10px;width:100%;font:16px/1.4 inherit;padding:10px 12px;border-radius:var(--radius-sm);border:1px solid var(--edge);background:var(--glass);color:var(--tx)';
     box.appendChild(p);box.appendChild(inp);
     $('#modal').classList.add('show');
     setTimeout(()=>{inp.focus();inp.select()},60);
@@ -907,7 +919,7 @@ function askInput(m,ph,def){
     const p=document.createElement('div');p.textContent=m;
     const inp=document.createElement('input');inp.type='number';inp.inputMode='numeric';
     inp.value=def||'';inp.placeholder=ph||'';
-    inp.style.cssText='margin-top:10px;width:100%;font:16px/1.4 inherit;padding:10px 12px;border-radius:14px;border:1px solid var(--edge);background:var(--glass);color:var(--tx)';
+    inp.style.cssText='margin-top:10px;width:100%;font:16px/1.4 inherit;padding:10px 12px;border-radius:var(--radius-sm);border:1px solid var(--edge);background:var(--glass);color:var(--tx)';
     box.appendChild(p);box.appendChild(inp);
     $('#modal').classList.add('show');
     setTimeout(()=>inp.focus(),50);
@@ -917,7 +929,7 @@ function askInput(m,ph,def){
     const submit=()=>{
       const v=inp.value;
       if(check){const msg=check(v);if(msg){const tip=box.querySelector('.ipt-tip')||document.createElement('div');
-        tip.className='ipt-tip mut';tip.style.cssText='margin-top:6px;font-size:12.5px;color:var(--bad)';tip.textContent=msg;
+        tip.className='ipt-tip mut';tip.style.cssText='margin-top:6px;font-size:var(--fs-sm);color:var(--bad)';tip.textContent=msg;
         if(!tip.parentNode)box.appendChild(tip);return}}
       done(v)};
     $('#mok').onclick=submit;
@@ -1164,7 +1176,7 @@ async function loadSources(){
     const isC=r.url?1:0;
     // 说明默认收起：整块标题区都能点开/收起，不只 ⓘ 图标
     return `<div class="row"><div class="srchit" data-src="${r.id}" style="min-width:0;flex:1;${desc?'cursor:pointer':''}">
-        <div>${esc(SRC[r.id]||r.name)}${isC?' <span class="mut" style="font-size:11px">自定义</span>':''}
+        <div>${esc(SRC[r.id]||r.name)}${isC?' <span class="mut" style="font-size:var(--fs-xs)">自定义</span>':''}
           ${desc?`<span class="srci" data-src="${r.id}" style="opacity:.55;margin-left:4px">ⓘ</span>`:''}
         </div>
         ${isC?`<div class="mut ell">${esc(hostOf(r.url))}</div>`:''}
@@ -1175,7 +1187,7 @@ async function loadSources(){
   // 清单里不合法的行（缺名称 / 缺链接等）：也显示出来带删按钮，不然成了删不掉的幽灵条目
   const ghostRows=ghosts.map(b=>{const line=ub64(b),nm=(line.split('|')[0]||'').trim()||line;
     return `<div class="row"><div class="srchit" style="min-width:0;flex:1">
-      <div class="ell">${esc(nm)} <span class="mut" style="font-size:11px">⚠ 名称或链接不完整，无法使用</span></div>
+      <div class="ell">${esc(nm)} <span class="mut" style="font-size:var(--fs-xs)">⚠ 名称或链接不完整，无法使用</span></div>
       <div class="mut ell">${esc(line)}</div></div>
     <button class="sec sm cdel2" data-b="${b}" style="flex:none;margin-left:8px">删</button></div>`}).join('');
   if(ghostRows)$('#src').innerHTML+=ghostRows;
@@ -1672,7 +1684,7 @@ function Picker(o){
     P.total=all.length;
     const list=all.slice(0,P.show);
     if(list.length)$(o.list).classList.add('has-rows');else $(o.list).classList.remove('has-rows');
-    $(o.list).innerHTML=list.map(a=>{const isSys=SYS_SET.has(a.p);return `<div class="row"><div style="min-width:0"><div class="ell">${esc(a.n)}${isSys?' <span style="font-size:11px;opacity:.6">系统</span>':''}</div><div class="mut ell">${esc(a.p)}</div></div>
+    $(o.list).innerHTML=list.map(a=>{const isSys=SYS_SET.has(a.p);return `<div class="row"><div style="min-width:0"><div class="ell">${esc(a.n)}${isSys?' <span style="font-size:var(--fs-xs);opacity:.6">系统</span>':''}</div><div class="mut ell">${esc(a.p)}</div></div>
       <label class="sw"><input type="checkbox" data-p="${esc(a.p)}" ${P.set.has(a.p)?'checked':''}><i></i></label></div>`}).join('')+
       (all.length>P.show?`<div class="btns"><button class="sec more">显示更多（还有 ${all.length-P.show} 个）</button></div>`:'')||'<div class="mut" style="padding:8px 0">没有匹配的应用</div>';
   };
@@ -1753,7 +1765,7 @@ async function loadApps(){
   }catch(e){}
   if(!hadCache){
     const skel='<div class="mut" style="padding:8px 0">正在读取应用列表…（机型应用多时要几秒）</div>'+
-      Array(6).fill('<div class="row" style="opacity:.45"><div style="min-width:0;flex:1"><div class="ell" style="height:14px;width:42%;border-radius:7px;background:currentColor;opacity:.25"></div><div class="mut ell" style="height:11px;width:62%;margin-top:6px;border-radius:6px;background:currentColor;opacity:.15"></div></div></div>').join('');
+      Array(6).fill('<div class="row" style="opacity:.45"><div style="min-width:0;flex:1"><div class="ell" style="height:14px;width:42%;border-radius:var(--radius-xs);background:currentColor;opacity:.25"></div><div class="mut ell" style="height:11px;width:62%;margin-top:6px;border-radius:var(--radius-xs);background:currentColor;opacity:.15"></div></div></div>').join('');
     for(const t of ['#apps','#mapps','#kapps']){const el=$(t);if(el)el.classList.remove('has-rows');el.innerHTML=skel}await tick();
   }
   try{
@@ -2636,7 +2648,7 @@ function paintSplash(){
   const rest=sorted.length-list.length;
   box.innerHTML=list.length?list.map(x=>`<div class="row"><div style="min-width:0"><div class="ell">${esc(NAME[x.p]||BUILTIN_NAMES[x.p]||x.p)}</div>
     <div class="mut ell">${esc(x.r)}</div></div>
-    ${x.st==='未安装'?'<span class="mut" style="font-size:12px;flex:none">未安装</span>':`<button class="sec sm" data-p="${esc(x.p)}" data-r="${esc(x.r)}" data-st="${esc(x.st)}">${x.st==='已锁定'||x.st==='已锁定·弱'?'解除':'锁定'}</button>`}</div>`).join('')
+    ${x.st==='未安装'?'<span class="mut" style="font-size:var(--fs-sm);flex:none">未安装</span>':`<button class="sec sm" data-p="${esc(x.p)}" data-r="${esc(x.r)}" data-st="${esc(x.st)}">${x.st==='已锁定'||x.st==='已锁定·弱'?'解除':'锁定'}</button>`}</div>`).join('')
     +(rest>0?`<div class="btns"><button class="sec more" id="splMore">显示更多（还有 ${rest} 条）</button></div>`:'')
     :'<div class="mut" style="padding:8px 0">暂无规则</div>';
   if(list.length)box.classList.add('has-rows');else box.classList.remove('has-rows');
