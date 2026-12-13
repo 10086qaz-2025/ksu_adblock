@@ -53,6 +53,7 @@ html[data-skin="aurora"]{--tab-bg:linear-gradient(140deg,rgba(40,44,62,.92),rgba
   --m3-warn-container:#FFF3DF; --m3-on-warn-container:#4A2F00;
   --m3-card-border:color-mix(in srgb,var(--m3-outline-var) 55%,transparent);
   --m3-card-shadow:0 1px 2px rgba(20,19,24,.04);
+  --card-bg:#FFFFFF; --card-bd:var(--m3-card-border); --card-sh:var(--m3-card-shadow);
 }
 /* ---------- m3 · 深色 ---------- */
 @media(prefers-color-scheme:dark){
@@ -72,6 +73,7 @@ html[data-skin="aurora"]{--tab-bg:linear-gradient(140deg,rgba(40,44,62,.92),rgba
   --m3-warn-container:#3E2E14; --m3-on-warn-container:#F3C27A;
   --m3-card-border:color-mix(in srgb,var(--m3-outline-var) 42%,transparent);
   --m3-card-shadow:0 1px 3px rgba(0,0,0,.24);
+  --card-bg:#211F26; --card-bd:var(--m3-card-border); --card-sh:var(--m3-card-shadow);
 }
 }
 /* ---------- neutral · 浅色 ---------- */
@@ -92,6 +94,7 @@ html[data-skin="neutral"]{
   --m3-warn-container:#FFF3DF; --m3-on-warn-container:#4A2F00;
   --m3-card-border:color-mix(in srgb,var(--m3-outline-var) 70%,transparent);
   --m3-card-shadow:0 1px 2px rgba(24,24,27,.05);
+  --card-bg:#FFFFFF; --card-bd:var(--m3-card-border); --card-sh:var(--m3-card-shadow);
 }
 @media(prefers-color-scheme:dark){
 html[data-skin="neutral"]{
@@ -110,6 +113,7 @@ html[data-skin="neutral"]{
   --m3-warn-container:#3E2E14; --m3-on-warn-container:#F3C27A;
   --m3-card-border:color-mix(in srgb,var(--m3-outline-var) 60%,transparent);
   --m3-card-shadow:0 1px 3px rgba(0,0,0,.30);
+  --card-bg:#1A1A1E; --card-bd:var(--m3-card-border); --card-sh:var(--m3-card-shadow);
 }
 }
 /* ---------- aurora（原配色，保留不动）· 深色 ---------- */
@@ -121,6 +125,17 @@ html[data-skin="aurora"]{
   --tx:#f5f7ff; --mut:rgba(235,240,255,.68);
   --ac:#6fb1ff; --ok:#5ee6a0; --bad:#ff7a8a; --warn:#ffc760;
   --shadow:rgba(0,0,0,.40);
+  /* aurora 也必须重置 m3 那组令牌：`:root` 始终匹配 <html>，
+     m3 的 --m3-surface:#FFFFFF 会泄漏过来，把 aurora 的玻璃卡片冲成纯白，
+     白底 + 白色半透明按钮 = 按钮像不存在（实机截图就是这个）。 */
+  --m3-surface:transparent;
+  --m3-surface-high:rgba(255,255,255,.14);
+  --m3-outline-var:rgba(255,255,255,.26);
+  --m3-card-border:var(--edge);
+  --m3-card-shadow:0 10px 26px -10px var(--shadow),inset 0 1px 0 rgba(255,255,255,.5);
+  --card-bg:linear-gradient(140deg,var(--glass2),var(--glass));
+  --card-bd:var(--edge);
+  --card-sh:0 10px 26px -10px var(--shadow),inset 0 1px 0 rgba(255,255,255,.5),inset 0 -1px 0 rgba(255,255,255,.08);
 }
 @media(prefers-color-scheme:light){
 html[data-skin="aurora"]{
@@ -131,6 +146,20 @@ html[data-skin="aurora"]{
   --tx:#10162b; --mut:rgba(30,40,70,.64);
   --ac:#1d6bff; --ok:#0e9f5b; --bad:#e03352; --warn:#b45309;
   --shadow:rgba(60,80,140,.28);
+  /* 浅色下 m3 令牌同样要跟着变，否则卡片还是白底、边框/阴影也错 */
+  --m3-surface:transparent;
+  --m3-surface-high:rgba(255,255,255,.72);
+  --m3-outline-var:rgba(255,255,255,.95);
+  --m3-card-border:var(--edge);
+  --m3-card-shadow:0 10px 26px -10px var(--shadow),inset 0 1px 0 rgba(255,255,255,.75);
+  --card-bg:linear-gradient(140deg,var(--glass2),var(--glass));
+  --card-bd:var(--edge);
+  --card-sh:0 12px 30px -12px var(--shadow),inset 0 1px 0 rgba(255,255,255,.95);
+  /* 底部导航：浅色主题必须是浅色玻璃（以前只有深色那套，浅色下一片黑） */
+  --tab-bg:linear-gradient(140deg,rgba(255,255,255,.90),rgba(248,250,255,.95));
+  --tab-bd:rgba(60,80,140,.18);
+  --tab-ind:linear-gradient(180deg,rgba(255,255,255,.95),rgba(236,242,255,.80));
+  --tab-ind-bd:rgba(60,80,140,.16);
 }
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -161,15 +190,15 @@ h1{font-size:21px;margin:4px 2px 14px;letter-spacing:.01em}
 #skinDd .menu button.on{background:var(--ac);color:#fff;font-weight:700}
 h2{font-size:13px;letter-spacing:.08em;color:var(--mut);margin:0 0 10px;font-weight:600}
 .card{position:relative;margin-bottom:12px;padding:18px;border-radius:var(--radius);
-background:var(--m3-surface,var(--glass2));border:1px solid var(--m3-card-border,var(--edge));
-box-shadow:var(--m3-card-shadow,0 10px 26px -10px var(--shadow))}
+background:var(--card-bg);border:1px solid var(--card-bd);box-shadow:var(--card-sh)}
 /* 输入时关闭卡片模糊：backdrop-filter 会在每次按键重绘时重算，是打字卡的主因 */
 .card:focus-within{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 /* M3 不使用玻璃反光层；仅在极光主题保留 */
 html[data-skin="aurora"] .card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
 background:linear-gradient(125deg,rgba(255,255,255,.30),rgba(255,255,255,0) 38%)}
 .card>*{position:relative}
-@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.card{background:var(--glass2)}}
+/* 卡片已改为各主题显式 --card-bg（不再靠 backdrop-filter），
+   所以不需要「不支持模糊就换底色」的兜底 —— 那条兜底会把白卡冲成灰紫。 */
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0}
 .row+.row{border-top:1px solid color-mix(in srgb,var(--edge) 55%,transparent)}
 .big{font-size:30px;font-weight:700;line-height:1.1}.mut{color:var(--mut);font-size:13px}
@@ -249,7 +278,7 @@ animation:pop .14s ease-out}
 #mmsg{white-space:pre-line}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
 
-body{padding-bottom:calc(118px + env(safe-area-inset-bottom))}
+body{padding-bottom:calc(128px + env(safe-area-inset-bottom))}
 .brand{font-size:13px;font-weight:600;color:var(--mut);letter-spacing:.04em;margin:2px 4px 0}
 h1#ttl{font-size:34px;line-height:1.15;font-weight:800;letter-spacing:.01em;margin:2px 4px 16px}
 .tab{display:none;isolation:isolate}
@@ -297,6 +326,9 @@ background-size:200% 100%;animation:shimmer 1.2s linear infinite}
 .row.hl{animation:rowhl 2.8s ease-out;border-radius:14px}
 /* 临时暂停：独立小分区，弱于主按钮，避免首页一堆同级按钮 */
 .btns.two button{flex:1 1 0;min-width:0;padding:10px 6px;font-size:13.5px;white-space:nowrap;letter-spacing:-.2px}
+/* 4 个按钮排成 2×2：flex-wrap 折成 3+1 会看着错位（实机截图里就歪了） */
+.btns.quad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.btns.quad>button{width:100%;padding:10px 6px;font-size:13.5px;letter-spacing:-.2px}
 .btns.three button{flex:1 1 0;min-width:0;padding:10px 4px;font-size:13px;white-space:nowrap;
 letter-spacing:-.2px}
 .susp{margin-top:14px;padding:12px 12px 10px;border-radius:18px;border:1px solid color-mix(in srgb,var(--edge) 70%,transparent);
@@ -340,7 +372,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;font-size:15px;font-weight:700}
 #suspendNote{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.99
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.100
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="外观">🎨</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -547,10 +579,10 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
     装一个独立小 App，靠无障碍服务读屏幕点「跳过」，覆盖比上面兜底更广（不限 8 秒）。
     <b>需要你单独授权</b>，模块不会偷偷开。
   </div>
-  <div class="btns">
+  <div class="btns quad">
     <button class="sec" data-nc="1" id="apkInstall">安装</button>
     <button class="sec" data-nc="1" id="apkOn">开启无障碍</button>
-    <button class="sec" data-nc="1" id="apkOff">关闭</button>
+    <button class="sec" data-nc="1" id="apkOff">关闭无障碍</button>
     <button class="sec" data-nc="1" id="apkSync">同步规则</button>
   </div>
   <details class="note"><summary>ⓘ 和李跳跳 / GKD 的关系</summary><div class="mut">
@@ -1990,7 +2022,8 @@ function rulesRender(){
   }
   const box=$('#ruleList');
   if(!box)return;
-  if(!RULESET.length){box.innerHTML='<div class="mut" style="margin:8px 0">还没有任何规则。</div>';return}
+  // 无规则时列表留空：文案由上面的 #srcHint 统一说，避免同一屏出现两句「还没有规则」
+  if(!RULESET.length){box.innerHTML='';return}
   box.innerHTML=RULESET.map(r=>{
     const other = CURSRC && r.src!==CURSRC;      // 非当前来源：灰掉，说明不生效
     const cls = (!r.on||other)?'ruleitem off':'ruleitem';
@@ -2373,7 +2406,9 @@ async function apkRefresh(){
   if(k.moduleoff==='1') t += ' · 模块已暂停，APK 同时停手';
   if(cf) t += '\n⚠ 检测到同类无障碍应用（GKD/李跳跳），建议只保留一个';
   el.textContent=t;
-  el.style.color = cf?'#ffc760':(en?'#5ee6a0':'');
+  // 用主题变量，别硬编码颜色：以前写死 #ffc760（深色用的浅黄），
+  // 在浅色白卡上几乎看不清（实机截图里那行黄字就是它）。
+  el.style.color = cf?'var(--warn)':(en?'var(--ok)':'');
 }
 $('#apkInstall')&&($('#apkInstall').onclick=e=>busy(e.currentTarget,async()=>{
   const r=(await exec(`${APK} install`,90000)).trim();
