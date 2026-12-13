@@ -8,7 +8,7 @@ ilog() { echo "[$(date '+%F %T')] $*" >> "$_ILOG" 2>/dev/null; }
 ilog "=== 开始安装 v3.9.98 ==="
 ilog "MODPATH=$MODPATH KSU=$KSU APATCH=$APATCH MAGISK=$MAGISK_VER"
 ui_print "========================================"
-ui_print " 净网 · 去广告  v3.9.101"
+ui_print " 净网 · 去广告  v3.9.102"
 ui_print " 一站式：域名拦截 + 开屏跳过 + 缓存锁定"
 ui_print "        + 系统监控屏蔽 + 组件上传拦截"
 ui_print ""
