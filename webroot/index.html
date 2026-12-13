@@ -186,7 +186,9 @@ h1{font-size:21px;margin:4px 2px 14px;letter-spacing:.01em}
    菜单会从按钮左边缘往右铺 184px，右边直接顶出屏幕（360px 宽的机器整页横向滚动） */
 #skinDd .menu{display:none;position:absolute;left:auto;right:0;top:36px;z-index:60;padding:6px;
   border-radius:14px;background:var(--menu-bg);border:1px solid var(--edge);box-shadow:0 12px 30px -10px var(--shadow)}
-#skinDd.open .menu{display:block}
+/* 和 .dd 的下拉保持同一套观感：圆角/阴影/内边距一致，选中项用 --on-ac 前景 */
+#skinDd.open .menu{display:block;animation:ddpop .13s ease-out}
+@keyframes ddpop{from{opacity:0;transform:translateY(-4px)}}
 #skinDd .menu .skinhead{font-size:11px;color:var(--mut);padding:7px 10px 3px;letter-spacing:.06em}
 #skinDd .menu button{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:10px;font-size:13.5px;
   background:none;border:0;color:var(--tx);box-shadow:none}
@@ -342,6 +344,10 @@ letter-spacing:-.2px}
 background:color-mix(in srgb,var(--glass) 60%,transparent)}
 /* 开屏卡内的二级分区（无障碍组件）：虚线分隔，视觉上比卡片弱一级，不再单独占一张卡 */
 .skipimpl{margin-top:14px;padding-top:12px;border-top:1px dashed color-mix(in srgb,var(--edge) 70%,transparent)}
+/* 导入/订阅面板出现得太突然（用户说「李跳跳的弹窗有点突兀」）：
+   给它和下拉框同一套 140ms 淡入+上移，和整页风格统一 */
+#jtjBox,#subBox{animation:panelIn .16s ease-out}
+@keyframes panelIn{from{opacity:0;transform:translateY(-4px)}}
 .skipimpl-hd{font-size:13px;font-weight:700;color:var(--mut);letter-spacing:.02em;margin-bottom:6px}
 .susp-hd{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:14px;font-weight:600}
 .susp-row{display:flex;gap:8px;align-items:stretch}
@@ -362,8 +368,17 @@ border-radius:16px;border:1px solid var(--edge);
 background:var(--menu-bg,#1b2242);isolation:isolate;
 box-shadow:0 20px 38px -14px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.10);padding:6px;
 max-height:0;overflow:hidden;opacity:0;pointer-events:none;
-transition:max-height .18s ease,opacity .14s}
-.dd.open .menu{max-height:260px;opacity:1;pointer-events:auto;overflow:auto}
+/* visibility 必须跟着收：max-height:0 只压内容高度，padding 6×2 + border 1×2
+   仍会画出一个 14px 的空胶囊（实机截图里下拉按钮下方就多一截空壳，很突兀） */
+visibility:hidden;
+transition:max-height .18s ease,opacity .14s,visibility 0s linear .18s}
+.dd.open .menu{max-height:260px;opacity:1;pointer-events:auto;overflow:auto;visibility:visible;
+transition:max-height .18s ease,opacity .14s,visibility 0s}
+/* 靠近屏幕底部的下拉（首页「暂停时长」就在底栏上方）往下展开会被底栏挡住，
+   225px 的菜单只露出第一项。空间不够时改成向上翻，并让菜单贴住按钮下沿对齐。 */
+.dd.up .menu{top:auto;bottom:calc(100% + 6px)}
+.dd.up .menu{transform-origin:bottom center}
+@keyframes ddflip{from{opacity:0;transform:translateY(4px)}}
 .dd .menu button{display:block;width:100%;text-align:left;padding:11px 14px;border-radius:11px;
 font-size:14px;background:none;border:0;color:var(--tx);transition:none}
 .dd .menu button:active{background:color-mix(in srgb,var(--ac) 22%,transparent)}
@@ -1080,7 +1095,7 @@ async function refresh(){
   HOMEK=k;
   // 缓存到本地：下次打开先显示这些数字，再后台刷新
   try{localStorage.setItem('ksu_home_cache',JSON.stringify(k))}catch(e){}
-  $('#rules').textContent=Number(k.rules||0).toLocaleString();$('#tEn').checked=k.enabled==='1';
+  countUp($('#rules'),k.rules);$('#tEn').checked=k.enabled==='1';
   if(F.auto&&$('#tAuto'))$('#tAuto').checked=k.auto==='1';
   $('#upd').textContent='上次更新：'+(k.updated==='never'||!k.updated?'从未':k.updated);
   const live=Number(k.live||0);
@@ -1482,7 +1497,10 @@ function suspApply(m,remember){
   }catch(e){}
   suspSetUI();
 
-  btn.addEventListener('click',()=>{dd.classList.toggle('open')});
+  btn.addEventListener('click',()=>{
+    if(dd.classList.contains('open')){dd.classList.remove('open');return}
+    dd.classList.add('open'); ddAutoFlip(dd);
+  });
   menu.addEventListener('click',ev=>{
     const b=ev.target.closest('button[data-m]');
     if(!b||b.classList.contains('dim'))return;
@@ -1955,13 +1973,49 @@ async function loadStats(){
   const days={};dy.split('\n').forEach(l=>{const p=l.trim().split(/\s+/);if(p[0])days[p[0]]=Number(p[1])||0});
   paintStats(kk,days);
 }
+// 数字滚动：只在「值变了」时跑，单次 rAF、450ms、缓出。
+// 主页的「已拦截域名数」每次刷新都在跳，直接赋值会一闪而过；
+// 用动画能看出涨了多少，又不额外占线程（不 setInterval、不逐帧改布局）。
+const _numAnim={};
+function countUp(el,to){
+  if(!el)return;
+  const dst=Number(to)||0;
+  // 尊重系统「减少动态效果」：直接落到终值
+  if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    el.textContent=dst.toLocaleString();return;
+  }
+  const cur=Number(String(el.textContent).replace(/[^0-9]/g,''))||0;
+  if(cur===dst){el.textContent=dst.toLocaleString();return}
+  // 只在「变大」时滚动。变小时（关源、换组合后规则回落）必须立刻显示真值：
+  // 滚动过程中数字是中间态，比真实值偏大，用户会以为规则没降下去。
+  if(dst<cur){el.textContent=dst.toLocaleString();return}
+  const key=el.id||(el.dataset.k||'');
+  if(_numAnim[key])cancelAnimationFrame(_numAnim[key]);
+  const t0=performance.now(), dur=450, from=cur, diff=dst-from;
+  if(!diff){el.textContent=dst.toLocaleString();return}
+  const step=t=>{
+    const p=Math.min(1,(t-t0)/dur);
+    const e=1-Math.pow(1-p,3);                 // easeOutCubic
+    el.textContent=Math.round(from+diff*e).toLocaleString();
+    if(p<1)_numAnim[key]=requestAnimationFrame(step);
+    else {el.textContent=dst.toLocaleString();delete _numAnim[key]}
+  };
+  _numAnim[key]=requestAnimationFrame(step);
+}
 function paintStats(k,days){
-  $('#stTotal').textContent=fmt(k.total);$('#stToday').textContent=fmt(k.today);$('#stSkip').textContent=fmt(k.skips);
+  // 用滚动数字代替直接赋值：数值有涨落时能看出来，且只在变化时动
+  countUp($('#stTotal'),k.total);countUp($('#stToday'),k.today);countUp($('#stSkip'),k.skips);
   const arr=[];for(let i=6;i>=0;i--){const d=new Date(Date.now()-i*864e5);arr.push({n:days[dayKey(d)]||0,w:i===0?'今':DOW[d.getDay()]})}
   const mx=Math.max(1,...arr.map(x=>x.n));
   const bars=$('#stBars');
   if(bars)bars.classList.remove('wait');
-  bars.innerHTML=arr.map((x,i)=>`<div class="col"><div class="v">${x.n?fmt(x.n):''}</div><div class="track"><div class="b${i===6?' now':''}" style="height:${Math.max(4,Math.round(x.n/mx*100))}%"></div></div><div class="w">${x.w}</div></div>`).join('');
+  // 先以 0 高度渲染，再在下一帧赋真实高度：CSS 的 height transition 才有起点，
+  // 否则 innerHTML 一次性建好元素，高度直接是终值，柱子「唰」地出现、没有生长感
+  const bars2=arr.map((x,i)=>`<div class="col"><div class="v">${x.n?fmt(x.n):''}</div><div class="track"><div class="b${i===6?' now':''}" data-h="${Math.max(4,Math.round(x.n/mx*100))}" style="height:0%"></div></div><div class="w">${x.w}</div></div>`).join('');
+  bars.innerHTML=bars2;
+  requestAnimationFrame(()=>{requestAnimationFrame(()=>{
+    bars.querySelectorAll('.b').forEach(el=>{el.style.height=(el.dataset.h||4)+'%'});
+  })});
   // ipt 还没查到时不要武断说「不可用」：以前缓存/首帧没有该字段就误报红字
   const note=$('#stNote');
   if(note){
@@ -2091,11 +2145,29 @@ $('#bKLog2')&&($('#bKLog2').onclick=e=>busy(e.currentTarget,async()=>{
   p.scrollIntoView({block:'nearest'});
 }));
 
+// 下拉统一行为：打开时判断下方空间够不够，不够就向上展开。
+// 首页「暂停时长」在底栏正上方，往下展开会被底栏整块盖住（只露出第一项）。
+function ddAutoFlip(dd){
+  const menu=dd.querySelector('.menu'); if(!menu)return;
+  dd.classList.remove('up');
+  // 先量一次「向下」时的自然高度：临时放开高度限制
+  const cs=getComputedStyle(menu);
+  const prevMax=menu.style.maxHeight, prevVis=menu.style.visibility;
+  menu.style.visibility='hidden'; menu.style.maxHeight='none';
+  const h=menu.getBoundingClientRect().height || 0;
+  menu.style.maxHeight=prevMax; menu.style.visibility=prevVis;
+  const r=dd.getBoundingClientRect();
+  const spaceBelow=window.innerHeight - r.bottom - 8;
+  const spaceAbove=r.top - 8;
+  // 下方放不下整张菜单、且上方更宽裕 → 向上翻
+  if(h>spaceBelow && spaceAbove>spaceBelow) dd.classList.add('up');
+}
+
 // 来源：下拉选择（一屏一行，替代原来的两个平铺按钮）
 (function(){
   const dd=$('#srcDd'), btn=$('#srcBtn'), menu=$('#srcMenu');
   if(!dd||!btn)return;
-  btn.onclick=()=>dd.classList.toggle('open');
+  btn.onclick=()=>{dd.classList.contains('open')?dd.classList.remove('open'):(dd.classList.add('open'),ddAutoFlip(dd))};
   document.addEventListener('click',ev=>{if(!dd.contains(ev.target))dd.classList.remove('open')});
   menu.addEventListener('click',async ev=>{
     const b=ev.target.closest('[data-src]'); if(!b)return;
@@ -2903,7 +2975,7 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
     // 用缓存先画一帧（只用真实存在的元素：rules / pill / tEn / tAuto / upd / warn）
     try{
       const k=HOMEK;
-      const $r=$('#rules');if($r)$r.textContent=fmt(k.rules);
+      const $r=$('#rules');if($r)countUp($r,k.rules);
       // 状态胶囊要和 refresh() 用同一套判断（关闭 > 暂停 > 生效 > 待挂载），
       // 否则暂停/关闭时首帧会先显示「已生效」再跳变
       const $p=$('#pill');
