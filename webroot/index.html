@@ -42,7 +42,7 @@ html[data-skin="aurora"]{--tab-bg:linear-gradient(140deg,rgba(40,44,62,.92),rgba
   --glass:#F0EDF5; --glass2:#EAE6EF;
   --edge:#CAC4D0;
   --tx:#201E25; --mut:#645F6C;
-  --ac:#65558F; --ok:#386A4C; --bad:#B3261E; --warn:#835516;
+  --ac:#65558F; --on-ac:#FFFFFF; --ok:#386A4C; --bad:#B3261E; --warn:#835516;
   --shadow:rgba(20,19,24,.10);
   /* M3 语义色（新样式用） */
   --m3-bg:#F9F7FC; --m3-surface:#FFFFFF; --m3-surface-high:#EAE6EF;
@@ -63,7 +63,7 @@ html[data-skin="aurora"]{--tab-bg:linear-gradient(140deg,rgba(40,44,62,.92),rgba
   --glass:#211F26; --glass2:#2B2931;
   --edge:#49454F;
   --tx:#E8E2EC; --mut:#CAC4D0;
-  --ac:#D0BCFF; --ok:#9ED5AF; --bad:#F2B8B5; --warn:#F3C27A;
+  --ac:#D0BCFF; --on-ac:#25134B; --ok:#9ED5AF; --bad:#F2B8B5; --warn:#F3C27A;
   --shadow:rgba(0,0,0,.30);
   --m3-bg:#141318; --m3-surface:#211F26; --m3-surface-high:#2B2931;
   --m3-on:#E8E2EC; --m3-on-var:#CAC4D0; --m3-outline:#938F99; --m3-outline-var:#49454F;
@@ -84,7 +84,7 @@ html[data-skin="neutral"]{
   --glass:#F5F5F7; --glass2:#EFEFF2;
   --edge:#E3E3E8;
   --tx:#18181b; --mut:#5F6368;
-  --ac:#202124; --ok:#0A8F5B; --bad:#B3261E; --warn:#835516;
+  --ac:#202124; --on-ac:#FFFFFF; --ok:#0A8F5B; --bad:#B3261E; --warn:#835516;
   --shadow:rgba(24,24,27,.10);
   --m3-bg:#FFFFFF; --m3-surface:#FFFFFF; --m3-surface-high:#EFEFF2;
   --m3-on:#18181b; --m3-on-var:#5F6368; --m3-outline:#8E8E93; --m3-outline-var:#E3E3E8;
@@ -103,7 +103,7 @@ html[data-skin="neutral"]{
   --glass:#1A1A1E; --glass2:#242429;
   --edge:#33353B;
   --tx:#F4F5F7; --mut:#A1A1AA;
-  --ac:#E8EAED; --ok:#9ED5AF; --bad:#F2B8B5; --warn:#F3C27A;
+  --ac:#E8EAED; --on-ac:#141518; --ok:#9ED5AF; --bad:#F2B8B5; --warn:#F3C27A;
   --shadow:rgba(0,0,0,.40);
   --m3-bg:#0E0E10; --m3-surface:#1A1A1E; --m3-surface-high:#242429;
   --m3-on:#F4F5F7; --m3-on-var:#A1A1AA; --m3-outline:#6E6E76; --m3-outline-var:#33353B;
@@ -123,7 +123,7 @@ html[data-skin="aurora"]{
   --panel:#1b2242; --menu-bg:#1b2242;
   --glass:rgba(255,255,255,.10); --glass2:rgba(255,255,255,.20); --edge:rgba(255,255,255,.26);
   --tx:#f5f7ff; --mut:rgba(235,240,255,.68);
-  --ac:#6fb1ff; --ok:#5ee6a0; --bad:#ff7a8a; --warn:#ffc760;
+  --ac:#6fb1ff; --on-ac:#0a0f26; --ok:#5ee6a0; --bad:#ff7a8a; --warn:#ffc760;
   --shadow:rgba(0,0,0,.40);
   /* aurora 也必须重置 m3 那组令牌：`:root` 始终匹配 <html>，
      m3 的 --m3-surface:#FFFFFF 会泄漏过来，把 aurora 的玻璃卡片冲成纯白，
@@ -144,7 +144,7 @@ html[data-skin="aurora"]{
   --panel:#f7f9ff; --menu-bg:#ffffff;
   --glass:rgba(255,255,255,.46); --glass2:rgba(255,255,255,.72); --edge:rgba(255,255,255,.95);
   --tx:#10162b; --mut:rgba(30,40,70,.64);
-  --ac:#1d6bff; --ok:#0e9f5b; --bad:#e03352; --warn:#b45309;
+  --ac:#1d6bff; --on-ac:#FFFFFF; --ok:#0e9f5b; --bad:#e03352; --warn:#b45309;
   --shadow:rgba(60,80,140,.28);
   /* 浅色下 m3 令牌同样要跟着变，否则卡片还是白底、边框/阴影也错 */
   --m3-surface:transparent;
@@ -176,18 +176,22 @@ radial-gradient(60vmax 60vmax at -5% 105%,var(--b3),transparent 60%),linear-grad
 h1{font-size:21px;margin:4px 2px 14px;letter-spacing:.01em}
 /* 主题切换：只换 CSS 变量，不改任何布局 */
 .brand{position:relative}
-.skinbtn{width:30px;height:30px;padding:0;border-radius:9px;font-size:14px;line-height:1;
-  background:var(--glass);border:1px solid var(--edge);color:var(--tx);cursor:pointer;flex:none}
+/* 原来是 30×30 的 🎨 图标，改成中文「主题」后要自适应宽度，否则文字被裁 */
+.skinbtn{height:30px;min-width:30px;padding:0 10px;border-radius:9px;font-size:13px;line-height:1;
+  background:var(--glass);border:1px solid var(--edge);color:var(--tx);cursor:pointer;flex:none;
+  display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
 .skinbtn:active{background:var(--glass2)}
 #skinDd{position:relative;display:inline-block}
-#skinDd .menu{display:none;position:absolute;right:0;top:36px;z-index:60;padding:6px;
+/* left:auto 必须显式写：下面通用的 .dd .menu{left:0;right:0} 也会命中这里，
+   菜单会从按钮左边缘往右铺 184px，右边直接顶出屏幕（360px 宽的机器整页横向滚动） */
+#skinDd .menu{display:none;position:absolute;left:auto;right:0;top:36px;z-index:60;padding:6px;
   border-radius:14px;background:var(--menu-bg);border:1px solid var(--edge);box-shadow:0 12px 30px -10px var(--shadow)}
 #skinDd.open .menu{display:block}
 #skinDd .menu .skinhead{font-size:11px;color:var(--mut);padding:7px 10px 3px;letter-spacing:.06em}
 #skinDd .menu button{display:block;width:100%;text-align:left;padding:9px 12px;border-radius:10px;font-size:13.5px;
   background:none;border:0;color:var(--tx);box-shadow:none}
 #skinDd .menu button:active{background:color-mix(in srgb,var(--ac) 20%,transparent)}
-#skinDd .menu button.on{background:var(--ac);color:#fff;font-weight:700}
+#skinDd .menu button.on{background:var(--ac);color:var(--on-ac);font-weight:700}
 h2{font-size:13px;letter-spacing:.08em;color:var(--mut);margin:0 0 10px;font-weight:600}
 .card{position:relative;margin-bottom:12px;padding:18px;border-radius:var(--radius);
 background:var(--card-bg);border:1px solid var(--card-bd);box-shadow:var(--card-sh)}
@@ -208,13 +212,13 @@ background:linear-gradient(125deg,rgba(255,255,255,.30),rgba(255,255,255,0) 38%)
 /* 关键：flex 子项默认可被压缩，按钮文字会被挤到显示不全。
    设为不压缩，放不下时整体换行（用户反馈"字体显示不完全"） */
 .btns>button{flex:none;white-space:nowrap;max-width:100%}
-button{font:inherit;font-weight:600;color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:16px;padding:10px 16px;cursor:pointer;
+button{font:inherit;font-weight:600;color:var(--on-ac);border:1px solid rgba(255,255,255,.4);border-radius:16px;padding:10px 16px;cursor:pointer;
 background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 78%,#fff),var(--ac));
 box-shadow:0 8px 18px -8px var(--ac),inset 0 1px 0 rgba(255,255,255,.6);
 touch-action:manipulation;user-select:none;-webkit-user-select:none}
 
 button.sec{background:var(--glass);color:var(--tx);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
-button.sec.on{background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 78%,#fff),var(--ac));color:#fff;box-shadow:0 8px 18px -8px var(--ac),inset 0 1px 0 rgba(255,255,255,.6)}
+button.sec.on{background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 78%,#fff),var(--ac));color:var(--on-ac);box-shadow:0 8px 18px -8px var(--ac),inset 0 1px 0 rgba(255,255,255,.6)}
 button.sm{padding:6px 12px;font-size:13px;border-radius:12px;flex:none}
 button.busy,button:disabled{opacity:.6;pointer-events:none}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -240,7 +244,10 @@ pre{margin:10px 0 0;white-space:pre-wrap;font:12px/1.4 ui-monospace,monospace;co
 /* 只有真正有列表时才限高；只有一行"加载中"时不要撑出 300px 空白（用户反馈应用页长空白） */
 .apps.has-rows{max-height:300px;overflow:auto}
 .ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#bad{display:none;margin-bottom:12px;padding:12px 14px;border-radius:18px;background:var(--bad);color:#fff}
+/* overflow-wrap:anywhere：提示里有 `sh /data/adb/modules/...` 这种超长不可断的路径，
+   不加的话在 360px 宽的机器上会把整页撑出横向滚动条 */
+#bad{display:none;margin-bottom:12px;padding:12px 14px;border-radius:18px;background:var(--bad);color:#fff;
+  overflow-wrap:anywhere;word-break:break-word}
 #toast{position:fixed;left:50%;bottom:calc(118px + env(safe-area-inset-bottom));z-index:70;max-width:90vw;text-align:center;
 padding:13px 22px;border-radius:20px;border:1px solid rgba(127,132,152,.5);color:#fff;font-size:15px;font-weight:600;
 line-height:1.4;
@@ -333,6 +340,9 @@ background-size:200% 100%;animation:shimmer 1.2s linear infinite}
 letter-spacing:-.2px}
 .susp{margin-top:14px;padding:12px 12px 10px;border-radius:18px;border:1px solid color-mix(in srgb,var(--edge) 70%,transparent);
 background:color-mix(in srgb,var(--glass) 60%,transparent)}
+/* 开屏卡内的二级分区（无障碍组件）：虚线分隔，视觉上比卡片弱一级，不再单独占一张卡 */
+.skipimpl{margin-top:14px;padding-top:12px;border-top:1px dashed color-mix(in srgb,var(--edge) 70%,transparent)}
+.skipimpl-hd{font-size:13px;font-weight:700;color:var(--mut);letter-spacing:.02em;margin-bottom:6px}
 .susp-hd{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:14px;font-weight:600}
 .susp-row{display:flex;gap:8px;align-items:stretch}
 /* 时长：站内下拉（胶囊 + 浮层），不用原生 select —— 原生列表和玻璃风格不搭 */
@@ -357,11 +367,11 @@ transition:max-height .18s ease,opacity .14s}
 .dd .menu button{display:block;width:100%;text-align:left;padding:11px 14px;border-radius:11px;
 font-size:14px;background:none;border:0;color:var(--tx);transition:none}
 .dd .menu button:active{background:color-mix(in srgb,var(--ac) 22%,transparent)}
-.dd .menu button.on{background:var(--ac);color:#fff;font-weight:700}
+.dd .menu button.on{background:var(--ac);color:var(--on-ac);font-weight:700}
 .dd .menu button.dim{opacity:.4;pointer-events:none}
 .custom-link{flex:none;padding:9px 12px;border-radius:14px;font-size:14px;
 border:1px solid var(--edge);background:transparent;color:var(--tx);white-space:nowrap}
-.custom-link.on{background:var(--ac);border-color:transparent;color:#fff;font-weight:700}
+.custom-link.on{background:var(--ac);border-color:transparent;color:var(--on-ac);font-weight:700}
 .custom-link.dim{opacity:.4;pointer-events:none}
 /* 内联分钟输入框：紧凑，且不做任何过渡动画（打字时不要有动画抖动） */
 
@@ -374,12 +384,12 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
 #suspendNote{margin-top:8px;font-size:12.5px;line-height:1.5;color:var(--warn)}
 </style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.100
   <span class="dd" id="skinDd" style="float:right">
-    <button class="skinbtn" id="skinBtn" title="外观">🎨</button>
+    <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
-      <div class="skinhead">配色（明暗自跟随系统）</div>
-      <button data-nc="1" data-skin-opt="m3">Material 3（默认）</button>
-      <button data-nc="1" data-skin-opt="neutral">中性黑白</button>
-      <button data-nc="1" data-skin-opt="aurora">极光（旧）</button>
+      <div class="skinhead">界面配色 · 明暗跟随系统</div>
+      <button data-nc="1" data-skin-opt="m3">紫色（默认）</button>
+      <button data-nc="1" data-skin-opt="neutral">黑白</button>
+      <button data-nc="1" data-skin-opt="aurora">极光（旧版配色）</button>
     </div>
   </span>
 </div>
@@ -550,9 +560,13 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
   </div>
 
   <div id="jtjBox" hidden style="margin-top:8px">
-    <div class="mut" style="margin-bottom:6px;line-height:1.6" id="impTip">粘贴导出的 JSON，点转换后存到本机。</div>
-    <textarea id="jtjIn" placeholder="在这里粘贴规则 JSON"></textarea>
-    <div class="btns"><button id="jtjDo">转换并保存</button><button class="sec" data-nc="1" id="jtjCancel">取消</button></div>
+    <div class="mut" style="margin-bottom:6px;line-height:1.6" id="impTip">粘贴导出的 JSON，点下方按钮一次性存好并启用。</div>
+    <textarea id="jtjIn" placeholder="粘贴 JSON，或直接写纯文本规则（每行：包名|关键词）"></textarea>
+    <div class="btns"><button id="jtjDo">导入并启用</button><button class="sec" data-nc="1" id="jtjCancel">取消</button></div>
+    <div class="mut" id="jtjHintLocal" style="margin-top:6px;line-height:1.6">
+      也可以<b>直接手写</b>，每行一条：<code>com.xxx.app|跳过</code>（竖线左边是包名，右边是按钮文字）。
+      纯文本会跳过转换直接存好。
+    </div>
     <pre id="jtjOut" hidden></pre>
   </div>
   <pre id="klog" hidden></pre>
@@ -571,12 +585,11 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
     </div>
   </details>
 
-</div>
-
-<div class="card" id="apkCard"><h2>无障碍跳过（可选，能力更强）</h2>
+<div class="skipimpl" id="apkCard">
+    <div class="skipimpl-hd">用无障碍组件（可选，覆盖更久）</div>
   <div class="mut" id="apkStat" style="margin-bottom:8px">正在读取状态…</div>
   <div class="mut" style="line-height:1.6;margin-bottom:6px">
-    装一个独立小 App，靠无障碍服务读屏幕点「跳过」，覆盖比上面兜底更广（不限 8 秒）。
+    装一个独立小 App，靠无障碍服务读屏幕点「跳过」，不受 8 秒限制，覆盖更久。
     <b>需要你单独授权</b>，模块不会偷偷开。
   </div>
   <div class="btns quad">
@@ -590,6 +603,8 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:16px;f
     装过 GKD 或李跳跳本体的话：保持那个开着，这里就别开无障碍，只用模块自带的开屏跳过即可。<br>
     这个 App 只做一件事——匹配到「跳过」类按钮就点掉，不联网、不上传、不读输入框。
   </div></details>
+</div>
+
 </div>
 
 <div class="card" id="spCard"><h2>开屏广告缓存锁定</h2>
@@ -798,7 +813,7 @@ const SRCDESC={
       b.classList.toggle('on',b.getAttribute('data-skin-opt')===cur);
     });
     const btn=document.getElementById('skinBtn');
-    if(btn)btn.title='配色：'+(cur==='m3'?'Material 3':cur==='neutral'?'中性黑白':'极光');
+    if(btn)btn.title='当前配色：'+(cur==='m3'?'紫色':cur==='neutral'?'黑白':'极光');
   }
   document.addEventListener('click',function(ev){
     const box=document.getElementById('skinDd');
@@ -811,7 +826,7 @@ const SRCDESC={
         R.setAttribute('data-skin',v);
         try{localStorage.setItem('ksu_skin',v)}catch(e){}
         paint();box.classList.remove('open');
-        toast('配色：'+(v==='m3'?'Material 3':v==='neutral'?'中性黑白':'极光'));
+        toast('已切换为'+(v==='m3'?'紫色':v==='neutral'?'黑白':'极光')+'配色');
         return;
       }
     }else box.classList.remove('open');
@@ -1124,6 +1139,9 @@ async function loadSources(){
   const ghosts=raw.filter(l=>l.startsWith('_ghost|')).map(l=>l.split('|')[2]||'');
   const cline={};for(const r of rows)if(r.url)cline[r.id]={nm:r.name,url:r.url};
   window.__cline=cline;
+  // 顺手记下每个源的开关：首页「规则组合」按钮的高亮直接读这份状态，
+  // 不用再为了一次上色去跑 adb.sources()（那是逐条串行命令，能省一条是一条）
+  try{const st={};rows.forEach(r=>{st[r.id]=r.en==='1'});window.__srcOn=st}catch(e){}
   // 自然顺序：自定义源由脚本排在列表底部（和清单顺序一致）
   const o=rows;
   $('#src').innerHTML=o.map(r=>{
@@ -1195,10 +1213,27 @@ async function loadSources(){
       st.textContent='已启用 '+on+'/'+o.length+' 个规则源 · 合计 '+(total?total.toLocaleString():'未下载');
     }
   }catch(e){}
+  try{await paintPresetState()}catch(e){}
+}
+
+
+// 规则组合（预设/品牌）按钮的高亮：只读 sources 状态，纯计算 + 改 DOM，不发命令。
+// 以前这段写在 loadSources() 里，而 loadSources 只在「规则」页才调用 ——
+// 停在首页时按钮永远是未选中态，看起来就像「品牌过滤被自动关掉了」。
+async function paintPresetState(){
   // 顺带更新「规则组合」按钮的激活态：一眼看出当前在用哪套
   try{
-    if(window.__brand===undefined){try{window.__brand=(await adb.brand()).trim()}catch(e){window.__brand=''}}
-    const on={};o.forEach(r=>{on[r.id]=r.en==='1'});
+    // 优先用 loadSources() 记下的状态；没去过「规则」页时（冷启动停在首页）
+    // 才跑一次 adb.sources()，之后记住，不再重复请求
+    let on=window.__srcOn;
+    if(!on){
+      on={};
+      (await adb.sources()).trim().split('\n').filter(Boolean).forEach(function(l){
+        if(l.startsWith('_ghost|'))return;
+        const a=l.split('|');on[a[0]]=a[1]==='1';
+      });
+      window.__srcOn=on;
+    }
     const onv=id=>on[id]===true||on[id]==='1';
     const setOn=(sel,active)=>{
       const b=$(sel);if(!b)return;
@@ -1982,18 +2017,27 @@ $('#sSkip').onclick=e=>busy(e.currentTarget,async()=>{
 // 规则集：来源二选一 + 每条独立开关/改名/删除
 const SR=`sh ${MOD}/scripts/skiprules.sh`;
 // 把转换出来的规则直接存成一条规则集（内容只落本地，界面不显示）
-async function saveRuleSet(lines, src, name){
+// 保存一条规则集。applyNow=true 时额外确认「已切到该来源并生效」，
+// 让导入真正是一条龙：落盘 → 启用 → 立刻生效（以前导完还要自己去点/切）。
+async function saveRuleSet(lines, src, name, applyNow){
   const body=lines.join('\n')+'\n';
   const r=(await exec(`printf '%s' '${b64(body)}' | base64 -d | sh ${MOD}/scripts/skiprules.sh add ${src} 'b64:${b64(name)}'`,120000)).trim();
   const m=r.match(/added:(r\d+):(\d+)/);
-  if(m){
-    await rulesLoad(); await skipStatus(); await apkRefresh();
-    toast('已保存「'+name+'」共 '+m[2]+' 个关键词','ok');
-  }else if(r.indexOf('empty')>=0){
-    toast('没有转换出可用规则，未保存','warn');
-  }else{
-    toast('保存失败：'+(r||'未知错误'),'bad');
+  if(!m){
+    if(r.indexOf('empty')>=0)toast('没有可用规则，未保存','warn');
+    else toast('保存失败：'+(r||'未知错误'),'bad');
+    return;
   }
+  if(applyNow){
+    // add 内部已 apply 并把来源切成 src；这里再显式跑一次，
+    // 覆盖「原本来源就是它、add 只是追加」的情况，保证 APK 侧拿到的是最新规则
+    try{await exec(`${SR} apply`,60000)}catch(e){}
+  }
+  CURSRC=src;
+  await rulesLoad(); await skipStatus(); await apkRefresh();
+  const box=$('#jtjBox');if(box)box.hidden=true;
+  const ta=$('#jtjIn');if(ta)ta.value='';
+  toast('已导入并启用「'+name+'」：'+m[2]+' 个关键词',(applyNow?'ok':'ok'));
 }
 let RULESET=[], CURSRC='';
 async function rulesLoad(){
@@ -2124,9 +2168,10 @@ $('#bImp').onclick=()=>{
   $('#jtjIn').value=''; $('#jtjOut').hidden=true;
   $('#jtjIn').placeholder=isJ?'在这里粘贴李跳跳导出的 JSON':'在这里粘贴 GKD 订阅 JSON（json5 也行）';
   const tip=$('#impTip');
-  if(tip)tip.innerHTML=isJ
-    ? '粘贴李跳跳导出的 JSON，点转换后本地生成一条规则。规则内容不会显示，只存本机。'
-    : '粘贴 GKD 订阅 JSON（含 apps 的那份，json5 也认），点转换后本地生成一条规则。';
+  if(tip)tip.innerHTML=(isJ
+    ? '粘贴李跳跳导出的 JSON；也可以直接手写 <code>包名|关键词</code>，一行一条。'
+    : '粘贴 GKD 订阅 JSON（含 apps 的那份，json5 也认）；也可以直接手写 <code>包名|关键词</code>。')
+    +' 点「导入并启用」一步完成：落盘、启用、立刻生效。';
   $('#jtjIn').focus();
 };
 $('#jtjCancel').onclick=()=>{$('#jtjBox').hidden=true};
@@ -2234,6 +2279,34 @@ function parseLoose(raw){
   try{return JSON.parse(json5ish(raw))}catch(e){}
   return null;
 }
+// 纯文本规则：每行 `包名|关键词`（也容忍空格/制表符分隔、全角竖线｜、行首 # 注释）。
+// 用户反馈「只能导 JSON 太死」——手写几条规则却要先去生成 JSON，太重了。
+function parsePlainRules(raw){
+  const out=[],bad=[];
+  String(raw||'').replace(/\r/g,'').split('\n').forEach(function(ln){
+    const line=ln.replace(/^\s+|\s+$/g,'');
+    if(!line||line.charAt(0)==='#')return;          // 空行 / 注释
+    // 分隔符：竖线（半角/全角）或 2 个以上空格/制表符
+    let pkg,kw;
+    const m=line.match(/^([^|｜\s]+)\s*[|｜]\s*(.+)$/);
+    if(m){pkg=m[1];kw=m[2];}
+    else{
+      const m2=line.match(/^([^|｜\s]+)\s{2,}(.+)$/) || line.match(/^([^|｜\s]+)\t+(.+)$/);
+      if(m2){pkg=m2[1];kw=m2[2];}
+    }
+    if(!pkg||!kw){bad.push(line);return}
+    if(!/^[A-Za-z][\w.]*$/.test(pkg)){bad.push(line);return}
+    const k=String(kw).replace(/^\s+|\s+$/g,'').replace(/^[+=\-<>!*~]+/,'').replace(/^\s+|\s+$/g,'');
+    if(!k||k.length<2){bad.push(line);return}
+    out.push(pkg+'|'+k.slice(0,32));
+  });
+  return {lines:out,bad:bad};
+}
+// 是不是「纯文本规则」而不是 JSON：首字符不是 { 或 [
+function looksPlain(raw){
+  const t=String(raw||'').replace(/^\s+/,'');
+  return t.length>0 && t.charAt(0)!=='{' && t.charAt(0)!=='[';
+}
 // 从 GKD 选择器里抠出可当关键词的文字
 function gkdKeywords(sel){
   const out=[];
@@ -2262,7 +2335,29 @@ function gkdKeywords(sel){
 }
 $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
   const raw=String($('#jtjIn').value||'').trim();
-  if(!raw){toast('先粘贴李跳跳规则','warn');return}
+  if(!raw){toast('先粘贴规则，或直接手写「包名|关键词」','warn');return}
+  const mode0=($('#jtjBox')&&$('#jtjBox').dataset.mode)||'jtj';
+
+  // ---------- 纯文本：直接落盘 + 启用，一步到位 ----------
+  // 手写几条规则不该被 JSON 拦住；这类输入不需要「转换」，也就没有中间步骤
+  if(looksPlain(raw)){
+    const p=parsePlainRules(raw);
+    if(!p.lines.length){
+      const box0=$('#jtjOut');box0.hidden=false;
+      box0.textContent='没有识别出规则。\n每行要写成：包名|关键词\n例如：com.example.app|跳过\n'+
+        (p.bad.length?('\n下面这些行没看懂：\n'+p.bad.slice(0,8).join('\n')):'');
+      toast('格式不对，需要「包名|关键词」','warn');return;
+    }
+    const box0=$('#jtjOut');box0.hidden=false;
+    box0.textContent='已识别 '+p.lines.length+' 条：\n'+p.lines.slice(0,40).join('\n')+
+      (p.lines.length>40?('\n…共 '+p.lines.length+' 条'):'')+
+      (p.bad.length?('\n\n⚠ 跳过 '+p.bad.length+' 行（格式不对）'):'');
+    const nm0=await askText('给这条规则起个名字',(mode0==='gkd'?'GKD':'李跳跳')+' 手写规则');
+    if(nm0===null)return;
+    await saveRuleSet(p.lines, mode0, nm0, true);   // applyNow=true
+    return;
+  }
+
   let arr=parseLoose(raw);
   if(arr===null){toast('JSON 格式不对，请检查是否复制完整（GKD 的 json5 也支持）','bad');return}
   const mode=($('#jtjBox')&&$('#jtjBox').dataset.mode)||'jtj';
@@ -2316,7 +2411,7 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
       '⚠ 同样只在开屏和 App 启动瞬间生效。';
     const nm=await askText('给这条规则起个名字','GKD 规则');
     if(nm===null)return;
-    await saveRuleSet(out,'gkd',nm);
+    await saveRuleSet(out,'gkd',nm,true);
     return;
   }
 
@@ -2391,7 +2486,7 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
   // 直接落盘成一条规则（内容不进界面）
   const nm=await askText('给这条规则起个名字',(mode==='gkd'?'GKD':'李跳跳')+' 规则');
   if(nm===null)return;
-  await saveRuleSet(out, CURSRC||mode, nm);
+  await saveRuleSet(out, CURSRC||mode, nm,true);
 });
 // ---- 无障碍跳过 APK ----
 const APK=`sh ${MOD}/scripts/skipapk.sh`;
@@ -2858,6 +2953,9 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
   const defer=fn=>setTimeout(()=>{try{fn()}catch(e){}},(++_dq)*450);
   // 规则来源摘要：等切到「规则」页再拉（启动时省一条命令）
   defer(suspendStatus);
+  // 「规则组合」按钮的高亮：以前只跟着 loadSources() 走，而它只在「规则」页调用，
+  // 停在首页时按钮永远不亮 —— 用户以为品牌过滤/组合被关掉了。启动补一次。
+  defer(()=>{paintPresetState().catch(()=>{})});
   // 应用页「前台监听」状态：直接用 refresh() 已经拿到的 HOMEK，不再多发一条 status
   defer(()=>{
     try{const el=$('#wstat');if(el)el.textContent=excText(HOMEK)}catch(e){}
