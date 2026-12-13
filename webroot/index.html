@@ -6,11 +6,8 @@
 <title>净网 · 去广告</title>
 <style>
 /* ===== 配色主题 =====
-   三套配色 × 自动明暗。只跟系统走（prefers-color-scheme），不提供手动明暗——
-   KSU 的 WebView 对媒体查询支持不稳定，所以每套配色都显式写了 light/dark 两组值，
-   不依赖任何 JS 判断。
-     m3       默认·Material 3（紫），对齐参考模块的设计语言
-     neutral  中性黑白灰
+   两套配色 × 自动明暗。只跟系统走（prefers-color-scheme），不提供手动明暗。
+     neutral  中性黑白灰（默认）
      aurora   极光（本模块原来的蓝紫玻璃，原样保留）
    变量名沿用旧的一套（--tx/--mut/--ac/--glass/--edge…），
    这样 2000 多行 CSS 与 JS 一行都不用改，只是重新定义了每个变量的取值。 */
@@ -52,57 +49,15 @@ html[data-skin="aurora"]{--tab-bg:linear-gradient(140deg,rgba(40,44,62,.92),rgba
 --tab-bd:rgba(255,255,255,.20);
 --tab-ind:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.12));
 --tab-ind-bd:rgba(255,255,255,.26)}
-/* ---------- m3（默认）· 浅色 ---------- */
-:root,html[data-skin="m3"]{
-  color-scheme:light dark;
-  --bg1:#F9F7FC; --bg2:#F9F7FC; --bg3:#F9F7FC; --b1:#F9F7FC; --b2:#F9F7FC; --b3:#F9F7FC;
-  --panel:#FFFFFF; --menu-bg:#FFFFFF;
-  --glass:#F0EDF5; --glass2:#EAE6EF;
-  --edge:#CAC4D0;
-  --tx:#201E25; --mut:#645F6C;
-  --ac:#65558F; --on-ac:#FFFFFF; --ok:#386A4C; --bad:#B3261E; --warn:#835516;
-  --shadow:rgba(20,19,24,.10);
-  /* M3 语义色（新样式用） */
-  --m3-bg:#F9F7FC; --m3-surface:#FFFFFF; --m3-surface-high:#EAE6EF;
-  --m3-on:#201E25; --m3-on-var:#645F6C; --m3-outline:#79747E; --m3-outline-var:#CAC4D0;
-  --m3-primary:#65558F; --m3-on-primary:#FFFFFF; --m3-primary-container:#E9DDFF;
-  --m3-on-primary-container:#25134B; --m3-tonal:#E7E1EF; --m3-on-tonal:#201E25;
-  --m3-green:#386A4C; --m3-error-container:#F9DEDC; --m3-on-error-container:#410E0B;
-  --m3-warn-container:#FFF3DF; --m3-on-warn-container:#4A2F00;
-  --m3-card-border:color-mix(in srgb,var(--m3-outline-var) 55%,transparent);
-  --m3-card-shadow:0 1px 2px rgba(20,19,24,.04);
-  --card-bg:#FFFFFF; --card-bd:var(--m3-card-border); --card-sh:var(--m3-card-shadow);
-}
-/* ---------- m3 · 深色 ---------- */
-@media(prefers-color-scheme:dark){
-:root,html[data-skin="m3"]{
-  --bg1:#141318; --bg2:#141318; --bg3:#141318; --b1:#141318; --b2:#141318; --b3:#141318;
-  --panel:#211F26; --menu-bg:#211F26;
-  --glass:#211F26; --glass2:#2B2931;
-  --edge:#49454F;
-  --tx:#E8E2EC; --mut:#CAC4D0;
-  --ac:#D0BCFF; --on-ac:#25134B; --ok:#9ED5AF; --bad:#F2B8B5; --warn:#F3C27A;
-  --shadow:rgba(0,0,0,.30);
-  --m3-bg:#141318; --m3-surface:#211F26; --m3-surface-high:#2B2931;
-  --m3-on:#E8E2EC; --m3-on-var:#CAC4D0; --m3-outline:#938F99; --m3-outline-var:#49454F;
-  --m3-primary:#D0BCFF; --m3-on-primary:#25134B; --m3-primary-container:#4D3D75;
-  --m3-on-primary-container:#E9DDFF; --m3-tonal:#332F3C; --m3-on-tonal:#E8E2EC;
-  --m3-green:#9ED5AF; --m3-error-container:#8C1D18; --m3-on-error-container:#F9DEDC;
-  --m3-warn-container:#3E2E14; --m3-on-warn-container:#F3C27A;
-  --m3-card-border:color-mix(in srgb,var(--m3-outline-var) 42%,transparent);
-  --m3-card-shadow:0 1px 3px rgba(0,0,0,.24);
-  --card-bg:#211F26; --card-bd:var(--m3-card-border); --card-sh:var(--m3-card-shadow);
-}
-}
-/* ---------- neutral · 浅色 ---------- */
-html[data-skin="neutral"]{
+/* ---------- neutral（默认黑白）· 浅色 ---------- */
+:root,html[data-skin="neutral"]{
   color-scheme:light dark;
   --bg1:#FFFFFF; --bg2:#FFFFFF; --bg3:#FFFFFF; --b1:#FFFFFF; --b2:#FFFFFF; --b3:#FFFFFF;
   --panel:#FFFFFF; --menu-bg:#FFFFFF;
   --glass:#F5F5F7; --glass2:#EFEFF2;
   --edge:#E3E3E8;
   --tx:#18181b; --mut:#5F6368;
-  --ac:#202124; --on-ac:#FFFFFF; --ok:#0A8F5B; --bad:#B3261E; --warn:#835516;
+  --ac:#2563EB; --on-ac:#FFFFFF; --ok:#0A8F5B; --bad:#B3261E; --warn:#835516;
   --shadow:rgba(24,24,27,.10);
   --m3-bg:#FFFFFF; --m3-surface:#FFFFFF; --m3-surface-high:#EFEFF2;
   --m3-on:#18181b; --m3-on-var:#5F6368; --m3-outline:#8E8E93; --m3-outline-var:#E3E3E8;
@@ -115,13 +70,13 @@ html[data-skin="neutral"]{
   --card-bg:#FFFFFF; --card-bd:var(--m3-card-border); --card-sh:var(--m3-card-shadow);
 }
 @media(prefers-color-scheme:dark){
-html[data-skin="neutral"]{
+:root,html[data-skin="neutral"]{
   --bg1:#0E0E10; --bg2:#0E0E10; --bg3:#0E0E10; --b1:#0E0E10; --b2:#0E0E10; --b3:#0E0E10;
   --panel:#1A1A1E; --menu-bg:#1A1A1E;
   --glass:#1A1A1E; --glass2:#242429;
   --edge:#33353B;
   --tx:#F4F5F7; --mut:#A1A1AA;
-  --ac:#E8EAED; --on-ac:#141518; --ok:#9ED5AF; --bad:#F2B8B5; --warn:#F3C27A;
+  --ac:#3B82F6; --on-ac:#FFFFFF; --ok:#9ED5AF; --bad:#F2B8B5; --warn:#F3C27A;
   --shadow:rgba(0,0,0,.40);
   --m3-bg:#0E0E10; --m3-surface:#1A1A1E; --m3-surface-high:#242429;
   --m3-on:#F4F5F7; --m3-on-var:#A1A1AA; --m3-outline:#6E6E76; --m3-outline-var:#33353B;
@@ -237,7 +192,7 @@ background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 78%,#fff),var(--ac
 box-shadow:0 8px 18px -8px var(--ac),inset 0 1px 0 rgba(255,255,255,.6);
 touch-action:manipulation;user-select:none;-webkit-user-select:none}
 
-button.sec{background:var(--glass);color:var(--tx);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+button.sec{background:var(--glass2);color:var(--tx);border:1px solid var(--edge);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
 button.sec.on{background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 78%,#fff),var(--ac));color:var(--on-ac);box-shadow:0 8px 18px -8px var(--ac),inset 0 1px 0 rgba(255,255,255,.6)}
 button.sm{padding:6px 12px;font-size:var(--fs-md);border-radius:var(--radius-sm);flex:none}
 button.busy,button:disabled{opacity:.6;pointer-events:none}
@@ -258,6 +213,10 @@ box-shadow:inset 0 2px 5px rgba(0,0,0,.22);transition:background-color .2s}
 background:linear-gradient(180deg,#fff,#e6edfb);box-shadow:0 3px 8px rgba(0,0,0,.35);transition:transform .25s cubic-bezier(.3,1.4,.5,1)}
 .sw input:checked+i{background:var(--ac)}.sw input:checked+i::before{transform:translateX(21px)}
 .sw input:disabled+i{opacity:.55}
+/* 无障碍开关：文字标签跟在开关后面，不用 56px 硬边距（那个会把整行撑出屏幕） */
+.sw.apksw{width:auto;display:inline-flex;align-items:center;gap:8px;padding-left:58px}
+.sw.apksw i{left:0;right:auto;width:52px}
+.sw.apksw .apksw-lbl{font-size:var(--fs-sm);color:var(--mut);white-space:nowrap;position:relative}
 pre{margin:10px 0 0;white-space:pre-wrap;font:var(--fs-sm)/1.4 ui-monospace,monospace;color:var(--mut);max-height:180px;overflow:auto;-webkit-overflow-scrolling:touch}
 .warn{color:var(--bad);font-size:var(--fs-md);margin-top:8px;display:none}
 .apps{margin-top:6px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
@@ -363,7 +322,7 @@ background:color-mix(in srgb,var(--glass) 60%,transparent)}
 /* 开屏卡内的二级分区（无障碍组件）：虚线分隔，视觉上比卡片弱一级，不再单独占一张卡 */
 /* 导入/订阅面板出现得太突然（用户说「李跳跳的弹窗有点突兀」）：
    给它和下拉框同一套 140ms 淡入+上移，和整页风格统一 */
-#jtjBox,#subBox{animation:panelIn .16s ease-out}
+#jtjBox{animation:panelIn .16s ease-out}
 @keyframes panelIn{from{opacity:0;transform:translateY(-4px)}}
 .susp-hd{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:var(--fs-md);font-weight:600}
 .susp-row{display:flex;gap:8px;align-items:stretch}
@@ -418,9 +377,8 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
       <div class="skinhead">界面配色 · 明暗跟随系统</div>
-      <button data-nc="1" data-skin-opt="m3">紫色（默认）</button>
-      <button data-nc="1" data-skin-opt="neutral">黑白</button>
-      <button data-nc="1" data-skin-opt="aurora">极光（旧版配色）</button>
+      <button data-nc="1" data-skin-opt="neutral">黑白（默认）</button>
+      <button data-nc="1" data-skin-opt="aurora">极光</button>
     </div>
   </span>
 </div>
@@ -587,29 +545,29 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--
        现在并到规则区里，按钮跟着规则走，不再分成两块。 -->
   <div id="apkCard" style="margin-top:10px">
     <div class="mut" id="apkStat" style="margin-bottom:6px">正在读取状态…</div>
-    <div class="btns quad">
+    <div class="btns" style="align-items:center">
       <button class="sec" data-nc="1" id="apkInstall">安装组件</button>
-      <button class="sec" data-nc="1" id="apkOn">开启无障碍</button>
-      <button class="sec" data-nc="1" id="apkOff">关闭无障碍</button>
-      <button class="sec" data-nc="1" id="apkSync">同步规则</button>
+      <button class="sec" data-nc="1" id="apkUninstall">卸载组件</button>
+      <!-- 无障碍开关：单按钮开关形式，点一下开/关 -->
+      <label class="sw apksw" id="apkSw" title="无障碍服务开关" style="margin-left:auto">
+        <input type="checkbox" id="apkToggle" data-nc="1"><i></i>
+        <span class="apksw-lbl">无障碍</span>
+      </label>
     </div>
   </div>
 
-  <div class="btns">
-    <button class="sec" data-nc="1" id="bAddSub">添加订阅链接</button>
-  </div>
-  <div id="subBox" hidden style="margin-top:8px">
-    <input type="text" id="subUrl" placeholder="订阅地址（https 开头）" autocapitalize="none" autocomplete="off" spellcheck="false">
-    <div class="btns"><button data-nc="1" id="subOk">下载并导入</button><button class="sec" data-nc="1" id="subCancel">取消</button></div>
-  </div>
-
+  <!-- 统一导入：URL / 粘贴文本 / 选择文件 三合一，一条龙保存并应用 -->
   <div id="jtjBox" hidden style="margin-top:8px">
-    <div class="mut" style="margin-bottom:6px;line-height:1.6" id="impTip">粘贴导出的 JSON，点下方按钮一次性存好并启用。</div>
-    <textarea id="jtjIn" placeholder="粘贴 JSON，或直接写纯文本规则（每行：包名|关键词）"></textarea>
-    <div class="btns"><button data-nc="1" id="jtjDo">导入并启用</button><button class="sec" data-nc="1" id="jtjCancel">取消</button></div>
-    <div class="mut" id="jtjHintLocal" style="margin-top:6px;line-height:1.6">
-      也可以<b>直接手写</b>，每行一条：<code>com.xxx.app|跳过</code>（竖线左边是包名，右边是按钮文字）。
-      纯文本会跳过转换直接存好。
+    <div class="mut" style="margin-bottom:6px;line-height:1.6" id="impTip">
+      可以填<b>订阅地址</b>，也可以直接<b>粘贴</b> JSON 或纯文本，或点右下「选择文件」从手机里挑。
+      识别后自动保存并启用，规则内容只存本机，界面只显示名称。
+    </div>
+    <textarea id="jtjIn" placeholder="订阅地址（https 开头），或粘贴 JSON / 纯文本规则（每行：包名|关键词）" style="min-height:96px"></textarea>
+    <input type="file" id="jtjFile" accept=".json,.txt,.conf,.list,.hosts,.js,.json5" style="display:none">
+    <div class="btns">
+      <button data-nc="1" id="jtjDo">导入并启用</button>
+      <button class="sec" data-nc="1" id="jtjFileBtn">选择文件</button>
+      <button class="sec" data-nc="1" id="jtjCancel">取消</button>
     </div>
     <pre id="jtjOut" hidden></pre>
   </div>
@@ -661,7 +619,10 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--
   <div class="mut" style="margin:12px 0 6px;line-height:1.6"><b>XSOF 涉诈检测组件</b>（和上面互不影响）</div>
   <div class="mut" id="xsofstat" style="margin-bottom:6px"></div>
   <div class="btns three"><button class="sec" data-nc="1" id="xsofOff">禁用 XSOF</button><button class="sec" data-nc="1" id="xsofOn">恢复 XSOF</button><button class="sec" data-nc="1" id="xsofPurge">清空行为库</button></div>
-  <details class="note"><summary>ⓘ 说明</summary><div class="mut"><b>关闭系统广告</b>：只改小米系统自带的广告开关（系统广告总开关、主题广告、统计组件），可一键恢复，不碰 XSOF。<br><b>禁用 XSOF</b>：只禁用小米的涉诈检测组件（会截图、录屏、记装机记录）并清空本地记录，不碰上面的系统广告开关。代价：反诈预警失效，手机管家个别页面可能报错。<br>两项互相独立：各开各的，也各恢复各的；开机后按各自上次的选择重跑，不会互相重置。<br>卸载模块不会自动还原这两项，想还原请先点对应的「恢复」再卸载。</div></details>
+  <div class="mut" style="margin:12px 0 6px;line-height:1.6"><b>组件上传拦截</b>（阻止预装采集组件往外传数据）</div>
+  <div class="mut" id="fwstat" style="margin-bottom:6px">加载中…</div>
+  <div class="btns"><button data-nc="1" id="fwOn">开启拦截</button><button class="sec" data-nc="1" id="fwOff">关闭并恢复</button></div>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut"><b>关闭系统广告</b>：只改小米系统自带的广告开关（系统广告总开关、主题广告、统计组件），可一键恢复，不碰 XSOF。<br><b>禁用 XSOF</b>：只禁用小米的涉诈检测组件（会截图、录屏、记装机记录）并清空本地记录，不碰上面的系统广告开关。代价：反诈预警失效，手机管家个别页面可能报错。<br><b>组件上传拦截</b>：用防火墙断掉预装采集组件的联网（应用列表/录屏/设备信息），端口模式只断 80/443/8080/8443，共享 UID 自动跳过。三项互相独立、各开各恢复；开机按各自上次选择重跑，互不重置。卸载模块不会自动还原，想还原请先点对应的「恢复」。</div></details>
 </div>
 
 <div class="card" id="plCard"><h2>本地广告路径锁定</h2>
@@ -675,12 +636,6 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--
   <div class="btns"><button class="sec" data-nc="1" id="plExSave">保存排除名单</button></div>
   </div>
   <details class="note"><summary>ⓘ 说明</summary><div class="mut">有的广告提前下载到了手机里，联网拦截没用，只能把存广告的文件夹锁死。内置 3558 条固定路径 + 61 个通配规则。<br>⚠ 开启会清空这些文件夹。哪个 App 下载/存图坏了，把包名填进上面的「排除的 App」保存，再「关闭锁定」→「开启锁定」就好（夸克已默认排除）。</div></details>
-</div>
-
-<div class="card" id="fwCard"><h2>组件上传拦截</h2>
-  <div class="mut" id="fwstat" style="margin-bottom:6px">加载中…</div>
-  <div class="btns"><button data-nc="1" id="fwOn">开启拦截</button><button class="sec" data-nc="1" id="fwOff">关闭并恢复</button></div>
-  <details class="note"><summary>ⓘ 说明</summary><div class="mut">阻止预装采集组件偷偷往外传数据（应用列表、录屏、设备信息）。不删系统文件，可一键恢复。<br><b>端口模式（默认）</b>：只断云端上报用的 80/443/8080/8443，互传、投屏、电脑管家互联照常；要更狠在 <code>firewall.conf</code> 里改 <code>BLOCK_MODE=all</code>。<br>共享系统 UID 的组件（如高通 SystemHelper 与 system 共用 1000）会自动跳过，免得把整个系统出口掐掉。<br>⚠ 开着会关掉这些组件的反诈/安全检测联网，自己权衡。非小米机型可能没有这些组件，打开也没作用。</div></details>
 </div>
 
 <div class="card" id="appsCard"><h2>排除的应用</h2>
@@ -829,18 +784,18 @@ const SRCDESC={
 // 不需要 JS 参与，也就不存在「手动档和系统档打架」的问题。
 (function(){
   const R=document.documentElement;
-  const SK=['m3','neutral','aurora'];
-  let sk='m3';
-  try{sk=localStorage.getItem('ksu_skin')||'m3'}catch(e){}
-  if(SK.indexOf(sk)<0)sk='m3';
+  const SK=['neutral','aurora'];
+  let sk='neutral';
+  try{sk=localStorage.getItem('ksu_skin')||'neutral'}catch(e){}
+  if(SK.indexOf(sk)<0)sk='neutral';
   R.setAttribute('data-skin',sk);
   function paint(){
-    const cur=R.getAttribute('data-skin')||'m3';
+    const cur=R.getAttribute('data-skin')||'neutral';
     document.querySelectorAll('#skinMenu [data-skin-opt]').forEach(function(b){
       b.classList.toggle('on',b.getAttribute('data-skin-opt')===cur);
     });
     const btn=document.getElementById('skinBtn');
-    if(btn)btn.title='当前配色：'+(cur==='m3'?'紫色':cur==='neutral'?'黑白':'极光');
+    if(btn)btn.title='当前配色：'+(cur==='aurora'?'极光':'黑白');
   }
   document.addEventListener('click',function(ev){
     const box=document.getElementById('skinDd');
@@ -853,7 +808,7 @@ const SRCDESC={
         R.setAttribute('data-skin',v);
         try{localStorage.setItem('ksu_skin',v)}catch(e){}
         paint();box.classList.remove('open');
-        toast('已切换为'+(v==='m3'?'紫色':v==='neutral'?'黑白':'极光')+'配色');
+        toast('已切换为'+(v==='aurora'?'极光':'黑白')+'配色');
         return;
       }
     }else box.classList.remove('open');
@@ -2125,7 +2080,7 @@ function rulesRender(){
   if(!CURSRC){
     if(hint)hint.textContent='先选一个来源，再导入对应格式的规则。';
   }else if(!mine.length){
-    if(hint)hint.textContent='还没有规则，点右上「导入」或下面「添加订阅链接」。';
+    if(hint)hint.textContent='还没有规则，点右上「导入」——可填订阅地址、粘贴规则或选文件。';
   }else{
     const on=mine.filter(r=>r.on).reduce((a,b)=>a+b.n,0);
     if(hint)hint.textContent=(CURSRC==='jtj'?'李跳跳':'GKD')+'：'+mine.length+' 条规则，启用中合计 '+on+' 个关键词。';
@@ -2134,17 +2089,19 @@ function rulesRender(){
   if(!box)return;
   // 无规则时列表留空：文案由上面的 #srcHint 统一说，避免同一屏出现两句「还没有规则」
   if(!RULESET.length){box.innerHTML='';return}
-  box.innerHTML=RULESET.map(r=>{
-    const other = CURSRC && r.src!==CURSRC;      // 非当前来源：灰掉，说明不生效
-    const cls = (!r.on||other)?'ruleitem off':'ruleitem';
-    const tag = other?'（当前来源是 '+(CURSRC==='jtj'?'李跳跳':'GKD')+'，这条不生效）':'';
+  // 只显示当前来源的规则；切到 GKD 时李跳跳的规则一并隐藏（用户明确要求）。
+  // 规则本体仍留在本地（skiprules 只按 src 落盘生效），切换来源随时能再看到。
+  const visible = CURSRC ? RULESET.filter(r=>r.src===CURSRC) : RULESET;
+  if(!visible.length){box.innerHTML='';return}
+  box.innerHTML=visible.map(r=>{
+    const cls = r.on?'ruleitem':'ruleitem off';
     return '<div class="'+cls+'" data-rid="'+r.id+'">'+
       '<div class="rn"><span class="rname" data-rid="'+r.id+'" title="点一下改名">'+esc(r.name)+'</span>'+
       '<span class="racts">'+
         '<button class="sec" data-nc="1" data-act="toggle" data-rid="'+r.id+'" data-on="'+(r.on?1:0)+'">'+(r.on?'已启用':'已关闭')+'</button>'+
         '<button class="sec" data-nc="1" data-act="del" data-rid="'+r.id+'">删除</button>'+
       '</span></div>'+
-      '<div class="rmeta">'+r.n+' 个关键词 · '+(r.src==='jtj'?'李跳跳':'GKD')+' '+tag+'</div>'+
+      '<div class="rmeta">'+r.n+' 个关键词 · '+(r.src==='jtj'?'李跳跳':'GKD')+'</div>'+
     '</div>';
   }).join('');
 }
@@ -2250,21 +2207,26 @@ $('#bImp').onclick=()=>{
   if(!box.hidden){box.hidden=true;return}
   box.hidden=false; box.dataset.mode=isJ?'jtj':'gkd';
   $('#jtjIn').value=''; $('#jtjOut').hidden=true;
-  $('#jtjIn').placeholder=isJ?'在这里粘贴李跳跳导出的 JSON':'在这里粘贴 GKD 订阅 JSON（json5 也行）';
-  const tip=$('#impTip');
-  if(tip)tip.innerHTML=(isJ
-    ? '粘贴李跳跳导出的 JSON；也可以直接手写 <code>包名|关键词</code>，一行一条。'
-    : '粘贴 GKD 订阅 JSON（含 apps 的那份，json5 也认）；也可以直接手写 <code>包名|关键词</code>。')
-    +' 点「导入并启用」一步完成：落盘、启用、立刻生效。';
+  $('#jtjIn').placeholder='订阅地址（https 开头），或粘贴 JSON / 纯文本规则（每行：包名|关键词）';
   $('#jtjIn').focus();
 };
 $('#jtjCancel').onclick=()=>{$('#jtjBox').hidden=true};
-// 订阅链接导入
-$('#bAddSub').onclick=()=>{
-  if(!CURSRC){toast('先在上面选一个来源（李跳跳 / GKD）','warn');return}
-  const b=$('#subBox');b.hidden=!b.hidden;if(!b.hidden)$('#subUrl').focus();
-};
-$('#subCancel').onclick=()=>{$('#subBox').hidden=true};
+// 选择文件：读内容后塞进输入框，走同一个解析流程
+$('#jtjFileBtn')&&($('#jtjFileBtn').onclick=()=>{$('#jtjFile').click()});
+$('#jtjFile')&&($('#jtjFile').addEventListener('change',e=>{
+  const f=e.target.files&&e.target.files[0];
+  if(!f)return;
+  if(f.size>2*1024*1024){toast('文件太大（>2MB），请先精简','warn');return}
+  const rd=new FileReader();
+  rd.onload=()=>{
+    $('#jtjIn').value=String(rd.result||'');
+    $('#jtjFileBtn').textContent='已选：'+f.name;
+    toast('已读取 '+f.name+'（'+Math.round(f.size/1024)+' KB），点「导入并启用」','ok');
+  };
+  rd.onerror=()=>toast('读取文件失败','bad');
+  rd.readAsText(f);
+  e.target.value='';
+}));
 // 订阅下载：先用浏览器 fetch —— 不需要设备上有 curl/wget，而且走手机自己的网络和 VPN。
 // 拿到文本后直接喂给下面的解析流程；只有 fetch 被拦（无 CORS/断网）才退回 shell 下载。
 async function subFetch(url, ms){
@@ -2280,39 +2242,6 @@ async function subFetch(url, ms){
     return {ok:false,why:(x&&x.name==='AbortError')?'超时':((x&&x.message)||'网络错误')};
   }finally{clearTimeout(timer)}
 }
-$('#subOk').onclick=e=>busy(e.currentTarget,async()=>{
-  const u=($('#subUrl').value||'').trim();
-  if(!/^https?:\/\//i.test(u)){toast('请填 http(s) 开头的订阅地址','warn');return}
-  const got=await subFetch(u,60000);
-  if(got.ok){
-    // 复用导入流程：文本塞进输入框，再走同一个解析器
-    const box=$('#jtjBox'), ta=$('#jtjIn'), tip=$('#impTip');
-    if(!CURSRC){toast('先选一个规则来源（李跳跳 / GKD）','warn');return}
-    box.hidden=false; box.dataset.mode=(CURSRC==='gkd'?'gkd':'jtj');
-    ta.value=got.text;
-    if(tip)tip.innerHTML='已从链接下载 '+(got.text.length/1024).toFixed(0)+' KB，点「转换并保存」写入本机。';
-    $('#subBox').hidden=true;
-    try{ta.scrollIntoView({block:'center'})}catch(x){}
-    toast('已下载，点「转换并保存」','ok');
-    return;
-  }
-  // 浏览器拿不到 → 退回 shell 下载（有些链接禁止跨域，但服务器允许命令行抓）
-  const nm=await askText('浏览器取不到（'+got.why+'）。改用后台下载，给这条规则起个名字','订阅规则');
-  if(nm===null)return;
-  const r=(await exec(`${SR} add ${CURSRC} 'b64:${b64(nm)}' '${u}'`,180000)).trim();
-  if(r.indexOf('added:')>=0){
-    $('#subBox').hidden=true;$('#subUrl').value='';
-    await rulesLoad();await skipStatus();await apkRefresh();
-    toast('已导入 '+r.split(':').pop()+' 个关键词','ok');
-    return;
-  }
-  let why='导入失败';
-  if(r.indexOf('no-downloader')>=0) why='设备上既没有 curl 也没有 wget，无法后台下载；换个能直连的链接或改用「导入规则」粘贴';
-  else if(r.indexOf('need-browser')>=0) why='这是 JSON 格式的规则，只能用浏览器取；请检查手机网络后重试';
-  else if(r.indexOf('dl-fail')>=0) why='后台下载失败（网络或链接问题）';
-  else if(r.indexOf('empty')>=0) why='下载到了，但没有可识别的规则';
-  toast(why,'bad');
-});
 // GKD 导入：它的规则是「高级选择器」，我们只从中提取文字/资源 ID 当关键词。
 // 格式：{categories:[{apps:[{id:'com.xxx', groups:[{rules:[{matches:'[text="跳过"]'}]}]}]}]}
 // GKD 订阅是 json5（键没引号、字符串用单引号/反引号），JSON.parse 会直接失败。
@@ -2418,8 +2347,36 @@ function gkdKeywords(sel){
   return out;
 }
 $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
-  const raw=String($('#jtjIn').value||'').trim();
-  if(!raw){toast('先粘贴规则，或直接手写「包名|关键词」','warn');return}
+  let raw=String($('#jtjIn').value||'').trim();
+  if(!raw){toast('先粘贴规则、填订阅地址，或点「选择文件」','warn');return}
+  // 输入的是 URL → 先浏览器下载，拿到文本再继续解析（和以前「订阅链接」一致）
+  if(/^https?:\/\//i.test(raw)){
+    setPillText('正在下载订阅…');
+    await paint();
+    const got=await subFetch(raw,90000);
+    if(!got.ok){
+      // 浏览器取不到 → 退回后台 shell 下载（有 curl/wget 时）
+      const nm=await askText('浏览器取不到（'+got.why+'）。改用后台下载，给这条规则起个名字','订阅规则');
+      if(nm===null)return;
+      const r=(await exec(`${SR} add ${CURSRC} 'b64:${b64(nm)}' '${raw}'`,180000)).trim();
+      if(r.indexOf('added:')>=0){
+        await rulesLoad();await skipStatus();await apkRefresh();
+        toast('已导入 '+r.split(':').pop()+' 个关键词','ok');
+      }else{
+        let why='导入失败';
+        if(r.indexOf('no-downloader')>=0) why='设备上既没有 curl 也没有 wget，无法后台下载；换个能直连的链接或直接粘贴文本';
+        else if(r.indexOf('need-browser')>=0) why='这是 JSON 格式的规则，只能用浏览器取；请检查手机网络后重试';
+        else if(r.indexOf('dl-fail')>=0) why='后台下载失败（网络或链接问题）';
+        else if(r.indexOf('empty')>=0) why='下载到了，但没有可识别的规则';
+        toast(why,'bad');
+      }
+      return;
+    }
+    raw=got.text;
+    $('#jtjIn').value=raw;
+    const tip=$('#impTip');
+    if(tip)tip.textContent='已下载 '+(raw.length/1024).toFixed(0)+' KB，识别中…';
+  }
   const mode0=($('#jtjBox')&&$('#jtjBox').dataset.mode)||'jtj';
 
   // ---------- 纯文本：直接落盘 + 启用，一步到位 ----------
@@ -2585,9 +2542,14 @@ async function apkRefresh(){
   if(k.moduleoff==='1') t += ' · 模块已暂停，APK 同时停手';
   if(cf) t += '\n⚠ 检测到同类无障碍应用（GKD/李跳跳），建议只保留一个';
   el.textContent=t;
-  // 用主题变量，别硬编码颜色：以前写死 #ffc760（深色用的浅黄），
-  // 在浅色白卡上几乎看不清（实机截图里那行黄字就是它）。
   el.style.color = cf?'var(--warn)':(en?'var(--ok)':'');
+  // 同步开关：勾选态 = 已开启；未安装时禁用开关，避免点了报错
+  const tg=$('#apkToggle');
+  if(tg){
+    tg.checked=en;
+    tg.disabled=!on;
+    const sw=$('#apkSw'); if(sw)sw.style.opacity=on?'1':'.5';
+  }
 }
 $('#apkInstall')&&($('#apkInstall').onclick=e=>busy(e.currentTarget,async()=>{
   const r=(await exec(`${APK} install`,90000)).trim();
@@ -2601,27 +2563,30 @@ $('#apkInstall')&&($('#apkInstall').onclick=e=>busy(e.currentTarget,async()=>{
   else toast('安装失败：'+r,'bad');
   await apkRefresh();
 }));
-$('#apkOn')&&($('#apkOn').onclick=e=>busy(e.currentTarget,async()=>{
-  const d=kv(await exec(`${APK} detect`,20000));
-  if(d.conflict==='1'){
-    if(!await ask('检测到你已经装了同类无障碍应用（GKD 或李跳跳）。\n\n两个都开启的话，同一个「跳过」按钮可能被点两次，反而点错位置。\n\n建议：保持那个开着，这个只用来做开屏兜底，不要开无障碍。\n\n仍然要开启吗？')){return}
+// 无障碍开关：单按钮开关形式。开 → enable，关 → disable。
+$('#apkToggle')&&($('#apkToggle').addEventListener('change',async e=>{
+  const want=e.target.checked;
+  if(want){
+    const d=kv(await exec(`${APK} detect`,20000));
+    if(d.conflict==='1'){
+      if(!await ask('检测到你已经装了同类无障碍应用（GKD 或李跳跳）。\n\n两个都开启的话，同一个「跳过」按钮可能被点两次，反而点错位置。\n\n建议：保持那个开着，这个只用来做开屏兜底，不要开无障碍。\n\n仍然要开启吗？')){e.target.checked=false;return}
+    }else{
+      if(!await ask('开启无障碍服务？\n\n授权后，这个 APK 能读取屏幕上的文字、并替你点击。\n它只做一件事：匹配到「跳过」类按钮就点掉。不联网、不上传、不读输入框。\n\n系统会跳到无障碍设置页，请自己确认开启（模块不会偷偷打开）。')){e.target.checked=false;return}
+    }
+    const r=(await exec(`${APK} enable`,30000)).trim();
+    if(r.indexOf('enabled')>=0)toast('已开启无障碍','ok');
+    else if(r==='already')toast('已经是开启状态');
+    else {toast('开启失败：'+r+'（可能需要在系统设置里手动确认）','warn');e.target.checked=false}
   }else{
-    if(!await ask('开启无障碍服务？\n\n授权后，这个 APK 能读取屏幕上的文字、并替你点击。\n它只做一件事：匹配到「跳过」类按钮就点掉。不联网、不上传、不读输入框。\n\n系统会跳到无障碍设置页，请自己确认开启（模块不会偷偷打开）。')){return}
+    const r=(await exec(`${APK} disable`,30000)).trim();
+    toast(r.indexOf('disabled')>=0?'已关闭无障碍':'本来就是关闭状态',r.indexOf('disabled')>=0?'ok':'warn');
   }
-  const r=(await exec(`${APK} enable`,30000)).trim();
-  if(r.indexOf('enabled')>=0)toast('已开启无障碍','ok');
-  else if(r==='already')toast('已经是开启状态');
-  else toast('开启失败：'+r+'（可能需要在系统设置里手动确认）','warn');
   await apkRefresh();
 }));
-$('#apkOff')&&($('#apkOff').onclick=e=>busy(e.currentTarget,async()=>{
-  const r=(await exec(`${APK} disable`,30000)).trim();
-  toast(r.indexOf('disabled')>=0?'已关闭无障碍':'本来就是关闭状态',r.indexOf('disabled')>=0?'ok':'warn');
-  await apkRefresh();
-}));
-$('#apkSync')&&($('#apkSync').onclick=e=>busy(e.currentTarget,async()=>{
-  const r=(await exec(`${APK} sync`,30000)).trim();
-  toast(r.indexOf('ok')>=0?'规则已同步给 APK':'同步失败（APK 可能还没装或还没启动过一次）',r.indexOf('ok')>=0?'ok':'warn');
+$('#apkUninstall')&&($('#apkUninstall').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('卸载无障碍组件？\n\n会移除那个独立小 App。规则本身还在（存在本模块里），以后要用了再「安装组件」即可。'))return;
+  const r=(await exec(`${APK} remove`,30000)).trim();
+  toast(r.indexOf('removed')>=0||r==='gone'?'已卸载':'卸载失败：'+r,r.indexOf('removed')>=0||r==='gone'?'ok':'warn');
   await apkRefresh();
 }));
 if($('#apkStat'))setTimeout(apkRefresh,300);
