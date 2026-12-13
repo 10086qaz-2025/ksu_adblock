@@ -177,5 +177,19 @@ case "$1" in
   apkver)
     echo "$APKVER" ;;
 
-  *) echo "usage: skipapk.sh install|remove|enable|disable|sync|detect|status" ;;
+  setoff)
+    # 模块关闭拦截 / 临时暂停时，让无障碍 APK 也停手。
+    # APK 的 onAccessibilityEvent 里若 skip_off 文件存在就直接 return（不点击）。
+    # 这里要写到 APK 自己的外部目录并 chown 给 app uid，否则 root 写出的文件 app 读不到。
+    mkdir -p "$EXT" 2>/dev/null
+    : > "$EXT/skip_off" 2>/dev/null
+    _u=$(app_uid)
+    [ -n "$_u" ] && [ "$_u" != 0 ] && chown "$_u:$_u" "$EXT/skip_off" 2>/dev/null
+    echo ok ;;
+
+  unsetoff)
+    rm -f "$EXT/skip_off" 2>/dev/null
+    echo ok ;;
+
+  *) echo "usage: skipapk.sh install|remove|enable|disable|sync|detect|status|setoff|unsetoff" ;;
 esac

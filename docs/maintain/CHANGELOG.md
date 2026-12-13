@@ -4,6 +4,12 @@
 
 ## v3.9.101
 
+### 修：关闭拦截 / 临时暂停后，无障碍 APK 仍继续点「跳过」
+
+v3.9.96 重构 `skipapk.sh` 的 `sync()` 时，把「模块 disabled/suspended 时写 `skip_off` 标记、否则删掉」这段逻辑删掉了，但 APK 侧仍然读这个标记——`SkipService.onAccessibilityEvent` 里只要 `skip_off` 文件存在就直接 return（停手）。结果标记永远没人写，APK 判断为「不停手」，导致**关闭拦截或临时暂停后无障碍 APK 照常点击**，与模块状态脱节。
+
+修法：`skipapk.sh` 新增 `setoff` / `unsetoff` 两个子命令（写/删 `skip_off`，并 chown 给 app uid）；`adblock.sh` 的 `enable` / `disable` / `suspend` / `unsuspend` 分别调用；`service.sh` 开机时按当前 disabled/suspended 状态对齐标记。`guard.sh` 到期自动恢复走 `unsuspend`，链路完整。
+
 ### 改：黑白主题成默认，删紫色主题
 
 紫色与黑白观感冲突，删掉。现在只有两套配色：黑白（默认）、极光。黑白主按钮改蓝色（浅 `#2563EB` / 深 `#3B82F6`），解决两个问题：浅色下按钮与背景同色看不清；深色下白按钮太刺眼。次要按钮加描边、背景比卡片深一档。

@@ -789,11 +789,15 @@ case "$1" in
     else
       echo "suspended=$_min"
     fi
+    # 暂停期间让无障碍 APK 也停手（写 skip_off 标记，APK 读它决定是否点击）
+    sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1
     # 立即刷新 KSU 模块页描述（以前不刷，用户看到「已生效」以为没暂停成功）
     sh "$SELF" status-desc >/dev/null 2>&1 ;;
   unsuspend)  # 立即恢复
     rm -f "$DATA/suspended" "$DATA/suspend.until"
     rm -f "$DATA/paused"
+    # 恢复后让无障碍 APK 恢复点击（删 skip_off）
+    sh "$MODDIR/scripts/skipapk.sh" unsetoff >/dev/null 2>&1
     # suspend 卸了挂载，这里必须重新挂上（resume 内部会 _MOUNT_FORCE 重挂）
     _MOUNT_FORCE=1 sh "$SELF" resume >/dev/null 2>&1
     sh "$SELF" status-desc >/dev/null 2>&1
@@ -831,7 +835,7 @@ case "$1" in
       samsung*) echo samsung ;;
       *) echo ;;
     esac ;;
-  enable)  rm -f $DATA/disabled; build; mount_now; echo ok ;;
+  enable)  rm -f $DATA/disabled; build; mount_now; sh "$MODDIR/scripts/skipapk.sh" unsetoff >/dev/null 2>&1; echo ok ;;
   disable)
     # 关闭拦截必须真的把挂载卸掉：
     # ① 只把 hosts 写成 3 行、挂载还留着的话，/proc/mounts 里那条 bind 一直在，
@@ -847,6 +851,8 @@ case "$1" in
     # overlay 模式留下的 upper 层副本也一并清掉
     rm -rf "$DATA/ov" 2>/dev/null
     flush_dns
+    # 关闭拦截时让无障碍 APK 也停手
+    sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1
     echo ok ;;
   auto)    [ "$2" = 1 ] && touch $DATA/auto_update || rm -f $DATA/auto_update ;;
   rebuild)
