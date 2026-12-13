@@ -19,7 +19,10 @@ nap() { sleep "$1" 2>/dev/null || sleep 1; }
 find_skip() { # xml pkg 额外关键词(空格分隔)
   tr '\n' ' ' < "$1" | sed 's/<node /\n<node /g' | $AWK -v P="$2" -v K="$3" '
   function attr(n,  s){ if (match($0, n "=\"[^\"]*\"")) return substr($0, RSTART+length(n)+2, RLENGTH-length(n)-3); return "" }
-  BEGIN{ nk=split(K,kw," ") }
+  BEGIN{ nk=split(K,kw," ")
+    # 危险词黑名单：命中绝不点（与无障碍 APK 保持一致，防止误点支付/删除/跳过更新等）
+    nb=split("支付 付款 购买 充值 开通 订购 确认订单 提交订单 删除 卸载 注销 退出登录 清除数据 重置 格式化 恢复出厂 安装 允许 同意 授权 确定 确认 下一步 立即升级 跳过更新 跳过实名 跳过绑定 跳过登录 跳过引导 跳过教程 跳过新手 跳过任务 跳过签到 跳过领取 跳过验证 跳过认证 跳过完善 跳过设置 不再提醒 暂不 稍后 下次再说 我知道了 立即体验 立即开始 开始使用 去开启 去设置 去登录 去绑定", block, " ")
+  }
   /^<node / {
     b=attr("bounds"); gsub(/[\[\]]/," ",b); gsub(/,/," ",b); if (split(b,a," ")<4) next
     l=a[1]; tp=a[2]; r=a[3]; bt=a[4]
@@ -32,6 +35,12 @@ find_skip() { # xml pkg 额外关键词(空格分隔)
     else if (length(d)<=16 && (ld ~ /skip/ || d ~ /跳过/ || d ~ /跳過/)) hit=1
     else if (li ~ /skip/) hit=1
     else for (i=1;i<=nk;i++) { k=tolower(kw[i]); if (k!="" && (index(lt,k)||index(ld,k)||index(li,k))) hit=1 }
+    # 危险词过滤：按钮文字命中黑名单就跳过（防止误点支付/删除/跳过更新等）
+    if (hit) {
+      dang=0
+      for (di=1; di<=nb; di++) { if (block[di]!="" && (index(t,block[di])||index(d,block[di]))) { dang=1; break } }
+      if (dang) hit=0
+    }
     if (hit && (best=="" || area<barea)) { best=int((l+r)/2) " " int((tp+bt)/2); barea=area; lab=t d id; gsub(/ /,"_",lab) }
   }
   END{ if (best!="") print best " " lab }'
