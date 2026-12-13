@@ -182,7 +182,7 @@ html[data-skin="aurora"]{
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{background:var(--bg1)}
-body{margin:0;min-height:100vh;color:var(--tx);font:15px/1.45 system-ui,-apple-system,"PingFang SC","Noto Sans SC",sans-serif;
+body{margin:0;min-height:100vh;color:var(--tx);font:var(--fs-lg)/1.45 system-ui,-apple-system,"PingFang SC","Noto Sans SC",sans-serif;
 padding:calc(16px + env(safe-area-inset-top)) 14px calc(48px + env(safe-area-inset-bottom));-webkit-text-size-adjust:100%}
 /* 背景放在独立的固定图层上（不用 background-attachment:fixed，滚动时不重绘） */
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;transform:translateZ(0);
@@ -244,7 +244,7 @@ button.busy,button:disabled{opacity:.6;pointer-events:none}
 @keyframes spin{to{transform:rotate(360deg)}}
 /* 输入框字号不低于 16px：Android WebView 遇到字号小于 16px 的输入框，一点进去就自动放大整页再缩回，
    打字时反复重排（文本框发卡的来源之一）。16px 是不触发自动放大的最低值 */
-textarea,input[type=text]{width:100%;color:var(--tx);border:1px solid var(--edge);border-radius:var(--radius-lg);padding:10px 12px;font:16px/1.4 ui-monospace,monospace;
+textarea,input[type=text]{width:100%;color:var(--tx);border:1px solid var(--edge);border-radius:var(--radius-lg);/* 输入框刻意用 16px：小于 16px 时移动端聚焦会自动放大整页 */ padding:10px 12px;font:16px/1.4 ui-monospace,monospace;
 /* 打字卡顿：输入框本身不做过渡；卡片在输入时也临时去掉模糊（见 .card:focus-within） */
 background:rgba(0,0,0,.14);box-shadow:inset 0 2px 6px rgba(0,0,0,.18);outline:none}
 @media(prefers-color-scheme:light){textarea,input[type=text]{background:rgba(255,255,255,.55)}}
@@ -258,7 +258,7 @@ box-shadow:inset 0 2px 5px rgba(0,0,0,.22);transition:background-color .2s}
 background:linear-gradient(180deg,#fff,#e6edfb);box-shadow:0 3px 8px rgba(0,0,0,.35);transition:transform .25s cubic-bezier(.3,1.4,.5,1)}
 .sw input:checked+i{background:var(--ac)}.sw input:checked+i::before{transform:translateX(21px)}
 .sw input:disabled+i{opacity:.55}
-pre{margin:10px 0 0;white-space:pre-wrap;font:12px/1.4 ui-monospace,monospace;color:var(--mut);max-height:180px;overflow:auto;-webkit-overflow-scrolling:touch}
+pre{margin:10px 0 0;white-space:pre-wrap;font:var(--fs-sm)/1.4 ui-monospace,monospace;color:var(--mut);max-height:180px;overflow:auto;-webkit-overflow-scrolling:touch}
 .warn{color:var(--bad);font-size:var(--fs-md);margin-top:8px;display:none}
 .apps{margin-top:6px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 /* 只有真正有列表时才限高；只有一行"加载中"时不要撑出 300px 空白（用户反馈应用页长空白） */
