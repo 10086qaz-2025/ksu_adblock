@@ -378,7 +378,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--radius-lg);font-size:var(--fs-lg);font-weight:700}
 #suspendNote{margin-top:8px;font-size:var(--fs-sm);line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.107
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.108
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -2569,7 +2569,14 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
       if(!pkg){skipped.push(uidKey);return}
       rules.forEach(r=>{
         if(!r)return;
-        add(pkg,r.id);add(pkg,r.action);
+        // 李跳跳规则是「id 触发 → action 被点」的成对语义：
+        //   id 是弹窗的识别条件（也可能是资源 ID，如 coolapk_card_view），
+        //   action 才是要被点的按钮文字。以前把 id 也当关键词收进来，
+        //   列表卡片的 resource-id 正好命中 → 整页乱点（用户截图里就是它）。
+        // 我们只做「点按钮文字」，所以只收 action；GLOBAL_ACTION_* 是手势指令，不是文字，跳过。
+        var act=String(r.action==null?'':r.action).trim();
+        if(/^GLOBAL_ACTION/i.test(act))return;
+        add(pkg,act);
       });
     });
   });

@@ -10,7 +10,7 @@ BL=$DATA/blacklist.txt
 # 规则生成逻辑的版本号：改了 build 的过滤规则就跟着版本号一起加。
 # 升级安装时 customize.sh 发现和手机上记录的不一致，会离线重新生成一次 ——
 # 旧版生成的规则副本不会自己变（例如强制拦截被旧白名单逻辑放行），不重建要等下次更新才换
-BUILDREV=127
+BUILDREV=128
 
 BB=
 for p in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/*/bin/busybox; do
@@ -1139,10 +1139,25 @@ case "$1" in
       fi
     fi
     _d="净网 · 去广告｜$_s · 规则 $_r 条｜更新 $_u｜点「打开」进 WebUI 自检与更新"
+    # 写 module.prop 必须原子：以前是 `cat 临时文件 > module.prop`，先截断再写。
+    # 软重启/断电/并发读正好撞上这一刻，module.prop 就是空的 → 管理器读不到 id
+    # → 模块从 KernelSU 列表里「消失」（用户反馈升级 106 后软重启丢模块，与此吻合）。
+    # 现在写到同目录临时文件、校验内容完整（有 id= 且非空）再用 mv 原子替换；
+    # 任何一步失败都保留原文件，绝不写坏。
     _tmp=$_p.tmp.$$
-    $AWK -v d="$_d" 'BEGIN{done=0} /^description=/{print "description=" d; done=1; next} {print} END{if(!done) print "description=" d}' "$_p" > "$_tmp" 2>/dev/null \
-      && [ -s "$_tmp" ] && cat "$_tmp" > "$_p"
-    rm -f "$_tmp"
+    if $AWK -v d="$_d" 'BEGIN{done=0} /^description=/{print "description=" d; done=1; next} {print} END{if(!done) print "description=" d}' "$_p" > "$_tmp" 2>/dev/null &&
+       [ -s "$_tmp" ] && grep -q '^id=' "$_tmp" 2>/dev/null &&
+       grep -q '^version=' "$_tmp" 2>/dev/null; then
+      if mv -f "$_tmp" "$_p" 2>/dev/null; then
+        chmod 644 "$_p" 2>/dev/null
+        # 留一份完好的备份：post-fs-data.sh 发现 module.prop 被写坏时会拿它恢复
+        cp -f "$_p" "$_p.bak" 2>/dev/null
+      else
+        rm -f "$_tmp"
+      fi
+    else
+      rm -f "$_tmp"
+    fi
     echo "desc=$_d" ;;
   repair)  # 一键修复：只处理「能验证结果」的确定故障（不联网、不删用户数据）
     # 原则：每一项都必须「先发现问题 → 修 → 再验证」，验证通过才算修好。

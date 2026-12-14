@@ -8,7 +8,7 @@ ilog() { echo "[$(date '+%F %T')] $*" >> "$_ILOG" 2>/dev/null; }
 ilog "=== 开始安装 v3.9.98 ==="
 ilog "MODPATH=$MODPATH KSU=$KSU APATCH=$APATCH MAGISK=$MAGISK_VER"
 ui_print "========================================"
-ui_print " 净网 · 去广告  v3.9.107"
+ui_print " 净网 · 去广告  v3.9.108"
 ui_print " 一站式：域名拦截 + 开屏跳过 + 缓存锁定"
 ui_print "        + 系统监控屏蔽 + 组件上传拦截"
 ui_print ""
@@ -137,32 +137,19 @@ ui_print "  · 遇到问题：首页「生成并分享」把报告发给作者"
 ui_print ""
 ui_print " 注意：规则总量建议 15 万条内，太多会拖慢解析"
 ui_print "========================================"
-# 无障碍跳过 APK：只「装上」，不自动开无障碍。
-# 无障碍是 Android 最重的权限（能读屏幕所有文字、能替你点击），必须用户自己在 WebUI 里确认开启，
-# 脚本偷偷打开是越权。APK 只有 17KB，失败也不影响模块本身。
+# 无障碍跳过 APK：不在安装阶段 pm install。
+# v3.9.106 起这里会比对 APKVER 自动重装 APK —— 但安装脚本跑在管理器安装模块的
+# 关键路径上：pm install 慢、可能被 ROM 拦截/弹窗，个别用户升级后软重启
+# 模块就在 KSU 里消失了（101 没这段就没事）。安装脚本现在只记录，不动包管理器；
+# 新 APK 由 service.sh 开机后（boot_completed 已到位）在后台安装，失败也不影响模块。
 if [ -f "$MODPATH/bin/skip/ksu-skip.apk" ]; then
-  _ai=$(pm list packages 2>/dev/null | grep -qx 'package:io.ksuadblock.skip' && echo 1 || echo 0)
-  # 判断已装 APK 是不是新版：用 skipapk.sh 的 APKVER 比对 DATA 里的 skipapk.ver。
-  # 以前这里只看「装没装」，老用户从旧模块升级后会跳过安装 —— APK 还是旧版（含误触 bug/对齐问题）。
   _aver=$(sed -n 's/^APKVER=//p' "$MODPATH/scripts/skipapk.sh" 2>/dev/null | head -n1)
   _old=$(cat "$DATA_DIR/skipapk.ver" 2>/dev/null)
-  if [ "$_ai" = 0 ] || { [ -n "$_aver" ] && [ "$_old" != "$_aver" ]; }; then
-    _ar=$(pm install -r -d "$MODPATH/bin/skip/ksu-skip.apk" 2>&1)
-    case "$_ar" in
-      *Success*) ilog "无障碍跳过 APK 已安装（未开启无障碍，需在 WebUI 里自己确认）" ;;
-      *INCOMPATIBLE*|*signatures*|*Signature*)
-        pm uninstall io.ksuadblock.skip >/dev/null 2>&1
-        _ar2=$(pm install -r -d "$MODPATH/bin/skip/ksu-skip.apk" 2>&1)
-        case "$_ar2" in
-          *Success*) ilog "无障碍跳过 APK 已重装（签名变化，无障碍需重新开启）" ;;
-          *) ilog "无障碍跳过 APK 安装失败：$_ar2" ;;
-        esac ;;
-      *) ilog "无障碍跳过 APK 安装失败：$_ar" ;;
-    esac
-  else
-    ilog "无障碍跳过 APK 已是最新，跳过"
-  fi
+  ilog "无障碍跳过 APK：包内版本 ${_aver:-?}，已记录 ${_old:-无}（开机后自动升级，不在安装期装）"
 fi
+
+# 备份一份完好的 module.prop：运行期 description 会被重写，写坏时 post-fs-data.sh 用它自愈
+cp -f "$MODPATH/module.prop" "$MODPATH/module.prop.bak" 2>/dev/null || true
 
 ilog "=== 安装结束（成功）==="
 # 显式成功退出：脚本中间任何一条命令返回非 0 都不该让管理器判定安装失败

@@ -113,6 +113,21 @@ if [ -f $DATA/splash.enable ] && [ ! -f $DATA/disabled ]; then
   ( sleep 60; sh $MODDIR/scripts/splash.sh apply >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
 fi
 
+# 无障碍 APK 的升级挪到开机后做（v3.9.108）：安装期 pm install 在管理器
+# 安装模块的关键路径上，曾导致个别用户升级后软重启模块从 KSU 列表消失。
+# 这里 boot_completed 已到位，后台静默升级，装不上也不影响模块本身。
+# 只在「已装但版本旧」或「从没装过」时才跑，白天常用不会反复触发。
+(
+  _ai=$(pm list packages 2>/dev/null | grep -qx 'package:io.ksuadblock.skip' && echo 1 || echo 0)
+  _aver=$(sed -n 's/^APKVER=//p' "$MODDIR/scripts/skipapk.sh" 2>/dev/null | head -n1)
+  _old=$(cat "$DATA/skipapk.ver" 2>/dev/null)
+  if [ "$_ai" = 0 ] || { [ -n "$_aver" ] && [ "$_old" != "$_aver" ]; }; then
+    sleep 25
+    sh "$MODDIR/scripts/skipapk.sh" install >/dev/null 2>&1
+    sh "$MODDIR/scripts/skipapk.sh" sync >/dev/null 2>&1
+  fi
+) </dev/null >/dev/null 2>&1 &
+
 # ---- 常驻守护：统一入口 ----
 # guard.sh 每 60 秒醒一次（纯 shell 内建判断），按需拉起：
 #   · fgwatch（logcat 事件驱动，替代轮询；排除/跳过列表都为空时不启动）

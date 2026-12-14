@@ -2,6 +2,43 @@
 
 完整逐版记录已归档到 `docs/archive/`，这里只保留对使用与维护有意义的条目。
 
+## v3.9.108
+
+### 🔴 修：无障碍「乱点」——弹窗识别条件被当成要点的按钮
+
+用户反馈：能点了，但像在乱点，「是李跳跳规则的问题吗」；点击记录里反复出现
+`com.coolapk.market com.coolapk.market:id/coolapk_card_view` —— 一个**列表卡片**的资源 ID，不是按钮。
+
+根因是李跳跳 `popup_rules` 的语义：`id` 是弹窗识别条件（可以就是资源 ID），`action` 才是要点的按钮文案。
+v3.9.93 的导入把 `id` 和 `action` 都当成了点击关键词，APK 和 `skip.sh` 的关键词又拿
+`resource-id` 去比对，于是任意一张卡片都满足关键词 → 反复点击。
+
+- `webroot/index.html`：导入只取 `action`（`GLOBAL_ACTION*` 跳过）；
+- `SkipService.java`：关键词只比对可见文字 `text`/`desc`，不再比对资源 ID；资源 ID 含 `skip` 的兜底仍保留；
+- `scripts/skip.sh`：关键词循环去掉对 resource-id 的匹配；
+- APK 1.4→1.5，versionCode 5→6；`APKVER` 5→6。
+
+### 🔴 修：升级 106 后软重启（临时 root / 越狱模式），模块在 KernelSU 里消失
+
+两处根因都落在**软重启会重跑**的启动脚本上：
+
+1. `post-fs-data.sh` 的「连续 3 次开机没完成就自动禁用」把软重启也算一次开机。
+   临时 root 用户不能真重启，只能热重启刷模块；连着两次软重启 boot_count 就到 2、3 →
+   `touch disable`（主机 hosts 模板也被重置） → 管理器里变成停用/看不到。
+   **现在用 `/proc/sys/kernel/random/boot_id` 区分**：软重启同一内核，boot_id 不变，不计数。
+2. `status-desc` 重写 `module.prop` 是 `cat 临时文件 > module.prop`，先截断再写。
+   正好撞上管理器读 `module.prop` 的一刻，读到 0 字节 → 读不到 `id` → 模块从列表消失。
+   **现在写临时文件 → 校验 `id=` / `version=` 都在 → `mv` 原子替换**，并保留 `module.prop.bak`；
+   `post-fs-data.sh` 发现文件坏了会自动从 `.bak` 恢复。
+3. 安装阶段不再 `pm install` 无障碍 APK（挪到开机后 `service.sh` 后台升级），
+   安装脚本不依赖包管理器、不会被拖住或弹窗打断。
+
+另：`skipapk.sh` 的 `install` 在已装同版本时返回 `already`，`service.sh` 开机检查不会反复安装。
+
+### 回归
+
+custom 77、install 27、system 50、daemon 25、splash 40、ruleset 31、ui 55 全过（305 条）。
+
 ## v3.9.107
 
 ### 新增：无障碍跳过的「点击记录」与次数（终于能验证有没有干活）

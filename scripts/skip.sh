@@ -35,7 +35,9 @@ find_skip() { # xml pkg 额外关键词(空格分隔)
     if (length(t)<=16 && (lt ~ /skip/ || t ~ /跳过/ || t ~ /跳過/)) hit=1
     else if (length(d)<=16 && (ld ~ /skip/ || d ~ /跳过/ || d ~ /跳過/)) hit=1
     else if (li ~ /skip/) hit=1
-    else for (i=1;i<=nk;i++) { k=tolower(kw[i]); if (k!="" && (index(lt,k)||index(ld,k)||index(li,k))) hit=1 }
+    # 关键词只比「可见文字」：资源 id 常和文字不相关（coolapk_card_view），
+    # 一起比会命中整页列表卡片造成乱点（与 APK 同步收紧）。
+    else for (i=1;i<=nk;i++) { k=tolower(kw[i]); if (k!="" && (index(lt,k)||index(ld,k))) hit=1 }
     # 危险词过滤：按钮文字命中黑名单就跳过（防止误点支付/删除/跳过更新等）
     if (hit) {
       dang=0
