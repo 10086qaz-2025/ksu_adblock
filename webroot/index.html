@@ -378,7 +378,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--radius-lg);font-size:var(--fs-lg);font-weight:700}
 #suspendNote{margin-top:8px;font-size:var(--fs-sm);line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.106
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.107
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -568,6 +568,8 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--
         <span class="apksw-lbl">无障碍</span>
       </label>
     </div>
+    <div class="btns"><button class="sec sm" data-nc="1" id="bApkLog">查看点击记录</button></div>
+    <pre id="apklog" hidden></pre>
   </div>
 
   <!-- 统一导入：URL / 粘贴文本 / 选择文件 三合一，一条龙保存并应用 -->
@@ -2595,6 +2597,7 @@ async function apkRefresh(){
   let t = on?'已安装':'未安装';
   t += ' · ' + (en?'无障碍已开启':'无障碍未开启');
   t += ' · 规则 '+(k.rules||0)+' 条';
+  if(Number(k.hits||0)>0) t += ' · 已点 '+k.hits+' 次';
   if(k.moduleoff==='1') t += ' · 模块已暂停，APK 同时停手';
   if(cf) t += '\n⚠ 检测到同类无障碍应用（GKD/李跳跳），建议只保留一个';
   el.textContent=t;
@@ -2649,6 +2652,12 @@ $('#apkUninstall')&&($('#apkUninstall').onclick=e=>busy(e.currentTarget,async()=
   const r=(await exec(`${APK} remove`,30000)).trim();
   toast(r.indexOf('removed')>=0||r==='gone'?'已卸载':'卸载失败：'+r,r.indexOf('removed')>=0||r==='gone'?'ok':'warn');
   await apkRefresh();
+}));
+$('#bApkLog')&&($('#bApkLog').onclick=e=>busy(e.currentTarget,async()=>{
+  const t=(await exec(`${APK} log`,25000)).trim();
+  const p=$('#apklog');p.hidden=false;
+  p.textContent=t||'暂无记录（可能无障碍没被触发，或还没点过任何「跳过」）';
+  p.scrollIntoView({block:'nearest'});
 }));
 if($('#apkStat'))setTimeout(apkRefresh,300);
 

@@ -2,6 +2,24 @@
 
 完整逐版记录已归档到 `docs/archive/`，这里只保留对使用与维护有意义的条目。
 
+## v3.9.107
+
+### 新增：无障碍跳过的「点击记录」与次数（终于能验证有没有干活）
+
+用户问「怎么验证我的无障碍跳过生效了」——以前**完全没有可见证据**：
+
+- 首页统计卡「已跳过开屏」只统计**手势兜底**（`skip.sh` 的 `skipadd`），APK 点了不计数；
+- APK 的点击只写 `logcat`（tag `KsuSkip`），会被轮转清掉，界面上没有入口；
+- 应用页状态行只显示「已安装 · 无障碍已开启 · 规则 N 条」。
+
+现在：
+- APK 每次点击追加一行到 `skip_hits.log`（`/data/media/0/Android/data/io.ksuadblock.skip/files/`，保留最近 200 行）；
+- 应用页新增「查看点击记录」按钮（`skipapk.sh log`）；
+- 状态行显示 `已点 N 次`（`skipapk.sh status` 新增 `hits=` 字段）。
+- `log` 优先读持久化的 `skip_hits.log`；旧 APK 才退回读 logcat（`-t` 与 `-s` 组合在个别 toybox 不生效，做了两级兜底）。
+
+APK versionCode 4→5，`APKVER` 4→5。
+
 ## v3.9.106
 
 ### 修：模块更新后，无障碍 APK 不跟着升级

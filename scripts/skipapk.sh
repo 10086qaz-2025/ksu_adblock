@@ -12,7 +12,7 @@ PKG=io.ksuadblock.skip
 APK=$MODDIR/bin/skip/ksu-skip.apk
 # 包内 APK 的版本号。每次替换 APK 必须 +1，install 靠它判断要不要重装。
 # 1.1 = 2（加了「只在切前台 8 秒内动手」的时间窗）
-APKVER=4
+APKVER=5
 RULES=$DATA/skip_rules.txt
 # 走真实挂载点：/sdcard 与 /storage/emulated/0 是 FUSE 视图，
 # root 在个别 ROM 上写 FUSE 会失败或权限异常；/data/media/0 是底层真实路径
@@ -172,10 +172,25 @@ case "$1" in
     # 包内清单是二进制的，unzip -p 读出来也是 aapt 压缩过的，这里不再瞎猜版本，
     # 只报「包里有没有 APK」和文件大小，够定位问题
     if [ -f "$APK" ]; then echo apk=1; echo apksize=$(stat -c %s "$APK" 2>/dev/null); else echo apk=0; fi
-    echo apkver=$(cat "$DATA/skipapk.ver" 2>/dev/null || echo 0) ;;
+    echo apkver=$(cat "$DATA/skipapk.ver" 2>/dev/null || echo 0)
+    # APK 点过多少次（skip_hits.log 行数），界面能直接看到「有没有在干活」
+    if [ -s "$EXT/skip_hits.log" ]; then echo hits=$(wc -l < "$EXT/skip_hits.log" 2>/dev/null | tr -d ' '); else echo hits=0; fi ;;
 
   apkver)
     echo "$APKVER" ;;
+
+  log)
+    # 点击记录优先读 APK 写的 skip_hits.log（持久化，不会被 logcat 轮转清掉）；
+    # 没有这个文件（旧 APK）就退回读 logcat 的 KsuSkip tag。
+    if [ -s "$EXT/skip_hits.log" ]; then
+      tail -n 40 "$EXT/skip_hits.log"
+    else
+      _o=$(logcat -d -t 300 -s KsuSkip:I 2>/dev/null)
+      [ -n "$_o" ] || _o=$(logcat -d -t 300 2>/dev/null | grep -F KsuSkip | tail -n 40)
+      [ -n "$_o" ] || _o=$(logcat -d 2>/dev/null | grep -F KsuSkip | tail -n 40)
+      printf '%s\n' "$_o" | tail -n 40
+    fi
+    ;;
 
   setoff)
     # 模块关闭拦截 / 临时暂停时，让无障碍 APK 也停手。
@@ -191,5 +206,5 @@ case "$1" in
     rm -f "$EXT/skip_off" 2>/dev/null
     echo ok ;;
 
-  *) echo "usage: skipapk.sh install|remove|enable|disable|sync|detect|status|setoff|unsetoff" ;;
+  *) echo "usage: skipapk.sh install|remove|enable|disable|sync|detect|status|setoff|unsetoff|log" ;;
 esac

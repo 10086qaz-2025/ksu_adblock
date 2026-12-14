@@ -390,15 +390,15 @@ footer a{color:var(--muted);text-decoration:underline}
   <h1 class="rise d1">装好就拦，随时可关</h1>
   <p class="sub rise d2">纯 hosts 方案的去广告模块。不装 VPN、不占 53 端口、不跑常驻服务，改的只是系统里那个 hosts 文件。</p>
   <div class="badges rise d2">
-    <span class="badge">v3.9.106</span>
+    <span class="badge">v3.9.107</span>
     <span class="badge">零常驻服务</span>
     <span class="badge">离线可用</span>
     <span class="badge">3 MB</span>
     <span class="badge">76,761 条内置规则</span>
   </div>
   <div class="cta2 rise d3">
-    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.106.zip">下载安装包</a>
-    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.106/ksu_adblock-v3.9.106.zip">备用线路</a>
+    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.107.zip">下载安装包</a>
+    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.107/ksu_adblock-v3.9.107.zip">备用线路</a>
     <a class="btn ghost" href="#changes">版本与下载</a>
   </div>
 </div>
@@ -552,7 +552,7 @@ footer a{color:var(--muted);text-decoration:underline}
   <p class="lead">每个版本改了什么、要下哪个包，都在一起。倒序排列，最新的在最上面；要退回旧版，展开对应版本直接下载即可。</p>
   <div id="verlist"></div>
   <p class="note" style="margin-top:20px">
-    每个版本都同时提供 <a href="./ksu_adblock-v3.9.106.zip.sha256">校验</a> 值，下载后建议核对。
+    每个版本都同时提供 <a href="./ksu_adblock-v3.9.107.zip.sha256">校验</a> 值，下载后建议核对。
     主下载按钮走 jsDelivr Gcore 节点，域名不含 github.com，不会被「GitHub 加速」类插件改写。
     更早的完整历史见 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。
   </p>
@@ -634,6 +634,7 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <script>
 const VERSIONS=[
+{v:`v3.9.107`,h:`<h4>新增：无障碍跳过「点击记录」+ 计数</h4><p>以前 APK 点了多少次完全没有可见证据：统计卡「已跳过开屏」只统计手势兜底（skip.sh），APK 的点击只写 logcat（tag KsuSkip），会被轮转清掉。现在 APK 点击时追加一行到 <code>skip_hits.log</code>（保留最近 200 行），应用页新增「查看点击记录」按钮；状态行显示 <code>已点 N 次</code>。</p><h4>修：log 子命令各种 logcat 参数兼容</h4><p>优先读持久化的 <code>skip_hits.log</code>；旧 APK 才退回读 logcat（-t 与 -s 组合在个别 toybox 上不生效，做了两级兜底）。</p>`},
 {v:`v3.9.106`,h:`<h4>修：模块更新后无障碍 APK 不跟着升级</h4><p><code>customize.sh</code> 原来只看「APK 装没装」——装了就直接跳过。结果老用户从旧模块升级后，APK 还是旧版（含误触 bug、甚至未对齐装不上的版本），必须手动点一次「安装组件」才会更新。现在安装时比对 <code>APKVER</code> 与 <code>skipapk.ver</code>，版本不一致就自动装新的（签名变化时自动卸了重装并提示要重新开无障碍）。</p>`},
 {v:`v3.9.105`,h:`<h4>🔴 修：无障碍组件装不上（点「安装组件」没反应）</h4><p>重编译 APK 时 <code>resources.arsc</code> 未 4 字节对齐（v3.9.102 的 dex 变大后偏移从 1464 变 1463，差 1 字节）。Android 11+ 对 targetSdk≥30 强制要求 <code>resources.arsc</code> 未压缩且 4 字节对齐，否则拒装（<code>INSTALL_PARSE_FAILED_…</code>），错误被 toast 一瞬带过，用户看到的就是「点了没反应」。已用纯 Python 的 zipalign 重新对齐并签名（证书未变），<code>pack.py</code> 加打包前硬校验。APK versionCode 3→4 / APKVER 3→4。</p><h4>修：「安装组件」把「已装过」误报成「安装失败」</h4><p><code>already</code> 返回值不含 <code>install</code> 子串，落到 else 分支提示「安装失败: already」。已补分支；失败时提示改为提取关键错误码。</p>`},
 {v:`v3.9.104`,h:`<h4>改：黑白主题默认，删紫色主题</h4><p>紫色与黑白观感冲突，删掉。现在两套配色：黑白（默认）、极光。黑白主按钮改蓝色（浅 <code>#2563EB</code>/深 <code>#3B82F6</code>），解决「浅色按钮与背景同色看不清、深色白按钮刺眼」。</p><h4>改：导入三合一</h4><p>「添加订阅链接」并入「导入」，一个弹窗支持填订阅地址、粘贴 JSON 或纯文本、选本地文件，自动识别后保存并启用；规则本体仍只存本机、界面只显名称。</p><h4>改：无障碍开关化</h4><p>开启/关闭两个按钮合成一个开关；新增「卸载组件」；移除「同步规则」按钮（开关时自动同步）。</p><h4>改：切换来源时隐藏另一套规则</h4><p>切到 GKD 时李跳跳的规则一并隐藏（脚本层本来就只落盘当前来源，此处对齐界面）。</p><h4>改：组件上传拦截并入系统广告卡</h4><p>「组件上传拦截」不再是独立卡片，并入「系统广告与隐私组件」作为第三小节。</p>`},
