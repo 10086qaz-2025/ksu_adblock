@@ -378,7 +378,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--radius-lg);font-size:var(--fs-lg);font-weight:700}
 #suspendNote{margin-top:8px;font-size:var(--fs-sm);line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.104
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.105
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -2609,14 +2609,19 @@ async function apkRefresh(){
 }
 $('#apkInstall')&&($('#apkInstall').onclick=e=>busy(e.currentTarget,async()=>{
   const r=(await exec(`${APK} install`,90000)).trim();
-  if(r.indexOf('reinstalled')>=0){
+  if(r.indexOf('already')>=0){
+    toast('组件已经是最新版本，不用重装','ok');
+  }else if(r.indexOf('reinstalled')>=0){
     // 签名换过，系统只能先卸再装，无障碍授权跟着掉了
     toast('已重装（签名有变）。无障碍需要重新开启一次','warn');
     try{await exec(`${APK} sync`)}catch(x){}
-  }else if(r.indexOf('install')>=0){
+  }else if(r.indexOf('installed')>=0){
     toast('已安装，接着点「开启无障碍」','ok');try{await exec(`${APK} sync`)}catch(x){}
+  }else{
+    // 把关键错误码留在提示里（pm 的输出很长，toast 放不下）
+    const m=r.match(/INSTALL_[A-Z_]+|UPDATE_[A-Z_]+|Failure \[[^\]]{0,60}\][^\n]{0,60}/);
+    toast('安装失败：'+(m?m[0]:r.slice(0,80)),'bad');
   }
-  else toast('安装失败：'+r,'bad');
   await apkRefresh();
 }));
 // 无障碍开关：单按钮开关形式。开 → enable，关 → disable。

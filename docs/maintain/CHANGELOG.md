@@ -2,6 +2,24 @@
 
 完整逐版记录已归档到 `docs/archive/`，这里只保留对使用与维护有意义的条目。
 
+## v3.9.105
+
+### 🔴 修：无障碍组件装不上（点「安装组件」没反应）
+
+用户反馈点「安装组件」没反应、卸了模块重装也没用。
+
+根因：**重编译 APK 时 `resources.arsc` 未 4 字节对齐**。v3.9.102 重编译 APK（加危险词那版）后 dex 变大，`resources.arsc` 的偏移从 1464 变成 1463 —— 差 1 字节。Android 11+ 对 targetSdk≥30 的包强制要求 `resources.arsc` **未压缩且 4 字节对齐**，不满足直接拒装（`INSTALL_PARSE_FAILED_...`），而 `pm install` 的错误被 toast 一瞬带过，用户看到的就是「点了没反应」。
+
+修法：
+- 写了个纯 Python 的 `zipalign`（这台 aarch64 机器上 Android SDK 的 zipalign 是 x86_64 二进制，跑不起来），把 STORED 条目对齐到 4 字节；
+- 重新打包 → 对齐 → 用同一把密钥（`skip.jks`，证书指纹未变）签名；
+- `pack.py` 加**打包前硬校验**：`resources.arsc` 必须 STORED 且 4 字节对齐，不对齐直接报错拒绝出包；
+- APK versionCode 3→4，`APKVER` 3→4，老用户点「安装组件」会正常重装。
+
+### 修：「安装组件」把「已经装过」误报成「安装失败」
+
+`install` 分支在同版本已装时返回 `already`，但界面只认 `install` 子串 —— `already` 里没有 `install`，于是落到 else 分支，toast「安装失败：already」。已补 `already` 分支；失败时的提示也改成提取关键错误码（`INSTALL_...`/`UPDATE_...`），不再把整段 pm 输出硬塞进 toast。
+
 ## v3.9.104
 
 ### 新增：省电模式（自适应后台频率，同步自 v2.6）

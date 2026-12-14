@@ -46,6 +46,31 @@ def is_exec(rel):
     return False
 
 
+def verify_apk_align():
+    """内置 APK 的 resources.arsc 必须未压缩且 4 字节对齐。
+    Android 11+ 强制要求；上一版就因为 dex 变大导致偏移从 1464 变 1463，
+    装不上了（用户反馈「点安装没反应」）。这里做成打包前硬校验，防止再犯。"""
+    apk = os.path.join(BASE, 'bin/skip/ksu-skip.apk')
+    if not os.path.exists(apk):
+        return
+    with zipfile.ZipFile(apk) as z:
+        try:
+            i = z.getinfo('resources.arsc')
+        except KeyError:
+            return
+        if i.compress_type != zipfile.ZIP_STORED:
+            raise SystemExit('APK 校验失败：resources.arsc 被压缩了，Android 11+ 会拒装')
+        with open(apk, 'rb') as f:
+            f.seek(i.header_offset)
+            h = f.read(30)
+            nlen = int.from_bytes(h[26:28], 'little')
+            elen = int.from_bytes(h[28:30], 'little')
+            data_off = i.header_offset + 30 + nlen + elen
+        if data_off % 4 != 0:
+            raise SystemExit(f'APK 校验失败：resources.arsc 未 4 字节对齐（offset={data_off}）。'
+                             '请先 python3 ../skipapk/zipalign.py build/raw.apk build/aligned.apk 再签名')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', required=True)
@@ -53,6 +78,7 @@ def main():
     args = ap.parse_args()
 
     ver = read_version()
+    verify_apk_align()
     files = collect()
 
     # 写临时 zip 到目标同目录，再原子改名
