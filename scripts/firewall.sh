@@ -402,6 +402,11 @@ ps_restore_backup() {
       else _fail=1; fi
     fi
   done < "$BAK/pkgs.txt"
+  # Never discard a journal containing an unhandled change, even if another
+  # line in the snapshot parsed successfully or the package is no longer listed.
+  for _marker in "$BAK"/changed.appop.* "$BAK"/changed.disable.*; do
+    [ ! -e "$_marker" ] || _fail=1
+  done
   [ "$_fail" = 0 ]
 }
 

@@ -35,8 +35,12 @@ case "$1" in
 esac
 """)
         self.mock('lsattr', r"""#!/bin/sh
-[ -e "$2" ] || exit 1
-if [ -f "$MOCK_STATE" ] && grep -qxF "$2" "$MOCK_STATE"; then echo '----i-------- '"$2"; else echo '------------- '"$2"; fi
+[ "$FAIL_LSATTR" != 1 ] || exit 1
+shift
+for p do
+  [ -e "$p" ] || exit 1
+  if [ -f "$MOCK_STATE" ] && grep -qxF "$p" "$MOCK_STATE"; then echo '----i-------- '"$p"; else echo '------------- '"$p"; fi
+done
 """)
         self.mock('toybox', '#!/bin/sh\nexit 1\n')
     def tearDown(self): self.tmp.cleanup()
@@ -119,5 +123,38 @@ if [ -f "$MOCK_STATE" ] && grep -qxF "$2" "$MOCK_STATE"; then echo '----i-------
         (self.data / 'splash_locked.list').write_text(self.pkg + ' cache S 1:2\n')
         self.assertNotEqual(self.run_cmd('apply').returncode, 0)
         self.assertFalse((self.app / 'cache').exists())
+
+    def test_list_recognizes_strong_record(self):
+        self.assertEqual(self.run_cmd('apply').returncode, 0)
+        self.assertIn('|已锁定|', self.run_cmd('list').stdout)
+
+    def test_interrupted_strong_transaction_recovers_only_with_known_attributes(self):
+        self.assertEqual(self.run_cmd('apply').returncode, 0)
+        target = self.app / 'cache'
+        (self.root / 'attrs').write_text('')
+        self.assertNotEqual(self.run_cmd('unlockall', FAIL_LSATTR='1').returncode, 0)
+        self.assertTrue((self.data / 'splash_locked.list').read_text())
+        self.assertEqual(self.run_cmd('disable').returncode, 0)
+        self.assertTrue(target.exists())
+        self.assertFalse((self.data / 'splash_locked.list').read_text())
+
+    def test_apply_retries_strong_pending_record(self):
+        self.assertEqual(self.run_cmd('apply').returncode, 0)
+        (self.root / 'attrs').write_text('')
+        self.assertNotEqual(self.run_cmd('apply', FAIL_LSATTR='1').returncode, 0)
+        self.assertTrue((self.data / 'splash_locked.list').read_text())
+        self.assertEqual(self.run_cmd('apply').returncode, 0)
+        self.assertIn('|已锁定|', self.run_cmd('list').stdout)
+
+    def test_missing_package_record_and_dangling_symlink(self):
+        self.assertEqual(self.run_cmd('apply').returncode, 0)
+        (self.app / 'cache').unlink()
+        self.app.rmdir()
+        self.app.symlink_to(self.root / 'absent', target_is_directory=True)
+        self.assertNotEqual(self.run_cmd('unlockall').returncode, 0)
+        self.assertTrue((self.data / 'splash_locked.list').read_text())
+        self.app.unlink()
+        self.assertEqual(self.run_cmd('unlockall').returncode, 0)
+        self.assertFalse((self.data / 'splash_locked.list').read_text())
 
 if __name__ == '__main__': unittest.main()

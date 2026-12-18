@@ -79,6 +79,17 @@ immutable() {
   case "${_la%% *}" in *i*) return 0 ;; esac
   return 1
 }
+# Unlike immutable(), this must distinguish an explicit attribute reading from
+# a failed or malformed lsattr response before discarding a recovery record.
+not_immutable() {
+  _la=$(lsat "$1") || return 1
+  read -r _flags _attr_path <<EOF
+$_la
+EOF
+  case "$_flags" in ????????* ) ;; *) return 1 ;; esac
+  case "$_flags" in *[!a-zA-Z-]*|*i*) return 1 ;; esac
+  [ "$_attr_path" = "$1" ]
+}
 is_weak() { [ -f "$1" ] && [ ! -L "$1" ] && [ ! -s "$1" ] && [ "$(stat -c %a "$1" 2>/dev/null)" = 400 ]; }
 identity() { stat -c '%d:%i' "$1" 2>/dev/null; }
 # /data/data 本身是 Android 正常系统别名；包目录及其后所有分量禁止符号链接。
@@ -94,6 +105,24 @@ safe_target() {
   _base_real=$(readlink -f "$_sb") || return 1
   _parent_real=$(readlink -f "${_st%/*}") || return 1
   case "$_parent_real/" in "$_base_real/"*) return 0 ;; *) return 1 ;; esac
+}
+# Permit an absent target only after checking every existing component.  In
+# particular, -e alone treats dangling symlinks as absent.
+safe_missing() {
+  _walk=$_sb; _rest=${_st#"$_sb"/}; _missing=0
+  while :; do
+    [ ! -L "$_walk" ] || return 1
+    if [ -e "$_walk" ]; then
+      [ "$_missing" = 0 ] || return 1
+      [ -z "$_rest" ] || [ -d "$_walk" ] || return 1
+    else
+      _missing=1
+    fi
+    [ -n "$_rest" ] || break
+    _part=${_rest%%/*}; _walk=$_walk/$_part
+    case "$_rest" in */*) _rest=${_rest#*/} ;; *) _rest= ;; esac
+  done
+  [ "$_missing" = 1 ]
 }
 record_add() {
   cp "$LOCKED" "$LOCKED.tmp.$$" && printf '%s %s %s %s\n' "$1" "$2" "$3" "$4" >> "$LOCKED.tmp.$$" && mv -f "$LOCKED.tmp.$$" "$LOCKED"
@@ -152,8 +181,9 @@ lock_one() { # pkg rel; no destructive clearing or adoption of existing locks
   return 0
 }
 unlock_one() { # pkg rel type identity
-  target_of "$1" "$2"; safe_target || return 1
-  [ -e "$_st" ] || return 0
+  target_of "$1" "$2"
+  if [ ! -e "$_st" ]; then safe_missing; return $?; fi
+  safe_target || return 1
   if [ -n "$3" ]; then
     case "$3" in S|W) ;; *) return 1 ;; esac
     [ -n "$4" ] && [ "$(identity "$_st")" = "$4" ] || return 1
@@ -163,7 +193,12 @@ unlock_one() { # pkg rel type identity
     rm -f "$_st" || return 1
   elif immutable "$_st"; then
     chat -i "$_st" || return 1
-    immutable "$_st" && return 1
+    not_immutable "$_st" || return 1
+    [ -z "$3" ] || { [ ! -L "$_st" ] && [ "$(identity "$_st")" = "$4" ]; } || return 1
+  elif [ "$3" = S ] && not_immutable "$_st" &&
+       [ ! -L "$_st" ] && [ "$(identity "$_st")" = "$4" ]; then
+    # A strong-lock transaction may have stopped before +i or after -i.
+    return 0
   else
     # Pending/legacy weak locks cannot safely be attributed or removed.
     return 1
@@ -195,7 +230,12 @@ apply() {
       if ! safe_target; then _failed=1
       elif [ -z "$_kind" ]; then immutable "$_st" || _failed=1
       elif [ -z "$_rid" ] || [ "$(identity "$_st")" != "$_rid" ]; then _failed=1
-      elif [ "$_kind" = S ]; then immutable "$_st" || _failed=1
+      elif [ "$_kind" = S ]; then
+        if immutable "$_st"; then :
+        elif not_immutable "$_st" && [ ! -L "$_st" ] &&
+             [ "$(identity "$_st")" = "$_rid" ]; then
+          record_remove "$pkg" "$rel" && lock_one "$pkg" "$rel" || _failed=1
+        else _failed=1; fi
       elif [ "$_kind" = W ]; then is_weak "$_st" || _failed=1
       else _failed=1; fi
       continue
@@ -245,12 +285,14 @@ list() {
   _LA=''   # 换行分隔的「真正 immutable」路径表（mksh 不保证有关联数组）
   _batch=$DATA/.splash_la.$$
   : > "$_batch.paths"
-  while read -r _bp _br; do
+  while read -r _bp _br _bk _bi _bx; do
     [ -n "$_bp" ] || continue
     # 用 target_of 统一算路径（不要在别处再抄一份映射规则：
     # 测试影子目录和将来路径规则变化时，抄一份就会和主逻辑对不上）
     target_of "$_bp" "$_br"
-    [ -e "$_st" ] && printf '%s\n' "$_st" >> "$_batch.paths"
+    [ -z "$_bx" ] && safe_target && [ -e "$_st" ] &&
+      { [ -z "$_bk" ] || { [ "$_bk" = S ] && [ -n "$_bi" ] && [ "$(identity "$_st")" = "$_bi" ]; }; } &&
+      printf '%s\n' "$_st" >> "$_batch.paths"
   done < "$_lk"
   if [ -s "$_batch.paths" ]; then
     # 只取带 i 标志的行，输出「路径」供上面查表
@@ -272,7 +314,9 @@ $_LA" in
         *"
 $_st
 "*) st=已锁定 ;;
-        *) if is_weak "$_st"; then st=已锁定·弱
+        *) _kind=$(awk -v p="$pkg" -v r="$rel" '$1==p && $2==r {print $3; exit}' "$_lk")
+           _rid=$(awk -v p="$pkg" -v r="$rel" '$1==p && $2==r {print $4; exit}' "$_lk")
+           if [ "$_kind" = W ] && [ -n "$_rid" ] && safe_target && [ "$(identity "$_st")" = "$_rid" ] && is_weak "$_st"; then st=已锁定·弱
            elif [ -e "$_st" ]; then st=未锁
            else st=不存在; fi ;;
       esac

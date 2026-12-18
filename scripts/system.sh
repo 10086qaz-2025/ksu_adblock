@@ -130,10 +130,19 @@ analytics_off() {
   _ad_user=$(printf '%s\n' "$_ad" | grep 'User 0:')
   _ae=$(printf '%s\n' "$_ad_user" | sed -n 's/.*enabled=\([0-9]\).*/\1/p' | head -n 1)
   _as=$(printf '%s\n' "$_ad_user" | sed -n 's/.*suspended=\(true\|false\).*/\1/p' | head -n 1)
+  if has_rec analytics:enable:0 && has_rec analytics:enable:1; then
+    echo 'fail=统计组件原状态记录冲突，未修改'; return 1
+  fi
   if [ "${REAPPLY:-0}" = 1 ]; then
     has_rec analytics:enable:0 && _ae=0
     has_rec analytics:enable:1 && _ae=1
     has_rec analytics:suspend && _as=false
+  else
+    # 用户再次操作或系统重置后，只复用最初的原状态，避免记录相互冲突。
+    case "$_ae" in 0|1)
+      if has_rec analytics:enable:0; then _ae=0
+      elif has_rec analytics:enable:1; then _ae=1; fi ;;
+    esac
   fi
   case "$_ae" in
     0|1) if [ "${REAPPLY:-0}" != 1 ] || has_rec "analytics:enable:$_ae"; then
@@ -231,12 +240,17 @@ xsof_off() {
     if has_rec "xsof:$_c"; then
       _fail=$((_fail+1)); _failed_list="$_failed_list ${_c##*/}(旧记录原状态未知)"; continue
     fi
+    if has_rec "xsof:default:$_c" && has_rec "xsof:enabled:$_c"; then
+      _fail=$((_fail+1)); _failed_list="$_failed_list ${_c##*/}(原状态记录冲突)"; continue
+    fi
     if [ "${REAPPLY:-0}" = 1 ]; then
       has_rec "xsof:default:$_c" && _orig=default || { has_rec "xsof:enabled:$_c" && _orig=enabled || {
         continue
       }; }
     else
-      _orig=$(_xsof_original "$_c")
+      if has_rec "xsof:default:$_c"; then _orig=default
+      elif has_rec "xsof:enabled:$_c"; then _orig=enabled
+      else _orig=$(_xsof_original "$_c"); fi
       [ "$_orig" = disabled ] && { _skip=$((_skip+1)); continue; }
     fi
     if ! rec "xsof:$_orig:$_c"; then
@@ -264,6 +278,9 @@ xsof_off() {
 xsof_on() {
   _ok=0; _fail=0
   for _c in $XSOF_COMPONENTS; do
+    if has_rec "xsof:$_c" || { has_rec "xsof:default:$_c" && has_rec "xsof:enabled:$_c"; }; then
+      _fail=$((_fail+1)); echo "fail=旧记录未知或原状态冲突:${_c##*/}"; continue
+    fi
     for _orig in default enabled; do
       _record="xsof:$_orig:$_c"
       has_rec "$_record" || continue
@@ -271,7 +288,6 @@ xsof_on() {
       if pm "$_cmd" "$_c" >/dev/null 2>&1 && drop_rec "$_record"; then _ok=$((_ok+1));
       else _fail=$((_fail+1)); echo "fail=恢复:${_c##*/}"; fi
     done
-    if has_rec "xsof:$_c"; then _fail=$((_fail+1)); echo "fail=旧记录原状态未知:${_c##*/}"; fi
   done
   echo "xsof_on_ok=$_ok"; echo "xsof_on_fail=$_fail"
   [ "$_fail" = 0 ]
@@ -402,13 +418,14 @@ case "$1" in
   analytics-on)  analytics_on ;;
   reapply)
     # 开机重跑：只重跑用户已经开过的项，没开过的不碰
-    _any=0
+    _any=0; _reapply_fail=0
     # 必须用 -E：系统自带的 toybox grep 不认基本正则里的「\|」，不加 -E 这一行永远匹配不到，
     # 开机后系统广告开关就不会重跑（busybox grep 认这个写法，所以在带 busybox 的环境里测不出来）
-    if grep -q -E '^miui:|^pm:com.android.thememanager' "$ST" 2>/dev/null; then REAPPLY=1 miui_off; _any=1; fi
-    if grep -q '^analytics:' "$ST" 2>/dev/null; then REAPPLY=1 analytics_off; _any=1; fi
-    if grep -q '^xsof:' "$ST" 2>/dev/null; then REAPPLY=1 xsof_off; _any=1; fi
+    if grep -q -E '^miui:|^pm:com.android.thememanager' "$ST" 2>/dev/null; then REAPPLY=1 miui_off || _reapply_fail=1; _any=1; fi
+    if grep -q '^analytics:' "$ST" 2>/dev/null; then REAPPLY=1 analytics_off || _reapply_fail=1; _any=1; fi
+    if grep -q '^xsof:' "$ST" 2>/dev/null; then REAPPLY=1 xsof_off || _reapply_fail=1; _any=1; fi
     [ "$_any" = 0 ] && echo "nothing to reapply"
+    [ "$_reapply_fail" = 0 ]
     ;;
   applied) cat "$ST" 2>/dev/null ;;
   *) echo "usage: system.sh status|off|on|reapply|miui-off|miui-on|analytics-off|analytics-on|xsof-off|xsof-on|xsof-purge|xsof-status|xsof-one <组件>|applied （off/on 只管系统广告与统计组件，XSOF 走 xsof-off/xsof-on）" ;;

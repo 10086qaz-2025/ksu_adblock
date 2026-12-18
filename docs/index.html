@@ -390,15 +390,15 @@ footer a{color:var(--muted);text-decoration:underline}
   <h1 class="rise d1">装好就拦，随时可关</h1>
   <p class="sub rise d2">纯 hosts 方案的去广告模块。不装 VPN、不占 53 端口、不跑常驻服务，改的只是系统里那个 hosts 文件。</p>
   <div class="badges rise d2">
-    <span class="badge">v3.9.111-test 测试版</span>
+    <span class="badge">v3.9.112-test 测试版</span>
     <span class="badge">零常驻服务</span>
     <span class="badge">离线可用</span>
     <span class="badge">3 MB</span>
     <span class="badge">76,761 条内置规则</span>
   </div>
   <div class="cta2 rise d3">
-    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.111-test.zip">下载测试版</a>
-    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.111-test/ksu_adblock-v3.9.111-test.zip">备用线路</a>
+    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.112-test.zip">下载测试版</a>
+    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.112-test/ksu_adblock-v3.9.112-test.zip">备用线路</a>
     <a class="btn ghost" href="#changes">版本与下载</a>
   </div>
 </div>
@@ -552,7 +552,7 @@ footer a{color:var(--muted);text-decoration:underline}
   <p class="lead">每个版本改了什么、要下哪个包，都在一起。倒序排列，最新的在最上面；要退回旧版，展开对应版本直接下载即可。</p>
   <div id="verlist"></div>
   <p class="note" style="margin-top:20px">
-    每个版本都同时提供 <a href="./ksu_adblock-v3.9.111-test.zip.sha256">校验</a> 值，下载后建议核对。
+    每个版本都同时提供 <a href="./ksu_adblock-v3.9.112-test.zip.sha256">校验</a> 值，下载后建议核对。
     主下载按钮走 jsDelivr Gcore 节点，域名不含 github.com，不会被「GitHub 加速」类插件改写。
     更早的完整历史见 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。
   </p>
@@ -634,6 +634,7 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <script>
 const VERSIONS=[
+{v:`v3.9.112-test`,h:`<h4>最新版快速复核修复</h4><p>修复缓存锁定状态显示和部分中断记录处理；修复系统组件重复操作导致的恢复记录冲突，以及防火墙未处理记录可能被忽略的问题。</p><p>仅经过隔离测试，尚需 Android 真机验证；旧弱锁、旧系统记录和京东、电信、美团外卖问题仍需核查。</p>`},
 {v:`v3.9.111-test`,h:`<h4>安全恢复与更新修复</h4><p>修复并发更新误报、暂停期间更新重新挂载等问题；缓存锁定不再清空非空路径，卸载只处理登记对象并保留失败记录。系统组件和防火墙恢复更加保守，旧记录缺少原状态时需要人工核查。</p><p>本版为测试版，京东、中国电信和美团外卖仍待真机验证；GKD 原生订阅请使用 GKD 官方应用。旧版锁定记录可能需要人工恢复，请先阅读更新日志。</p>`},
 {v:`v3.9.110-test`,h:`<h4>安全审计测试版</h4><p>修复暂停重建、规则回滚和白名单状态问题；保护规则并发导入，避免路径锁定清空非空数据。界面应用列表分批加载，无障碍组件改为更保守的广告按钮识别。</p><p>GKD 原生订阅请使用 GKD 官方应用。路径锁定覆盖范围减少，不再盲坐标点击；京东、中国电信、美团外卖及真机挂载尚待验证。应用排除会在前台期间暂停全局 hosts 拦截。</p>`},
 {v:`v3.9.109-test`,h:`<h4>测试版：开屏跳过与导入修复</h4><p>修复仅有「跳过」规则时无法识别，更新无障碍组件的节点和安全检查；为防误触暂不执行盲坐标点击。修复 GKD 大规则集导入失败，转换不等同于完整支持 GKD。</p><h4>美团兼容与暂停修复</h4><p>放行有误杀记录的 analytics.meituan.net，外卖店铺问题仍需实测；修复切换应用可能提前结束定时暂停。京东、中国电信与美团外卖尚未真机验证，界面卡顿优化未包含在本版。</p>`},

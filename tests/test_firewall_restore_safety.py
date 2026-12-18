@@ -101,5 +101,22 @@ class FirewallSafety(unittest.TestCase):
         self.assertNotEqual(self.run_script('enable').returncode, 0)
         self.assertTrue((bak / 'appops.test.app').exists())
 
+    def test_unmatched_change_markers_preserve_backup(self):
+        for marker in ('changed.appop.test.app.FINE_LOCATION', 'changed.disable.missing.app'):
+            with self.subTest(marker=marker):
+                bak = self.data / 'firewall_bak'
+                bak.mkdir(exist_ok=True)
+                (bak / '.done').touch()
+                (bak / '.tracked-v2').touch()
+                (bak / 'pkgs.txt').write_text('test.app\n')
+                (bak / 'appops.test.app').write_text('READ_PHONE_STATE: allow\n')
+                (bak / 'state.test.app').write_text('enabled\n')
+                pending = bak / marker
+                pending.touch()
+                self.assertNotEqual(self.run_script('clear').returncode, 0)
+                self.assertTrue(pending.exists())
+                self.assertTrue((bak / 'appops.test.app').exists())
+                pending.unlink()
+
 if __name__ == '__main__':
     unittest.main()
