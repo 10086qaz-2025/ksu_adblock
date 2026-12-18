@@ -39,6 +39,14 @@ class Transactions(unittest.TestCase):
         self.assertEqual(len((self.data / 'skip_rules.txt').read_text().splitlines()), 12)
         self.assertEqual((self.data / 'ruleset' / 'seq').read_text().strip(), '12')
 
+    def test_versioned_pair_survives_merge_and_can_be_disabled(self):
+        pair = '#PAIRv1|com.jingdong.app.mall|开屏广告|跳过\n'
+        result = self.run_cmd('add', 'jtj', 'pair', input=pair)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn(pair, (self.data / 'skip_rules.txt').read_text())
+        self.assertEqual(self.run_cmd('toggle', 'r1', '0').returncode, 0)
+        self.assertNotIn(pair, (self.data / 'skip_rules.txt').read_text())
+
     def test_sync_failure_rolls_back(self):
         self.assertEqual(self.run_cmd('add', 'jtj', 'one', input='pkg|one\n').returncode, 0)
         before = self.snapshot()

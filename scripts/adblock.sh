@@ -47,11 +47,38 @@ if [ "$1" = update ]; then
     [ "$(cat "$UPDATE_LOCK/pid" 2>/dev/null)" = "$$" ] || return
     rm -f "$UPDATE_LOCK/pid"; rmdir "$UPDATE_LOCK" 2>/dev/null
   }
-  trap 'update_unlock' EXIT
-  trap 'exit 1' HUP INT TERM
   # 自动更新的共享日志只能由持锁者打开；并发失败不能截断它。
   if [ "${ADB_UPDATE_LOG:-0}" = 1 ]; then exec > "$DATA/update.log" 2>&1; fi
 fi
+# 按本次开机 ID 命名锁：重启后不再受上次遗留锁阻塞，也不删除未知所有者的锁。
+_conf_boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+case "$_conf_boot" in ''|*[!A-Fa-f0-9-]*) _conf_boot=unknown ;; esac
+CONF_LOCK=$DATA/sources.lock.$_conf_boot
+CONF_LOCKED=0
+conf_unlock() {
+  if [ "$CONF_LOCKED" = 1 ]; then
+    rmdir "$CONF_LOCK" 2>/dev/null
+    CONF_LOCKED=0
+  fi
+}
+cleanup_locks() {
+  conf_unlock
+  [ -z "$UPDATE_LOCK" ] || update_unlock
+}
+trap 'cleanup_locks' EXIT
+trap 'exit 1' HUP INT TERM
+conf_lock() {
+  _wait=0
+  until mkdir "$CONF_LOCK" 2>/dev/null; do
+    _wait=$((_wait + 1))
+    if [ "$_wait" -ge 30 ]; then
+      echo '配置锁被占用或异常退出后遗留，未修改规则源；请重启后重试' >&2
+      return 1
+    fi
+    sleep 1
+  done
+  CONF_LOCKED=1
+}
 # 白名单初始化（修正 v3.9.3~v3.9.4 标记法的反作用：升级时会把用户已有白名单整个覆盖成默认）：
 #   - 已有内容 → 用户数据，绝不覆盖，只补建标记
 #   - 空文件 + 无标记 → 旧版遗留的空文件，铺默认值
@@ -158,7 +185,7 @@ sync_custom() {
     done < "$_tmp"
     rm -f "$_tmp"
   fi
-  if ! cmp -s "$CONF.sync.$$" "$CONF" 2>/dev/null; then cat "$CONF.sync.$$" > "$CONF"; chmod 600 "$CONF" 2>/dev/null; fi
+  if ! cmp -s "$CONF.sync.$$" "$CONF" 2>/dev/null; then chmod 600 "$CONF.sync.$$" 2>/dev/null; mv -f "$CONF.sync.$$" "$CONF"; fi
   rm -f "$CONF.sync.$$"
   # 已经从清单里删掉的自定义源：下载的规则文件一起清掉，不留垃圾也不会被别的编号捡去用
   for _f in "$LISTS"/custom_*.txt; do
@@ -169,7 +196,7 @@ sync_custom() {
 }
 merge_sources() {
   [ -s "$DEF" ] || return 0
-  if [ ! -f "$CONF" ]; then cp "$DEF" "$CONF"; return 0; fi
+  if [ ! -f "$CONF" ]; then cp "$DEF" "$CONF.new.$$" && chmod 600 "$CONF.new.$$" && mv -f "$CONF.new.$$" "$CONF"; return; fi
   # 三条规则：
   #  1) 新版有的源：保留用户原来的开关状态（$2）和名称/链接
   #  2) 用户自己加的 custom_ 源：一律保留
@@ -184,12 +211,14 @@ merge_sources() {
       if(id ~ /^custom_/){ print; next }                            # 用户自定义源，保留
       # 其它：新版已移除的内置源 → 丢弃（不打印）
     }
-    END{ for(i=1;i<=c;i++){ id=ord[i]; if(!(id in seen)) print d[id] } }' "$DEF" "$CONF" > "$CONF.new" \
-    && [ -s "$CONF.new" ] && { cmp -s "$CONF.new" "$CONF" || cat "$CONF.new" > "$CONF"; }
-  rm -f "$CONF.new"
+    END{ for(i=1;i<=c;i++){ id=ord[i]; if(!(id in seen)) print d[id] } }' "$DEF" "$CONF" > "$CONF.new.$$" \
+    && [ -s "$CONF.new.$$" ] && { cmp -s "$CONF.new.$$" "$CONF" || { chmod 600 "$CONF.new.$$" && mv -f "$CONF.new.$$" "$CONF"; }; }
+  rm -f "$CONF.new.$$"
 }
+conf_lock || exit 1
 merge_sources
 sync_custom
+case "$1" in source_set|custom_add|custom_del) ;; *) conf_unlock ;; esac
 
 norm() {
   tr -d '\r' | $AWK '
@@ -950,7 +979,10 @@ case "$1" in
       rm -f "$_tmp"
     fi ;;
   source_set)
-    $AWK -F'|' -v OFS='|' -v id="$2" -v v="$3" '$1==id{$2=v}1' "$CONF" > "$CONF.new" && cat "$CONF.new" > "$CONF"; rm -f "$CONF.new" ;;
+    case "$3" in 0|1) ;; *) echo '无效的开关状态' >&2; exit 1 ;; esac
+    if $AWK -F'|' -v OFS='|' -v id="$2" -v v="$3" '$1==id{$2=v;found=1} {print} END{if(!found)exit 1}' "$CONF" > "$CONF.new.$$" &&
+       [ -s "$CONF.new.$$" ] && chmod 600 "$CONF.new.$$" && mv -f "$CONF.new.$$" "$CONF"; then :
+    else rm -f "$CONF.new.$$"; echo '规则源设置失败' >&2; exit 1; fi ;;
   mount)
     if _MOUNT_FORCE=1 mount_now; then
       sh "$SELF" status-desc >/dev/null 2>&1

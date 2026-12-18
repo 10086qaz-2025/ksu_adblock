@@ -1,14 +1,15 @@
 SKIPUNZIP=0
 # 安装日志：模块在 KSU 里"消失"多半是安装脚本某一步失败/超时，
 # 把关键步骤记下来，下次能直接定位而不是靠猜。
-_ILOG=/data/adb/ksu_adblock/install.log
-mkdir -p /data/adb/ksu_adblock 2>/dev/null
+DATA_DIR=${ADB_DATA:-/data/adb/ksu_adblock}
+_ILOG=$DATA_DIR/install.log
+mkdir -p "$DATA_DIR" 2>/dev/null
 : > "$_ILOG" 2>/dev/null
 ilog() { echo "[$(date '+%F %T')] $*" >> "$_ILOG" 2>/dev/null; }
 ilog "=== 开始安装 v3.9.98 ==="
 ilog "MODPATH=$MODPATH KSU=$KSU APATCH=$APATCH MAGISK=$MAGISK_VER"
 ui_print "========================================"
-ui_print " 净网 · 去广告  v3.9.112-test"
+ui_print " 净网 · 去广告  v3.9.113-test"
 ui_print " 一站式：域名拦截 + 开屏跳过 + 缓存锁定"
 ui_print "        + 系统监控屏蔽 + 组件上传拦截"
 ui_print ""
@@ -22,25 +23,47 @@ if [ "$APATCH" = true ]; then ui_print "- 管理器：APatch / FolkPatch"
 elif [ "$KSU" = true ]; then ui_print "- 管理器：KernelSU"
 elif [ -n "$MAGISK_VER" ]; then ui_print "- 管理器：Magisk $MAGISK_VER"
 else ui_print "- 管理器：未识别（按通用模块方式安装）"; fi
-mkdir -p /data/adb/ksu_adblock/lists /data/adb/ksu_adblock/local
-touch /data/adb/ksu_adblock/excluded_apps.txt
+mkdir -p "$DATA_DIR/lists" "$DATA_DIR/local"
+touch "$DATA_DIR/excluded_apps.txt"
+# 只在配置不存在时初始化；缓存规则是否存在不能代表用户有没有配置。
+if [ ! -e "$DATA_DIR/sources.conf" ] && [ -f "$MODPATH/rules/sources.default" ]; then
+  _conf_boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+  case "$_conf_boot" in ''|*[!A-Fa-f0-9-]*) _conf_boot=unknown ;; esac
+  _conf_lock=$DATA_DIR/sources.lock.$_conf_boot
+  _attempt=0
+  while ! mkdir "$_conf_lock" 2>/dev/null; do
+    _attempt=$((_attempt + 1))
+    [ "$_attempt" -ge 30 ] && break
+    sleep 1
+  done
+  if [ "$_attempt" -lt 30 ]; then
+    if [ ! -e "$DATA_DIR/sources.conf" ]; then
+      cp "$MODPATH/rules/sources.default" "$DATA_DIR/sources.install.$$" 2>/dev/null && \
+        chmod 600 "$DATA_DIR/sources.install.$$" && mv -f "$DATA_DIR/sources.install.$$" "$DATA_DIR/sources.conf"
+      rm -f "$DATA_DIR/sources.install.$$"
+    fi
+    rmdir "$_conf_lock" 2>/dev/null
+  else
+    ilog "规则源配置锁被占用，跳过初始化"
+  fi
+fi
 # 默认白名单：只补「从没有过」的情况，绝不覆盖用户已有内容。
 # （v3.9.3~v3.9.4 的标记法有个反作用：升级时会把用户白名单整个换成默认，已修正。
 #   10007 例外不写进这里，build 时作为独立层动态并入，用户界面里的白名单保持干净）
-if [ -s /data/adb/ksu_adblock/whitelist.txt ]; then
-  : > /data/adb/ksu_adblock/whitelist.init 2>/dev/null
-  ui_print "- 保留现有白名单 $(grep -c . /data/adb/ksu_adblock/whitelist.txt) 条"
-elif [ ! -f /data/adb/ksu_adblock/whitelist.init ] && [ -f "$MODPATH/rules/whitelist.default" ]; then
-  cp -f "$MODPATH/rules/whitelist.default" /data/adb/ksu_adblock/whitelist.txt
-  : > /data/adb/ksu_adblock/whitelist.init
-  ui_print "- 已写入默认白名单 $(grep -c . /data/adb/ksu_adblock/whitelist.txt) 条（含 FCM 推送保护）"
+if [ -s "$DATA_DIR/whitelist.txt" ]; then
+  : > "$DATA_DIR/whitelist.init" 2>/dev/null
+  ui_print "- 保留现有白名单 $(grep -c . "$DATA_DIR/whitelist.txt") 条"
+elif [ ! -f "$DATA_DIR/whitelist.init" ] && [ -f "$MODPATH/rules/whitelist.default" ]; then
+  cp -f "$MODPATH/rules/whitelist.default" "$DATA_DIR/whitelist.txt"
+  : > "$DATA_DIR/whitelist.init"
+  ui_print "- 已写入默认白名单 $(grep -c . "$DATA_DIR/whitelist.txt") 条（含 FCM 推送保护）"
 fi
-if [ ! -f /data/adb/ksu_adblock/force_block.txt ] && [ -f "$MODPATH/rules/force_block.default" ]; then
-  { grep -vE '^[[:space:]]*#|^[[:space:]]*$' "$MODPATH/rules/force_block.default" > /data/adb/ksu_adblock/force_block.txt; } || \
-  { grep -vE '^[[:space:]]*#|^[[:space:]]*$' "$MODPATH/rules/force_block.default" 2>/dev/null > /data/adb/ksu_adblock/force_block.txt; } || true
+if [ ! -f "$DATA_DIR/force_block.txt" ] && [ -f "$MODPATH/rules/force_block.default" ]; then
+  { grep -vE '^[[:space:]]*#|^[[:space:]]*$' "$MODPATH/rules/force_block.default" > "$DATA_DIR/force_block.txt"; } || \
+  { grep -vE '^[[:space:]]*#|^[[:space:]]*$' "$MODPATH/rules/force_block.default" 2>/dev/null > "$DATA_DIR/force_block.txt"; } || true
 fi
-if [ ! -s /data/adb/ksu_adblock/firewall.conf ] && [ -f "$MODPATH/rules/firewall.default.conf" ]; then
-  cp -f "$MODPATH/rules/firewall.default.conf" /data/adb/ksu_adblock/firewall.conf
+if [ ! -s "$DATA_DIR/firewall.conf" ] && [ -f "$MODPATH/rules/firewall.default.conf" ]; then
+  cp -f "$MODPATH/rules/firewall.default.conf" "$DATA_DIR/firewall.conf"
 fi
 # 权限设置全部加 || true：某一步失败也不能让安装判定失败（模块会"消失"）
 set_perm_recursive $MODPATH 0 0 0755 0644 || ilog "set_perm_recursive MODPATH 失败"
@@ -54,7 +77,6 @@ for _abi in arm64-v8a armeabi-v7a; do
   [ -f "$MODPATH/bin/$_abi/xguard-monitor" ] && set_perm "$MODPATH/bin/$_abi/xguard-monitor" 0 0 0755
 done
 set_perm $MODPATH/system/etc/hosts 0 0 0644
-DATA_DIR=/data/adb/ksu_adblock
 # 判断是否首次安装：已有下载规则（lists 下有 txt）就说明是老用户升级，跳过 rebuild 省时间
 _has_rules=0
 for _f in "$DATA_DIR"/lists/*.txt "$DATA_DIR"/local/*.txt; do

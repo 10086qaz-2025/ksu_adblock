@@ -1,0 +1,25 @@
+// Execute the actual WebUI import handler with a mocked package list and no phone access.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const html=fs.readFileSync(path.join(__dirname,'../webroot/index.html'),'utf8');
+const el={'#jtjDo':{},'#jtjIn':{value:''},'#jtjBox':{dataset:{mode:'jtj'}},'#jtjOut':{hidden:true,textContent:''}};
+let saved=[],packages='';
+const c=vm.createContext({console,Array,Object,Set,String,JSON,$:id=>el[id],busy:(_b,f)=>f(),toast(){},
+  exec:async()=>packages,askText:async()=> '规则',saveRuleSet:async(lines,src)=>saved.push({lines,src})});
+let a=html.indexOf('function json5ish('),b=html.indexOf("$('#jtjDo').onclick=",a);
+assert(a>=0&&b>a);vm.runInContext(html.slice(a,b),c);
+a=b;b=html.indexOf('// ---- 无障碍跳过 APK ----',a);assert(b>a);vm.runInContext(html.slice(a,b),c);
+(async()=>{
+  const sample=process.env.JTJ_SAMPLE?fs.readFileSync(process.env.JTJ_SAMPLE,'utf8'):
+    JSON.stringify([{'1174097286':{popup_rules:[{id:'开屏广告',action:'跳过'}]}}]);
+  packages='package:com.jingdong.app.mall uid:10123\npackage:com.ct.client uid:10124\n';
+  el['#jtjIn'].value=sample;await el['#jtjDo'].onclick({currentTarget:{}});
+  assert.equal(saved.length,1);
+  assert(saved[0].lines.includes('#PAIRv1|com.jingdong.app.mall|开屏广告|跳过'));
+  assert(!saved[0].lines.includes('com.jingdong.app.mall|跳过'));
+  saved=[];
+  packages='package:com.jingdong.app.mall uid:10123\npackage:com.other.app uid:1174097286\n';
+  el['#jtjIn'].value=JSON.stringify([{'1174097286':{popup_rules:[{id:'开屏广告',action:'跳过'}]}}]);
+  await el['#jtjDo'].onclick({currentTarget:{}});
+  assert.equal(saved.length,0,'ambiguous UID/hash must be rejected');
+  console.log('李跳跳配对导入与映射歧义: OK');
+})().catch(e=>{console.error(e);process.exitCode=1});

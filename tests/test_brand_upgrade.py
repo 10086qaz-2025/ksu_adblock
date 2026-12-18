@@ -1,0 +1,123 @@
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class BrandUpgradeTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.mod = self.root / 'module'
+        self.data = self.root / 'data'
+        (self.mod / 'rules').mkdir(parents=True)
+        (self.mod / 'scripts').mkdir()
+        (self.mod / 'system/etc').mkdir(parents=True)
+        shutil.copy(ROOT / 'customize.sh', self.mod / 'customize.sh')
+        shutil.copy(ROOT / 'rules/sources.default', self.mod / 'rules/sources.default')
+        (self.mod / 'module.prop').write_text('id=test\n')
+        (self.mod / 'scripts/adblock.sh').write_text('#!/bin/sh\nexit 0\n')
+        self.data.mkdir()
+
+    def install(self):
+        env = dict(os.environ, ADB_DATA=str(self.data), MODPATH=str(self.mod),
+                   KSU='', APATCH='', MAGISK_VER='')
+        subprocess.run(['sh', '-c', 'ui_print() { :; }; set_perm() { :; }; '
+                        'set_perm_recursive() { :; }; . "$MODPATH/customize.sh"'],
+                       env=env, check=True, capture_output=True, text=True)
+
+    def test_upgrade_preserves_source_file_even_without_downloads(self):
+        original = 'xiaomi|1|已选品牌|https://example.test/list\ncustom_x|0|自定义|https://example.test\n'
+        (self.data / 'sources.conf').write_text(original)
+        self.install()
+        self.assertEqual((self.data / 'sources.conf').read_text(), original)
+
+    def test_upgrade_with_cached_rules_preserves_switch(self):
+        (self.data / 'lists').mkdir()
+        (self.data / 'lists/xiaomi.txt').write_text('ad.example.test\n')
+        original = 'xiaomi|1|品牌|https://example.test\nvivo|0|品牌|https://example.test\n'
+        (self.data / 'sources.conf').write_text(original)
+        self.install()
+        self.assertEqual((self.data / 'sources.conf').read_text(), original)
+
+    def test_missing_config_initialized_on_fresh_or_cached_install(self):
+        for cached in (False, True):
+            with self.subTest(cached=cached):
+                conf = self.data / 'sources.conf'
+                conf.unlink(missing_ok=True)
+                if cached:
+                    (self.data / 'lists').mkdir(exist_ok=True)
+                    (self.data / 'lists/old.txt').write_text('old.example.test\n')
+                self.install()
+                self.assertEqual(conf.read_bytes(), (self.mod / 'rules/sources.default').read_bytes())
+
+    def test_empty_config_is_not_overwritten(self):
+        (self.data / 'sources.conf').touch()
+        self.install()
+        self.assertEqual((self.data / 'sources.conf').read_bytes(), b'')
+
+    def test_parallel_source_set_and_sync_are_serialized(self):
+        # 用临时副本禁用 Android 绝对路径探测，整个测试不访问真实 /data。
+        script = (ROOT / 'scripts/adblock.sh').read_text()
+        script = script.replace('/data/adb/', str(self.root / 'no-android') + '/')
+        (self.mod / 'scripts/adblock.sh').write_text(script)
+        self.data.joinpath('sources.conf').write_text(
+            'xiaomi|0|旧名称|https://old.test\n')
+        boot_id = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+        lock = self.data / ('sources.lock.' + boot_id)
+        lock.mkdir()
+        bindir = self.root / 'bin'
+        bindir.mkdir()
+        marker = self.root / 'attempted'
+        mkdir = bindir / 'mkdir'
+        mkdir.write_text('#!/bin/sh\ncase "$*" in *sources.lock*) '
+                         ': > "$MARKER";; esac\nexec /bin/mkdir "$@"\n')
+        mkdir.chmod(0o755)
+        env = dict(os.environ, ADB_DATA=str(self.data),
+                   ADB_HOSTS=str(self.root / 'hosts'), MARKER=str(marker),
+                   PATH=str(bindir) + ':' + os.environ['PATH'])
+        proc = subprocess.Popen(['sh', str(self.mod / 'scripts/adblock.sh'),
+                                 'source_set', 'xiaomi', '1'], env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.addCleanup(lambda: proc.poll() is None and proc.kill())
+        deadline = time.monotonic() + 5
+        while not marker.exists() and time.monotonic() < deadline:
+            time.sleep(.01)
+        self.assertTrue(marker.exists(), 'source_set 未尝试获取锁')
+        self.assertIsNone(proc.poll())
+        lock.rmdir()
+        readers = [subprocess.Popen(['sh', str(self.mod / 'scripts/adblock.sh'),
+                                     'sources'], env=env, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE) for _ in range(4)]
+        for p in [proc, *readers]:
+            out, err = p.communicate(timeout=15)
+            self.assertEqual(p.returncode, 0, (out, err))
+        lines = self.data.joinpath('sources.conf').read_text().splitlines()
+        self.assertEqual([line.split('|')[1] for line in lines
+                          if line.startswith('xiaomi|')], ['1'])
+        self.assertFalse(lock.exists())
+
+    def test_lock_from_previous_boot_does_not_block_or_get_deleted(self):
+        script = (ROOT / 'scripts/adblock.sh').read_text()
+        script = script.replace('/data/adb/', str(self.root / 'no-android') + '/')
+        target = self.mod / 'scripts/adblock.sh'
+        target.write_text(script)
+        old_lock = self.data / 'sources.lock.00000000-0000-0000-0000-000000000000'
+        old_lock.mkdir()
+        env = dict(os.environ, ADB_DATA=str(self.data), ADB_HOSTS=str(self.root / 'hosts'))
+        result = subprocess.run(['sh', str(target), 'source_set', 'xiaomi', '1'],
+                                env=env, capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('xiaomi|1|', (self.data / 'sources.conf').read_text())
+        self.assertTrue(old_lock.exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

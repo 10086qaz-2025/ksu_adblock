@@ -378,7 +378,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--radius-lg);font-size:var(--fs-lg);font-weight:700}
 #suspendNote{margin-top:8px;font-size:var(--fs-sm);line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.112-test
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.113-test
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -546,7 +546,6 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--
       <button id="srcBtn" data-nc="1">未选择来源</button>
       <div class="menu" id="srcMenu">
         <button data-nc="1" data-src="jtj">李跳跳</button>
-        <button data-nc="1" data-src="gkd">GKD</button>
       </div>
     </span>
     <button class="sm" data-nc="1" id="bImp" style="flex:none">导入</button>
@@ -1038,6 +1037,10 @@ async function busy(btn,fn){
     if(op.armed)pillOff();               // 只有真亮过才减计数，保证与 pillOn 成对
     btn.textContent=orig;btn.classList.remove('busy');
     if(__op===op)__op=null;
+    // 预设操作期间刷新可能已改过选中态；恢复旧文案后必须重绘勾选标识。
+    if(['pLite','pBal','pStrong','pDef','pBrand'].includes(btn.id)){
+      try{await paintPresetState()}catch(e){}
+    }
   }
 }
 
@@ -1058,7 +1061,7 @@ const F={auto:true,apps:true,pending:'待生效',warn:'规则尚未生效，请�
   async init(){if(typeof ksu==='undefined'){const b=$('#bad');b.textContent='请在支持 WebUI 的管理器中打开此页面（如 KernelSU 管理器：模块 → WebUI）。若你的管理器不支持 WebUI，可点模块的「操作」按钮更新规则，或在 root 终端执行 sh /data/adb/modules/ksu_adblock/scripts/adblock.sh update';b.style.display='block';throw 0}}};
 const adb={
   status:()=>exec(`${SH} status`),sources:()=>exec(`${SH} sources`),
-  sourceSet:(i,v)=>exec(`${SH} source_set ${i} ${v}`),rebuild:()=>exec(`${SH} rebuild`),mount:()=>exec(`${SH} mount`),
+  sourceSet:async(i,v)=>{const r=await execR(`${SH} source_set ${i} ${v}`);if(r.code)throw new Error('规则源设置失败：'+(r.out||'请重试'));return r.out},rebuild:()=>exec(`${SH} rebuild`),mount:()=>exec(`${SH} mount`),
   enable:()=>exec(`${SH} enable`),disable:()=>exec(`${SH} disable`),auto:v=>exec(`${SH} auto ${v}`),
   update:(mode,id)=>exec(`(nohup sh -c '${SH} update ${mode||''}; r=$?; echo UPDATE_EXIT=$r' > ${DATA}/update-ui-${id}.log 2>&1 </dev/null &)`),
   updateLog:id=>exec(`cat ${DATA}/update-ui-${id}.log 2>/dev/null`),check:d=>exec(`${SH} check ${d}`),brand:()=>exec(`${SH} brand`),fetch:i=>exec(`${SH} fetch ${i}`,120000),
@@ -1139,7 +1142,9 @@ async function loadSources(){
   window.__cline=cline;
   // 顺手记下每个源的开关：首页「规则组合」按钮的高亮直接读这份状态，
   // 不用再为了一次上色去跑 adb.sources()（那是逐条串行命令，能省一条是一条）
-  try{const st={};rows.forEach(r=>{st[r.id]=r.en==='1'});window.__srcOn=st}catch(e){}
+  try{if(rows.some(r=>['xiaomi','huawei','oppo','vivo','samsung'].includes(r.id))){
+    const st={};rows.forEach(r=>{st[r.id]=r.en==='1'});window.__srcOn=st
+  }}catch(e){}
   // 自然顺序：自定义源由脚本排在列表底部（和清单顺序一致）
   const o=rows;
   $('#src').innerHTML=o.map(r=>{
@@ -1226,7 +1231,10 @@ async function paintPresetState(){
     let on=window.__srcOn;
     if(!on){
       on={};
-      (await adb.sources()).trim().split('\n').filter(Boolean).forEach(function(l){
+      const lines=(await adb.sources()).trim().split('\n').filter(Boolean);
+      // 空响应或未返回品牌项时状态未知，不能缓存成全部关闭。
+      if(!lines.some(l=>/^(xiaomi|huawei|oppo|vivo|samsung)\|[01]\|/.test(l)))return;
+      lines.forEach(function(l){
         if(l.startsWith('_ghost|'))return;
         const a=l.split('|');on[a[0]]=a[1]==='1';
       });
@@ -2176,7 +2184,7 @@ async function rulesLoad(){
 function rulesRender(){
   // 下拉按钮显示当前来源
   const sb=$('#srcBtn');
-  if(sb) sb.textContent=CURSRC==='jtj'?'李跳跳':CURSRC==='gkd'?'GKD':'未选择来源';
+  if(sb) sb.textContent=CURSRC==='jtj'?'李跳跳':CURSRC==='gkd'?'历史规则（请切换）':'未选择来源';
   const hint=$('#srcHint');
   const mine=RULESET.filter(r=>r.src===CURSRC);
   if(!CURSRC){
@@ -2185,26 +2193,25 @@ function rulesRender(){
     if(hint)hint.textContent='还没有规则，点右上「导入」——可填订阅地址、粘贴规则或选文件。';
   }else{
     const on=mine.filter(r=>r.on).reduce((a,b)=>a+b.n,0);
-    if(hint)hint.textContent=(CURSRC==='jtj'?'李跳跳':'GKD')+'：'+mine.length+' 条规则，启用中合计 '+on+' 个关键词。';
+    if(hint)hint.textContent=(CURSRC==='jtj'?'李跳跳':'历史规则')+'：'+mine.length+' 条规则，启用中合计 '+on+' 个关键词。';
   }
   if(hint&&CURSRC==='gkd')hint.textContent+=' 注意：历史转换规则不等同于 GKD 原规则，可能误点；建议关闭并使用 GKD 官方应用。';
   const box=$('#ruleList');
   if(!box)return;
   // 无规则时列表留空：文案由上面的 #srcHint 统一说，避免同一屏出现两句「还没有规则」
   if(!RULESET.length){box.innerHTML='';return}
-  // 只显示当前来源的规则；切到 GKD 时李跳跳的规则一并隐藏（用户明确要求）。
-  // 规则本体仍留在本地（skiprules 只按 src 落盘生效），切换来源随时能再看到。
-  const visible = CURSRC ? RULESET.filter(r=>r.src===CURSRC) : RULESET;
+  // 历史 GKD 规则保留关闭/删除入口，不能再新增或重新开启；不自动删除用户数据。
+  const visible = RULESET.filter(r=>r.src==='jtj'||r.src==='gkd');
   if(!visible.length){box.innerHTML='';return}
   box.innerHTML=visible.map(r=>{
     const cls = r.on?'ruleitem':'ruleitem off';
     return '<div class="'+cls+'" data-rid="'+r.id+'">'+
       '<div class="rn"><span class="rname" data-rid="'+r.id+'" title="点一下改名">'+esc(r.name)+'</span>'+
       '<span class="racts">'+
-        '<button class="sec" data-nc="1" data-act="toggle" data-rid="'+r.id+'" data-on="'+(r.on?1:0)+'">'+(r.on?'已启用':'已关闭')+'</button>'+
+        (r.src==='gkd'&&!r.on?'<span class="mut">已关闭</span>':'<button class="sec" data-nc="1" data-act="toggle" data-rid="'+r.id+'" data-on="'+(r.on?1:0)+'">'+(r.on?'已启用':'已关闭')+'</button>')+
         '<button class="sec" data-nc="1" data-act="del" data-rid="'+r.id+'">删除</button>'+
       '</span></div>'+
-      '<div class="rmeta">'+r.n+' 个关键词 · '+(r.src==='jtj'?'李跳跳':'GKD')+'</div>'+
+      '<div class="rmeta">'+r.n+' 个关键词 · '+(r.src==='jtj'?'李跳跳':'历史 GKD（仅可停用或删除）')+'</div>'+
     '</div>';
   }).join('');
 }
@@ -2245,6 +2252,7 @@ function ddAutoFlip(dd){
     const b=ev.target.closest('[data-src]'); if(!b)return;
     dd.classList.remove('open');
     const want=b.dataset.src;
+    if(want!=='jtj')return;
     // 不用 busy(btn) 包：busy 收尾会把按钮文字还原成进入时的 orig，
     // 把 rulesRender() 刚写进去的新来源名又盖回旧值（用户看到「切了还是原来那个」）。
     // 这里自己加锁 + 处理中提示，处理完由 rulesRender() 决定按钮文字。
@@ -2292,23 +2300,24 @@ $('#ruleList').addEventListener('click',async ev=>{
   const b=t.closest('button[data-act]');
   if(!b)return;
   const id=b.dataset.rid;
+  const item=RULESET.find(r=>r.id===id);
   if(b.dataset.act==='toggle'){
-    await busy(b,async()=>{await exec(`${SR} toggle ${id} ${b.dataset.on==='1'?0:1}`,30000);
-      await rulesLoad();await skipStatus();await apkRefresh();toast('已切换','ok')});
+    if(item&&item.src==='gkd'&&b.dataset.on!=='1'){toast('历史规则不能重新启用','warn');return}
+    await busy(b,async()=>{const r=await execR(`${SR} toggle ${id} ${b.dataset.on==='1'?0:1}`,30000);
+      await rulesLoad();await skipStatus();await apkRefresh();toast(r.code?'切换失败，请检查规则状态':'已切换',r.code?'bad':'ok')});
   }else if(b.dataset.act==='del'){
     if(!await ask('删除这条规则？\n\n删掉后它不再参与匹配，其他规则不受影响。'))return;
-    await busy(b,async()=>{await exec(`${SR} del ${id}`,30000);
-      await rulesLoad();await skipStatus();await apkRefresh();toast('已删除','ok')});
+    await busy(b,async()=>{const r=await execR(`${SR} del ${id}`,30000);
+      await rulesLoad();await skipStatus();await apkRefresh();toast(r.code?'删除失败，请检查规则状态':'已删除',r.code?'bad':'ok')});
   }
 });
 
-// 导入入口：按当前来源决定是李跳跳还是 GKD
+// 仅提供李跳跳入口；历史 GKD 条目可停用或删除。
 $('#bImp').onclick=()=>{
-  if(!CURSRC){toast('先选一个来源（规则左边的下拉）','warn');return}
+  if(CURSRC!=='jtj'){toast('请先切换到李跳跳规则','warn');return}
   const box=$('#jtjBox');
-  const isJ=CURSRC==='jtj';
   if(!box.hidden){box.hidden=true;return}
-  box.hidden=false; box.dataset.mode=isJ?'jtj':'gkd';
+  box.hidden=false; box.dataset.mode='jtj';
   $('#jtjIn').value=''; $('#jtjOut').hidden=true;
   $('#jtjIn').placeholder='订阅地址（https 开头），或粘贴 JSON / 纯文本规则（每行：包名|关键词）';
   $('#jtjIn').focus();
@@ -2481,7 +2490,7 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
   }
 
   let arr=parseLoose(raw);
-  if(arr===null){toast('JSON 格式不对，请检查是否复制完整（GKD 的 json5 也支持）','bad');return}
+  if(arr===null){toast('规则格式不对，请检查是否复制完整','bad');return}
   let mode=($('#jtjBox')&&$('#jtjBox').dataset.mode)||'jtj';
   // 内容自动识别：GKD 订阅是含 apps/categories 的对象；下拉选错（停在李跳跳）也能导。
   if(arr&&typeof arr==='object'&&!Array.isArray(arr)&&(Array.isArray(arr.apps)||Array.isArray(arr.categories)||Array.isArray(arr.globalGroups))) mode='gkd';
@@ -2505,21 +2514,25 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
   // 以前只按 Android uid 反查，所以这种规则一条也匹配不上（用户反馈导入失败）。
   let mapText='';
   try{mapText=await exec('pm list packages -U 2>/dev/null')}catch(x){}
-  const uid2pkg={}, hash2pkg={};
+  const uid2pkg=Object.create(null), hash2pkg=Object.create(null);
+  const mapAdd=(map,key,pkg)=>{if(!map[key])map[key]=new Set();map[key].add(pkg)};
   // Java 的 String.hashCode：h = h*31 + charCode，按 int32 溢出
   const jhash=str=>{let h=0;for(let i=0;i<str.length;i++)h=(h*31+str.charCodeAt(i))|0;return String(h)};
   String(mapText||'').split('\n').forEach(l=>{
     const p=l.match(/package:([^\s]+)/);
-    if(!p)return;
+    if(!p||!/^[A-Za-z][\w.]*$/.test(p[1]))return;
     const pkg=p[1];
     const u=l.match(/uid:(\d+)/);
-    if(u)uid2pkg[u[1]]=pkg;
-    hash2pkg[jhash(pkg)]=pkg;
+    if(u)mapAdd(uid2pkg,u[1],pkg);
+    mapAdd(hash2pkg,jhash(pkg),pkg);
   });
   // 兜底：pm 没输出（权限异常）时至少能让「包名键」的规则通过
   const resolve=k=>{
-    if(/^-?\d+$/.test(k))return uid2pkg[k]||hash2pkg[k]||'';
-    return k;                                   // 本身就是包名
+    if(/^-?\d+$/.test(k)){
+      const matches=new Set([...(uid2pkg[k]||[]),...(hash2pkg[k]||[])]);
+      return matches.size===1?[...matches][0]:'';
+    }
+    return /^[A-Za-z][\w.]*$/.test(k)?k:'';
   };
   const out=[], skipped=[], dup=new Set();
   const add=(pkg,kw)=>{
@@ -2552,6 +2565,12 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
       if(!pkg){skipped.push(uidKey);return}
       rules.forEach(r=>{
         if(!r)return;
+        // 原始配对仅保留经明确支持的一种，不把触发条件压平成裸「跳过」。
+        if(r.id==='开屏广告'&&r.action==='跳过'){
+          const line='#PAIRv1|'+pkg+'|开屏广告|跳过';
+          if(!dup.has(line)){dup.add(line);out.push(line)}
+          return;
+        }
         // 李跳跳规则是「id 触发 → action 被点」的成对语义：
         //   id 是弹窗的识别条件（也可能是资源 ID，如 coolapk_card_view），
         //   action 才是要被点的按钮文字。以前把 id 也当关键词收进来，
@@ -2568,9 +2587,9 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
     toast('没有可用规则','warn');return;
   }
   box.textContent='转换结果（'+out.length+' 条，已去重）\n'+
-    (skipped.length?('⚠ 以下 uid 在本机找不到对应包名，已跳过：'+skipped.join(', ')+'\n\n'):'')+
+    (skipped.length?('⚠ 以下数字标识无法唯一对应本机包名，已跳过：'+skipped.join(', ')+'\n\n'):'')+
     out.join('\n')+'\n\n'+
-    '⚠ 以上是「关键词」匹配，不是李跳跳的成对规则，可能误点。\n'+
+    '⚠ 仅「开屏广告→跳过」按配对处理；其余是简化关键词，不等同完整李跳跳规则。\n'+
     '⚠ 只在开屏和 App 启动瞬间生效，App 内后续弹窗拦不到。确认后再保存。';
   // 直接落盘成一条规则（内容不进界面）
   const nm=await askText('给这条规则起个名字',(mode==='gkd'?'GKD':'李跳跳')+' 规则');

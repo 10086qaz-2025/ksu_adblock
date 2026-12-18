@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const html=fs.readFileSync(require('node:path').join(__dirname,'../webroot/index.html'),'utf8');
+assert(!html.includes('data-src="gkd"'),'不能保留 GKD 新增入口');
+const dom={'#srcBtn':{},'#srcHint':{},'#ruleList':{innerHTML:''}};
+const c=vm.createContext({$:s=>dom[s],esc:s=>String(s)});
+vm.runInContext("let CURSRC='jtj';let RULESET=[];",c);
+const a=html.indexOf('function rulesRender(){'),b=html.indexOf("bindFold('#fdToggle'",a);
+assert(a>=0&&b>a);vm.runInContext(html.slice(a,b),c);
+vm.runInContext("RULESET=[{id:'r1',name:'历史规则',src:'gkd',on:false,n:3},{id:'r2',name:'保留',src:'jtj',on:true,n:2}];rulesRender()",c);
+assert(dom['#ruleList'].innerHTML.includes('历史 GKD（仅可停用或删除）'));
+const old=dom['#ruleList'].innerHTML.split('data-rid="r2"')[0];
+assert(!old.includes('data-act="toggle"'),'已关闭历史 GKD 不可重新启用');
+assert(old.includes('data-act="del"'),'历史规则可删除');
+console.log('GKD 新增入口已移除，历史规则可安全管理: OK');

@@ -63,6 +63,7 @@ public class SkipService extends AccessibilityService {
     private final Map<String, String> coordCache = new HashMap<>();
     // 「跳过」虽然不能作为任意子串匹配，但应保留包名以启用安全的跳过按钮识别。
     private final Set<String> skipPackages = new HashSet<>();
+    private final Set<String> pairPackages = new HashSet<>();
     private long rulesStamp = -1;
     private File rulesFile;
     private File offFile;
@@ -114,8 +115,10 @@ public class SkipService extends AccessibilityService {
             reloadIfStale();
             List<String> kws = kwCache.get(pkg);
             String coord = coordCache.get(pkg);
-            if ((kws == null || kws.isEmpty()) && coord == null && !skipPackages.contains(pkg)) return;
+            if ((kws == null || kws.isEmpty()) && coord == null && !skipPackages.contains(pkg)
+                    && !pairPackages.contains(pkg)) return;
             Hit hit = find(root, pkg, kws);
+            if (hit == null && pairPackages.contains(pkg)) hit = findPair(root, pkg);
             if (hit != null) {
                 try {
                     if (allowed(pkg, hit) && tap(hit)) {
@@ -129,6 +132,107 @@ public class SkipService extends AccessibilityService {
         } finally {
             try { root.recycle(); } catch (Throwable ignored) {}
         }
+    }
+
+    /** Versioned records are deliberately a single supported literal pair, not a selector language. */
+    static String parsePair(String line) {
+        String[] fields = line.split("\\|", -1);
+        if (fields.length != 4 || !fields[0].equals("#PAIRv1")
+                || !fields[1].matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
+                || !fields[2].equals("开屏广告") || !fields[3].equals("跳过")) return null;
+        return fields[1];
+    }
+
+    static boolean pairDecision(int markers, int candidates, boolean safe, boolean local) {
+        return markers == 1 && candidates == 1 && safe && local;
+    }
+
+    private static final class PairScan {
+        int markers, candidates;
+        Hit candidate;
+        AccessibilityNodeInfo marker;
+    }
+
+    private Hit findPair(AccessibilityNodeInfo root, String pkg) {
+        PairScan scan = new PairScan();
+        scanPair(root, pkg, scan);
+        boolean local = scan.markers == 1 && scan.candidates == 1 && scan.candidate != null
+                && scan.marker != null && sharesLocalAncestor(scan.marker, scan.candidate.node);
+        if (scan.marker != null) scan.marker.recycle();
+        if (pairDecision(scan.markers, scan.candidates, scan.candidate != null, local)) return scan.candidate;
+        if (scan.candidate != null) scan.candidate.node.recycle();
+        return null;
+    }
+
+    private void scanPair(AccessibilityNodeInfo node, String pkg, PairScan scan) {
+        CharSequence owner = node.getPackageName();
+        if (owner == null || !pkg.contentEquals(owner)) return;
+        boolean visible = node.isVisibleToUser() && !node.isEditable();
+        String text = visible ? s(node.getText()) : "";
+        String desc = visible ? s(node.getContentDescription()) : "";
+        if (visible && (text.equals("开屏广告") || desc.equals("开屏广告"))
+                && !hasUnsafeAncestor(node, pkg)) {
+            boolean safe = true;
+            for (String b : BLOCK) if (text.contains(b) || desc.contains(b)) safe = false;
+            if (safe) {
+                scan.markers++;
+                if (scan.marker == null) scan.marker = AccessibilityNodeInfo.obtain(node);
+            }
+        }
+        int count = node.getChildCount();
+        if (visible && node.isClickable() && count == 0
+                && (text.equals("跳过") || desc.equals("跳过"))) {
+            // Count even unsafe or disabled matches: ambiguity must fail closed.
+            scan.candidates++;
+            boolean safe = node.isEnabled() && !hasUnsafeAncestor(node, pkg);
+            for (String b : BLOCK) if (text.contains(b) || desc.contains(b)) safe = false;
+            Rect r = new Rect();
+            node.getBoundsInScreen(r);
+            if (r.width() <= 0 || r.height() <= 0
+                    || r.height() > getResources().getDisplayMetrics().heightPixels / 4) safe = false;
+            if (safe && scan.candidate == null) {
+                Hit h = new Hit();
+                h.node = AccessibilityNodeInfo.obtain(node);
+                h.label = text.isEmpty() ? desc : text;
+                h.area = r.width() * r.height(); h.cx = r.centerX(); h.cy = r.centerY();
+                scan.candidate = h;
+            }
+        }
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            if (child == null) continue;
+            try { scanPair(child, pkg, scan); } finally { child.recycle(); }
+        }
+    }
+
+    /** Require a small, non-root common container no more than four edges away. */
+    private boolean sharesLocalAncestor(AccessibilityNodeInfo marker, AccessibilityNodeInfo target) {
+        AccessibilityNodeInfo a = marker.getParent();
+        try {
+            for (int i = 0; a != null && i < 4; i++) {
+                AccessibilityNodeInfo b = target.getParent();
+                try {
+                    for (int j = 0; b != null && j < 4; j++) {
+                        if (a.equals(b)) {
+                            AccessibilityNodeInfo above = a.getParent();
+                            if (above == null) return false;
+                            above.recycle();
+                            Rect r = new Rect();
+                            a.getBoundsInScreen(r);
+                            int w = getResources().getDisplayMetrics().widthPixels;
+                            int h = getResources().getDisplayMetrics().heightPixels;
+                            return r.width() > 0 && r.height() > 0 && w > 0 && h > 0
+                                    && (long) r.width() * r.height() <= (long) w * h / 2;
+                        }
+                        AccessibilityNodeInfo next = b.getParent();
+                        b.recycle(); b = next;
+                    }
+                } finally { if (b != null) b.recycle(); }
+                AccessibilityNodeInfo next = a.getParent();
+                a.recycle(); a = next;
+            }
+            return false;
+        } finally { if (a != null) a.recycle(); }
     }
 
     /** 深度优先找「面积最小且文字含关键词」的叶子控件 */
@@ -294,6 +398,7 @@ public class SkipService extends AccessibilityService {
         kwCache.clear();
         coordCache.clear();
         skipPackages.clear();
+        pairPackages.clear();
         if (m < 0) return;
         BufferedReader br = null;
         try {
@@ -301,7 +406,12 @@ public class SkipService extends AccessibilityService {
             String line;
             while ((line = br.readLine()) != null) {
                 line = line.trim();
-                if (line.isEmpty() || line.startsWith("#")) continue;
+                if (line.isEmpty()) continue;
+                if (line.startsWith("#")) {
+                    String pairPkg = parsePair(line);
+                    if (pairPkg != null) pairPackages.add(pairPkg);
+                    continue;
+                }
                 int i = line.indexOf('|');
                 if (i <= 0 || i >= line.length() - 1) continue;
                 String pkg = line.substring(0, i).trim();
