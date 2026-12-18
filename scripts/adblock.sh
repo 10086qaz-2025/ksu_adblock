@@ -34,6 +34,24 @@ else
 fi
 
 mkdir -p "$LISTS" "$DATA/local"
+# 锁目录的创建是唯一的仲裁点。不能凭 PID/年龄删除已有目录：创建者可能
+# 尚未写 PID、被暂停、或 PID 已复用；检查后删除也会与新持有者竞争。
+if [ "$1" = update ]; then
+  UPDATE_LOCK=$DATA/update.lock
+  if ! mkdir "$UPDATE_LOCK" 2>/dev/null; then
+    echo 'UPDATE_BUSY: 已有更新任务或未清理的更新锁'
+    exit 1
+  fi
+  echo "$$" > "$UPDATE_LOCK/pid" || { rmdir "$UPDATE_LOCK" 2>/dev/null; exit 1; }
+  update_unlock() {
+    [ "$(cat "$UPDATE_LOCK/pid" 2>/dev/null)" = "$$" ] || return
+    rm -f "$UPDATE_LOCK/pid"; rmdir "$UPDATE_LOCK" 2>/dev/null
+  }
+  trap 'update_unlock' EXIT
+  trap 'exit 1' HUP INT TERM
+  # 自动更新的共享日志只能由持锁者打开；并发失败不能截断它。
+  if [ "${ADB_UPDATE_LOG:-0}" = 1 ]; then exec > "$DATA/update.log" 2>&1; fi
+fi
 # 白名单初始化（修正 v3.9.3~v3.9.4 标记法的反作用：升级时会把用户已有白名单整个覆盖成默认）：
 #   - 已有内容 → 用户数据，绝不覆盖，只补建标记
 #   - 空文件 + 无标记 → 旧版遗留的空文件，铺默认值
@@ -385,15 +403,15 @@ build_lock() {
       _dead=1   # 锁建了两秒还没写进 pid：持锁进程已经没了
     fi
     [ "$_dead" = 1 ] && { rm -rf "$_bl"; continue; }
-    _i=$((_i+1)); [ "$_i" -ge 120 ] && { rm -rf "$_bl"; break; }
+    _i=$((_i+1)); [ "$_i" -ge 120 ] && { echo "build-lock-timeout" >&2; return 1; }
     sleep 0.5 2>/dev/null || sleep 1
   done
-  echo $$ > "$_bl/pid" 2>/dev/null
+  echo $$ > "$_bl/pid" 2>/dev/null || { rmdir "$_bl" 2>/dev/null; return 1; }
 }
 build_unlock() { rm -rf "$DATA/build.lock"; }
 
 build() {
-  build_lock
+  build_lock || return 1
   # 白名单初始化统一在脚本入口做（含「不覆盖用户内容」的保护），这里不再重复补
   # 10007 官方的例外域名作为「独立白名单层」，不写进用户 wl.txt，
   # 这样用户在界面清空白名单不会被强制恢复。是否生效跟着 ling10007 源走。
@@ -685,20 +703,23 @@ build() {
         echo "guard_blocked=1" >&2
         rm -f $t.all $t.dom $t.wl $t.fin $t.hosts
         build_unlock
-        return 0
+        return 1
       fi
     fi
   fi
-  # 保存完整规则副本（暂停/恢复时直接切换，不必重建；思路来自 v2.5）
-  cp -f $t.hosts $DATA/hosts.full 2>/dev/null
-  # 记下这份规则是哪一版生成逻辑产出的（升级安装时 customize.sh 据此决定要不要离线重建）
-  echo "$BUILDREV" > $DATA/build.rev
+  # 在 build 锁内暂存新副本；写入生效 hosts 失败时旧副本始终不动。
+  # 不能在释放锁后恢复旧快照，否则会覆盖其他重建刚生成的规则。
+  _full_stage=$DATA/hosts.full.build.$$
+  cp -f "$t.hosts" "$_full_stage" 2>/dev/null || { rm -f "$_full_stage"; build_unlock; return 1; }
   # 暂停状态下不覆盖实际生效的 hosts（保持干净版本），只更新 full 副本
   if [ -f "$DATA/paused" ]; then
-    if ! write_hosts "$DATA/hosts.clean"; then build_unlock; return 1; fi
+    if ! write_hosts "$DATA/hosts.clean"; then rm -f "$_full_stage"; build_unlock; return 1; fi
   else
-    if ! write_hosts "$t.hosts"; then build_unlock; return 1; fi
+    if ! write_hosts "$t.hosts"; then rm -f "$_full_stage"; build_unlock; return 1; fi
   fi
+  mv -f "$_full_stage" "$DATA/hosts.full" || { rm -f "$_full_stage"; build_unlock; return 1; }
+  # 记下这份规则是哪一版生成逻辑产出的。
+  echo "$BUILDREV" > "$DATA/build.rev"
   rm -f $t.all $t.dom $t.wl $t.fin $t.hosts
   flush_dns
   build_unlock
@@ -715,6 +736,8 @@ case "$1" in
       exit 0
     fi
     [ -f "$DATA/disabled" ] && { echo "拦截处于禁用状态，先启用再回滚"; exit 0; }
+    build_lock || { echo "恢复失败：规则正在生成"; exit 1; }
+    trap 'build_unlock' EXIT
     cp -f "$DATA/hosts.prev" "$DATA/hosts.rollback.tmp" 2>/dev/null &&
       mv -f "$DATA/hosts.rollback.tmp" "$DATA/hosts.full" 2>/dev/null || { echo "恢复失败"; exit 1; }
     if [ ! -f "$DATA/paused" ] && [ ! -f "$DATA/suspended" ]; then
@@ -954,8 +977,8 @@ case "$1" in
             for u in $(urls_for "$url"); do
               h=${u#*://}; h=${h%%/*}; printf '  %s … ' "$h"
               rm -f "$LISTS/$_id.tmp"
-              if fetch "$u" "$LISTS/$_id.tmp" && valid_list "$LISTS/$_id.tmp" "$_id"; then
-                mv "$LISTS/$_id.tmp" "$LISTS/$_id.txt"; echo 成功; got=1
+              if fetch "$u" "$LISTS/$_id.tmp" && valid_list "$LISTS/$_id.tmp" "$_id" && mv "$LISTS/$_id.tmp" "$LISTS/$_id.txt"; then
+                echo 成功; got=1
                 date '+%F' > "$DATA/lists/.$_id.date" 2>/dev/null; break
               else echo 失败; fi
             done
@@ -1230,10 +1253,9 @@ case "$1" in
         if [ "$_g" = "1" ]; then echo "fixed=guard"; _fixed=$((_fixed+1)); else echo "fail=guard"; _fail=$((_fail+1)); fi
       fi
     fi
-    # 4) 残留的更新锁（只在真的有锁时报，删除也算修好）
+    # 4) 无法安全区分死锁与尚未写 PID 的活锁，不在修复中删除。
     if [ -d "$DATA/update.lock" ]; then
-      _probe=$((_probe+1)); rm -rf "$DATA/update.lock"
-      [ ! -d "$DATA/update.lock" ] && { echo "fixed=stale-lock"; _fixed=$((_fixed+1)); }
+      _probe=$((_probe+1)); echo 'fail=update-lock（请确认所有更新进程已停止后手动清理）'; _fail=$((_fail+1))
     fi
     echo "probed=$_probe"
     echo "repaired=$_fixed"
@@ -1361,9 +1383,6 @@ case "$1" in
     # update quick   = 增量更新（跳过今天已下载过的源）
     QUICK=0
     [ "${2:-}" = "quick" ] && QUICK=1
-    LOCK=$DATA/update.lock
-    if [ -d "$LOCK" ] && kill -0 "$(cat "$LOCK/pid" 2>/dev/null)" 2>/dev/null; then echo "已有更新任务正在运行，请稍后再试"; echo DONE; exit 0; fi
-    rm -rf "$LOCK"; mkdir "$LOCK" 2>/dev/null; echo $$ > "$LOCK/pid"; trap 'rm -rf "$LOCK"' EXIT INT TERM
     echo "正在更新规则…"
     if [ -n "$CURL" ]; then echo "下载工具：curl"
     elif [ -n "$BB" ] && $BB --list 2>/dev/null | grep -qx wget; then echo "下载工具：busybox wget"
@@ -1388,22 +1407,14 @@ case "$1" in
       for u in $(urls_for "$url"); do
         h=${u#*://}; h=${h%%/*}; printf '  %s … ' "$h"
         rm -f "$LISTS/$id.tmp"
-        if fetch "$u" "$LISTS/$id.tmp" && valid_list "$LISTS/$id.tmp" "$id"; then
-          mv "$LISTS/$id.tmp" "$LISTS/$id.txt"; echo 成功; got=1; ok=$((ok+1))
+        if fetch "$u" "$LISTS/$id.tmp" && valid_list "$LISTS/$id.tmp" "$id" && mv "$LISTS/$id.tmp" "$LISTS/$id.txt"; then
+          echo 成功; got=1; ok=$((ok+1))
           date '+%F' > "$DATA/lists/.$id.date" 2>/dev/null; break
         else echo 失败; fi
       done
       rm -f "$LISTS/$id.tmp"
       if [ $got = 0 ]; then if [ -f "$LISTS/$id.txt" ]; then echo "  ✗ 下载失败，已保留旧规则"; else echo "  ✗ 下载失败"; _fn="$_fn「$name」"; fi; fi
     done < "$CONF"
-    [ $ok -gt 0 ] && date '+%F %T' > $DATA/last_update
-    date '+%F %T' > $DATA/auto-last
-    # 更新前备份当前 hosts（规则回滚用，思路来自 XGuard recovery，简化版：
-    # 只存一份、无签名校验，回滚后需手动再点更新才会拉新规则）
-    if [ -s "$HOSTS" ] && [ ! -f "$DATA/disabled" ]; then
-      cp -f "$HOSTS" "$DATA/hosts.prev" 2>/dev/null
-      date '+%F %T' > "$DATA/hosts.prev.time" 2>/dev/null
-    fi
     if [ "$skipped" -gt 0 ]; then
       echo ""
       echo "另有 $skipped 个源今天已下载过，快速更新已跳过它们。"
@@ -1419,13 +1430,25 @@ case "$1" in
       echo " 2) 在 $DATA/mirrors.txt 里添加 GitHub 代理前缀（每行一个）"
       echo " 3) 把规则文件放进 /sdcard/AdBlock/（.txt），再点「重新生成」"
       echo " 4) 检查手机时间是否正确（当前 $(date '+%F %T')）"
+      echo 'UPDATE_FAILED: 下载失败'; exit 1
     fi
-    build
+    # 留存更新前的规则，全部下载失败时不覆盖旧备份。
+    if [ -s "$HOSTS" ] && [ ! -f "$DATA/disabled" ]; then
+      cp -f "$HOSTS" "$DATA/hosts.prev" 2>/dev/null && date '+%F %T' > "$DATA/hosts.prev.time" 2>/dev/null
+    fi
+    build || { echo 'UPDATE_FAILED: 规则生成失败'; exit 1; }
     # 下载完新规则必须真正重挂：模块文件曾被升级换过 inode 时，
     # 就地写入到不了正在生效的那份，只有强制重挂才能换上
-    _MOUNT_FORCE=1 mount_now
+    if [ -f "$DATA/suspended" ]; then
+      echo '拦截仍处于临时暂停；规则已更新，恢复后生效。'
+    else
+      _MOUNT_FORCE=1 mount_now || { echo 'UPDATE_FAILED: 挂载失败'; exit 1; }
+    fi
     echo "当前规则数：$(count_rules)"
     sh "$SELF" status-desc >/dev/null 2>&1
+    [ "$ok" -gt 0 ] && date '+%F %T' > "$DATA/last_update"
+    date '+%F %T' > "$DATA/auto-last"
+    [ "${ADB_AUTO_UPDATE:-0}" = 1 ] && date +%s > "$DATA/last_auto_ts"
     echo DONE ;;
   *) echo "usage: adblock.sh urls|probe|brand|appwatch|status|home|enable|disable|auto|pause|resume|rollback|rebuild|mount|fetch|conflicts|status-desc|custom|custom_add|custom_del|wl_save|forceblock|forceblock-list|forceblock-clear|refresh|auto-time|sources|source_set|check|update|suspend|unsuspend|suspend-status|repair" ;;
 esac

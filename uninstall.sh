@@ -1,90 +1,76 @@
 #!/system/bin/sh
-# 卸载清理：先把所有「锁」撤掉，再删数据目录
-# 原则：宁可多解锁一次，也不要留下 chattr +i 的残留文件（App 会一直写不进去）
+# 卸载时仅通过负责登记的组件恢复；不猜测文件所有权或原权限。
 MODDIR=${0%/*}
-DATA=/data/adb/ksu_adblock
+DATA=${ADB_DATA:-/data/adb/ksu_adblock}
+LOG=$DATA/uninstall.log
 
-# 让守护循环自然退出（它靠 enable 标记判断）
-rm -f "$DATA/firewall.enable" "$DATA/pathlock.enable" "$DATA/observe.enable" 2>/dev/null
-
-# 组件上传拦截：删规则、恢复 appops
-[ -f "$MODDIR/scripts/firewall.sh" ] && sh "$MODDIR/scripts/firewall.sh" clear >/dev/null 2>&1
-
-# ---- 路径锁定 / 开屏锁定：逐条解锁 ----
-# 只靠「记录文件 + 当前规则」不够：
-#   · 升级后规则清单变了，旧版锁过、新版没有的路径会从当前清单消失
-#   · 记录文件可能因为清理/异常而缺失
-# 所以这里把三个来源都扫一遍，任何一个能覆盖到就解开。
-unlock_paths() {
-  _f=$1
-  [ -f "$_f" ] || return 0
-  while IFS= read -r _p; do
-    case "$_p" in
-      /data/*) ;;
-      *) continue ;;
-    esac
-    [ -e "$_p" ] || continue
-    # 判断是否「本模块锁过」：权限 000/400，或带 immutable 标志。
-    # 两者都不是就跳过，避免把 App 自己设的 immutable 或正常权限解开。
-    _m=$(stat -c %a "$_p" 2>/dev/null)
-    _imm=0
-    _la=$(lsattr -d "$_p" 2>/dev/null || toybox lsattr -d "$_p" 2>/dev/null)
-    case "${_la%% *}" in *i*) _imm=1 ;; esac
-    # chmod 000 后 stat 可能返回 "0" 而非 "000"，都要认，否则弱锁解不开
-    case "$_m" in 0|00|000|400|0400) _weak=1 ;; *) _weak=0 ;; esac
-    if [ "$_imm" = 0 ] && [ "$_weak" = 0 ]; then
-      continue
-    fi
-    chattr -i "$_p" 2>/dev/null
-    if [ -d "$_p" ]; then
-      [ "$_weak" = 1 ] && chmod 755 "$_p" 2>/dev/null
-    elif [ "$_m" = "400" ] && [ ! -s "$_p" ]; then
-      # 弱锁占位文件（空 + 0400）：删掉，让 App 能重建目录
-      rm -f "$_p" 2>/dev/null
-    else
-      [ "$_weak" = 1 ] && chmod 644 "$_p" 2>/dev/null
-    fi
-  done < "$_f"
+mkdir -p "$DATA" 2>/dev/null || { echo "无法创建日志目录: $DATA" >&2; exit 1; }
+log() { echo "$*"; echo "$*" >> "$LOG" 2>/dev/null || echo "无法写入卸载日志: $LOG" >&2; }
+failed=0
+firewall_was_enabled=0
+[ -e "$DATA/firewall.enable" ] && firewall_was_enabled=1
+log '卸载恢复开始；本地记录保存在此目录。'
+# 先停止周期任务，避免恢复后重新加锁。
+if ! rm -f "$DATA/firewall.enable" "$DATA/pathlock.enable" "$DATA/observe.enable"; then
+  log '停止守护标记失败；保留数据，请人工检查。'
+  failed=1
+fi
+run_restore() {
+  component=$1; script=$2; action=$3
+  if [ ! -f "$script" ]; then
+    log "$component 恢复脚本缺失；无法确认恢复。"
+    failed=1
+  elif sh "$script" "$action" >> "$LOG" 2>&1; then
+    log "$component 恢复命令完成。"
+  else
+    log "$component 恢复失败；保留数据和恢复记录。"
+    failed=1
+  fi
 }
-
-# 1) 记录文件（真正锁过哪些）
-unlock_paths "$DATA/pathlock_done.txt"
-# 2) 用户自己加的路径 + 当前规则清单
-[ -f "$DATA/pathlock_user.txt" ] && unlock_paths "$DATA/pathlock_user.txt"
-[ -f "$MODDIR/rules/pathlock.txt" ] && unlock_paths "$MODDIR/rules/pathlock.txt"
-# 3) 用脚本自带的完整解锁（覆盖规则表 + 通配命中的组合，保持原行为）
-[ -f "$MODDIR/scripts/pathlock.sh" ] && sh "$MODDIR/scripts/pathlock.sh" unlock >/dev/null 2>&1
-
-# 开屏锁定：记录 + 规则表
-if [ -f "$MODDIR/scripts/splash.sh" ]; then
-  sh "$MODDIR/scripts/splash.sh" unlockall >/dev/null 2>&1
-fi
-# 开屏锁定记录是「包名 路径」，转成绝对路径再补一遍
-if [ -f "$DATA/splash_locked.list" ]; then
-  while read -r _pkg _rel; do
-    [ -n "$_pkg" ] && [ -n "$_rel" ] || continue
-    case "$_rel" in
-      @sdcard:*) _t="/data/media/0/Android/data/$_pkg/${_rel#@sdcard:}" ;;
-      *)         _t="/data/data/$_pkg/$_rel" ;;
-    esac
-    [ -e "$_t" ] || continue
-    chattr -i "$_t" 2>/dev/null
-    if [ -f "$_t" ] && [ ! -s "$_t" ] && [ "$(stat -c %a "$_t" 2>/dev/null)" = "400" ]; then
-      rm -f "$_t" 2>/dev/null
-    fi
-  done < "$DATA/splash_locked.list"
-fi
-
-# 停止观察进程
-[ -f "$MODDIR/scripts/observe.sh" ] && sh "$MODDIR/scripts/observe.sh" stop >/dev/null 2>&1
-
-# 无障碍跳过 APK：模块卸载要把它一起撤掉，否则会残留。
-# 顺序很重要：先关无障碍（否则设置里会留一条指向已删应用的死服务），再 uninstall。
-# 用 skipapk.sh remove 而不是直接 pm uninstall：它内部会先 disable 再卸载。
-if [ -f "$MODDIR/scripts/skipapk.sh" ]; then
-  sh "$MODDIR/scripts/skipapk.sh" remove >/dev/null 2>&1
+if [ "$firewall_was_enabled" = 1 ] || [ -d "$DATA/firewall_bak" ]; then
+  run_restore firewall "$MODDIR/scripts/firewall.sh" clear
 else
-  pm uninstall io.ksuadblock.skip >/dev/null 2>&1
+  log 'firewall 没有启用或备份记录，跳过恢复。'
 fi
+run_restore pathlock "$MODDIR/scripts/pathlock.sh" unlock
 
-rm -rf /data/adb/ksu_adblock
+if [ -s "$DATA/splash_locked.list" ]; then
+  # 新版接口只处理登记路径，失败会保留记录；调用后仍须检查残留。
+  run_restore splash "$MODDIR/scripts/splash.sh" unlockall
+  if [ -s "$DATA/splash_locked.list" ]; then
+    log 'splash 仍有锁定记录；保留数据供人工核查。'
+    failed=1
+  fi
+fi
+if [ -e "$DATA/pathlock.pending" ]; then
+  log 'pathlock.pending 待人工核查，未自动解锁。'
+  failed=1
+fi
+if [ -s "$DATA/pathlock_done.txt" ]; then
+  log 'pathlock 仍有恢复记录，请人工核查。'
+  failed=1
+fi
+# 其他 pending 也不能因卸载而遗失。
+for pending in "$DATA"/*.pending; do
+  [ -e "$pending" ] || continue
+  log "待处理记录: $pending"
+  failed=1
+done
+if [ -f "$MODDIR/scripts/observe.sh" ]; then
+  run_restore observe "$MODDIR/scripts/observe.sh" stop
+fi
+if [ -f "$MODDIR/scripts/skipapk.sh" ]; then
+  run_restore skipapk "$MODDIR/scripts/skipapk.sh" remove
+else
+  log 'skipapk 恢复脚本缺失；未猜测卸载应用。'
+  failed=1
+fi
+log 'system 开关按设计由用户自行恢复；卸载未自动修改。'
+# 数据可能还包含用户配置、回收站和无法验证的恢复记录；即使各接口
+# 返回成功也不自动删除，避免不可逆丢失。由用户核查后自行处理。
+if [ "$failed" = 1 ]; then
+  log "恢复未完成；完整数据目录保留: $DATA"
+  exit 1
+fi
+log "恢复命令完成；为保护用户数据，目录仍保留: $DATA"
+exit 0

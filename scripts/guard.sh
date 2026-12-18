@@ -142,8 +142,8 @@ auto_update() {
   now=$(date +%s); last=$(cat "$DATA/last_auto_ts" 2>/dev/null)
   if [ -z "$last" ]; then echo "$now" > "$DATA/last_auto_ts"; return 0; fi
   if [ $((now - last)) -ge $((${P_UPD:-1} * 86400)) ]; then
-    echo "$now" > "$DATA/last_auto_ts"; glog "自动更新规则（每 ${P_UPD:-1} 天）"
-    sh "$MODDIR/scripts/spawn.sh" "$DATA/update.log" sh "$MODDIR/scripts/adblock.sh" update >/dev/null 2>&1
+    glog "自动更新规则（每 ${P_UPD:-1} 天）"
+    sh "$MODDIR/scripts/spawn.sh" /dev/null env ADB_UPDATE_LOG=1 ADB_AUTO_UPDATE=1 sh "$MODDIR/scripts/adblock.sh" update >/dev/null 2>&1
   fi
 }
 

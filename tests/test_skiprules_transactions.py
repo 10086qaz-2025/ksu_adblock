@@ -76,6 +76,75 @@ class Transactions(unittest.TestCase):
         self.assertEqual((self.data / 'skip_rules.txt').read_text(), '')
         self.assertEqual((self.root / 'apk-files/skip_rules.txt').read_text(), '')
 
+    def test_real_sync_failures_leave_both_versions_unchanged(self):
+        shutil.copy(SCRIPT.parent / 'skipapk.sh', self.root / 'scripts/skipapk.sh')
+        ext = self.root / 'apk-files'
+        env = dict(self.env, ADB_EXT=str(ext))
+        result = self.run_cmd('add', 'jtj', 'one', input='pkg|one\n', env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        before = self.snapshot()
+        external = (ext / 'skip_rules.txt').read_bytes()
+        bindir = self.root / 'bin'
+        bindir.mkdir()
+        for command in ('cp', 'mv', 'chown', 'chmod'):
+            wrapper = bindir / command
+            real = shutil.which(command)
+            wrapper.write_text(
+                '#!/bin/sh\n'
+                'case "$*" in *".skiprules-sync."*) exit 1;; esac\n'
+                f'exec "{real}" "$@"\n')
+            wrapper.chmod(0o755)
+            failed_env = dict(env, PATH=str(bindir) + os.pathsep + env['PATH'])
+            result = self.run_cmd('toggle', 'r1', '0', env=failed_env)
+            self.assertNotEqual(result.returncode, 0, command)
+            self.assertIn('sync-fail:', result.stderr, command)
+            self.assertEqual(self.snapshot(), before, command)
+            self.assertEqual((ext / 'skip_rules.txt').read_bytes(), external, command)
+            wrapper.unlink()
+
+    def test_sync_empty_and_nonempty_use_same_permissions(self):
+        shutil.copy(SCRIPT.parent / 'skipapk.sh', self.root / 'scripts/skipapk.sh')
+        ext = self.root / 'apk-files'
+        env = dict(self.env, ADB_EXT=str(ext))
+        result = self.run_cmd('add', 'jtj', 'one', input='pkg|one\n', env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        target = ext / 'skip_rules.txt'
+        self.assertEqual(target.read_text(), 'pkg|one\n')
+        self.assertEqual(target.stat().st_mode & 0o777, 0o660)
+        self.assertEqual((target.stat().st_uid, target.stat().st_gid),
+                         (ext.stat().st_uid, ext.stat().st_gid))
+        result = self.run_cmd('del', 'r1', env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(target.read_text(), '')
+        self.assertEqual(target.stat().st_mode & 0o777, 0o660)
+        self.assertEqual((target.stat().st_uid, target.stat().st_gid),
+                         (ext.stat().st_uid, ext.stat().st_gid))
+
+    def test_remove_failure_preserves_version_and_checks_disable(self):
+        apk = self.root / 'scripts/skipapk.sh'
+        shutil.copy(SCRIPT.parent / 'skipapk.sh', apk)
+        self.data.mkdir()
+        version = self.data / 'skipapk.ver'
+        version.write_text('8\n')
+        bindir = self.root / 'bin'
+        bindir.mkdir()
+        pm = bindir / 'pm'
+        pm.write_text('#!/bin/sh\ncase "$1" in list) echo package:io.ksuadblock.skip;; '
+                      'uninstall) echo Failure; exit 1;; esac\n')
+        pm.chmod(0o755)
+        settings = bindir / 'settings'
+        settings.write_text('#!/bin/sh\ncase "$1" in get) echo null;; esac\n')
+        settings.chmod(0o755)
+        env = dict(self.env, PATH=str(bindir) + os.pathsep + self.env['PATH'])
+        result = subprocess.run(['sh', str(apk), 'remove'], env=env, text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(version.read_text(), '8\n')
+        settings.write_text('#!/bin/sh\nexit 1\n')
+        result = subprocess.run(['sh', str(apk), 'remove'], env=env, text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('fail:disable', result.stdout)
+        self.assertEqual(version.read_text(), '8\n')
+
 
 if __name__ == '__main__':
     unittest.main()

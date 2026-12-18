@@ -197,6 +197,25 @@ class HostsRebuildTest(unittest.TestCase):
         self.assertIn('0.0.0.0 ads.example.test', full)
         self.assertNotIn('0.0.0.0 newly-protected.example.test', full)
 
+    def test_build_lock_timeout_never_removes_live_owner(self):
+        # 缩短测试等待时间；进程名模拟正在持锁的 adblock 脚本。
+        text = self.script.read_text().replace('[ "$_i" -ge 120 ]', '[ "$_i" -ge 2 ]')
+        self.script.write_text(text)
+        holder = subprocess.Popen(['bash', '-c', 'exec -a adblock-test sleep 10'])
+        def stop_holder():
+            if holder.poll() is None:
+                holder.terminate()
+            holder.wait(timeout=5)
+        self.addCleanup(stop_holder)
+        lock = self.data / 'build.lock'
+        lock.mkdir()
+        (lock / 'pid').write_text(str(holder.pid))
+        result = subprocess.run(['sh', str(self.script), 'rebuild'], env=self.env,
+                                text=True, capture_output=True, timeout=10)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('build-lock-timeout', result.stderr)
+        self.assertEqual((lock / 'pid').read_text(), str(holder.pid))
+
 
 if __name__ == "__main__":
     unittest.main()

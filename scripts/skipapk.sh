@@ -80,19 +80,25 @@ detect() {
 #     兜底（skip.sh）：看 skip_apps.txt 选中的应用
 #     APK（本函数）：看规则文件自己的包名
 sync() {
-  mkdir -p "$EXT" 2>/dev/null || return 1
-  [ -s "$RULES" ] || { : > "$EXT/skip_rules.txt" 2>/dev/null; return $?; }
-  cp -f "$RULES" "$EXT/skip_rules.txt.tmp" 2>/dev/null
-  if [ -s "$EXT/skip_rules.txt.tmp" ]; then
-    mv -f "$EXT/skip_rules.txt.tmp" "$EXT/skip_rules.txt" 2>/dev/null || \
-      { cp -f "$EXT/skip_rules.txt.tmp" "$EXT/skip_rules.txt" 2>/dev/null; rm -f "$EXT/skip_rules.txt.tmp"; }
-    # 规则文件可被 app 读取
-    chmod 660 "$EXT/skip_rules.txt" 2>/dev/null
-    chown "$(stat -c '%u:%g' "$EXT" 2>/dev/null)" "$EXT/skip_rules.txt" 2>/dev/null
+  mkdir -p "$EXT" || { echo 'sync-fail: mkdir' >&2; return 1; }
+  # Stage on the destination filesystem. Never copy over the live file as a
+  # fallback: a failed copy could truncate the only good external version.
+  _stage="$EXT/.skiprules-sync.$$"
+  mkdir "$_stage" || { echo 'sync-fail: staging directory' >&2; return 1; }
+  if [ -e "$RULES" ]; then
+    cp "$RULES" "$_stage/rules" || { rm -rf "$_stage"; echo 'sync-fail: copy' >&2; return 1; }
   else
-    : > "$EXT/skip_rules.txt"
-    rm -f "$EXT/skip_rules.txt.tmp"
+    : > "$_stage/rules" || { rm -rf "$_stage"; echo 'sync-fail: empty rules' >&2; return 1; }
   fi
+  # Android's stat/chown support numeric uid:gid. Match the app directory,
+  # including for empty rules, before publishing so failure leaves old data.
+  _owner=$(stat -c '%u:%g' "$EXT") || { rm -rf "$_stage"; echo 'sync-fail: stat' >&2; return 1; }
+  case "$_owner" in *[!0-9:]*|:*|*:|*:*:*|'') rm -rf "$_stage"; echo 'sync-fail: invalid owner' >&2; return 1 ;; *:*) ;; *) rm -rf "$_stage"; echo 'sync-fail: invalid owner' >&2; return 1 ;; esac
+  chown "$_owner" "$_stage/rules" || { rm -rf "$_stage"; echo 'sync-fail: chown' >&2; return 1; }
+  chmod 660 "$_stage/rules" || { rm -rf "$_stage"; echo 'sync-fail: chmod' >&2; return 1; }
+  mv -f "$_stage/rules" "$EXT/skip_rules.txt" || { rm -rf "$_stage"; echo 'sync-fail: publish' >&2; return 1; }
+  rmdir "$_stage" 2>/dev/null || echo "sync-warning: staging directory retained at $_stage" >&2
+  return 0
 }
 
 case "$1" in
@@ -114,17 +120,19 @@ case "$1" in
         case "$_r2" in
           *Success*) echo "$APKVER" > "$DATA/skipapk.ver" 2>/dev/null
                      echo "reinstalled（签名变了，已重装；无障碍需要重新开启）" ;;
-          *) echo "fail:$_r2" ;;
+          *) echo "fail:$_r2"; exit 1 ;;
         esac ;;
-      *) echo "fail:$_r" ;;
+      *) echo "fail:$_r"; exit 1 ;;
     esac ;;
 
   remove)
     is_installed || { echo gone; exit 0; }
-    disable >/dev/null 2>&1
-    rm -f "$DATA/skipapk.ver" 2>/dev/null
-    _r=$(pm uninstall $PKG 2>&1)
-    case "$_r" in *Success*) echo removed ;; *) echo "fail:$_r" ;; esac ;;
+    sh "$SELF" disable >/dev/null || { echo 'fail:disable'; exit 1; }
+    _r=$(pm uninstall "$PKG" 2>&1) || { echo "fail:$_r"; exit 1; }
+    case "$_r" in
+      *Success*) rm -f "$DATA/skipapk.ver" || { echo 'fail:version-cleanup'; exit 1; }; echo removed ;;
+      *) echo "fail:$_r"; exit 1 ;;
+    esac ;;
 
   enable)
     is_installed || { echo "notinstalled"; exit 1; }
@@ -142,15 +150,17 @@ case "$1" in
 
   disable)
     _svc=$(service_name)
-    _cur=$(settings get secure enabled_accessibility_services 2>/dev/null)
+    _cur=$(settings get secure enabled_accessibility_services 2>/dev/null) || { echo 'fail:setting-read'; exit 1; }
     case "$_cur" in
       *"$_svc"*)
         _new=$(echo "$_cur" | tr ':' '\n' | grep -vxF "$_svc" | tr '\n' ':' | sed 's/:*$//')
         if [ -z "$_new" ]; then
-          settings delete secure enabled_accessibility_services 2>/dev/null
+          settings delete secure enabled_accessibility_services 2>/dev/null || { echo 'fail:setting-write'; exit 1; }
         else
-          settings put secure enabled_accessibility_services "$_new" 2>/dev/null
+          settings put secure enabled_accessibility_services "$_new" 2>/dev/null || { echo 'fail:setting-write'; exit 1; }
         fi
+        _cur=$(settings get secure enabled_accessibility_services 2>/dev/null) || { echo 'fail:setting-read'; exit 1; }
+        case "$_cur" in *"$_svc"*) echo 'fail:still-enabled'; exit 1 ;; esac
         echo disabled ;;
       *) echo notenabled ;;
     esac ;;

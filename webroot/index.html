@@ -378,7 +378,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--radius-lg);font-size:var(--fs-lg);font-weight:700}
 #suspendNote{margin-top:8px;font-size:var(--fs-sm);line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.110-test
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.111-test
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -617,7 +617,7 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--
   <div class="btns"><button class="sec" id="sApply">立即全部锁定</button><button class="sec" id="sDisc">扫描新候选</button></div>
   <div id="spcand"></div>
   </div>
-  <details class="note"><summary>ⓘ 说明</summary><div class="mut">开屏广告要先把素材下载到手机里才播得出来。这个功能把存素材的文件夹锁死：App 写不进、删不掉，开屏就没东西可放。内置 48 条常见 App 的缓存路径。<br><b>需要手动「开启锁定」才生效</b>（不会自己动手，避免你不知情时目录被锁）。App 要更新或重装时先「关闭并全部解锁」，完事再开启。</div></details>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut">尝试锁定空的开屏缓存路径，阻止写入广告素材。为保护数据，非空路径不会清空，部分路径可能无法锁定。<br><b>需要手动「开启锁定」才生效</b>。更新或重装 App 前请先关闭并解锁；旧版记录若不能安全恢复会保留并提示。</div></details>
 </div>
 
 <div class="card" id="obCard"><h2>实时域名观察</h2>
@@ -1060,8 +1060,8 @@ const adb={
   status:()=>exec(`${SH} status`),sources:()=>exec(`${SH} sources`),
   sourceSet:(i,v)=>exec(`${SH} source_set ${i} ${v}`),rebuild:()=>exec(`${SH} rebuild`),mount:()=>exec(`${SH} mount`),
   enable:()=>exec(`${SH} enable`),disable:()=>exec(`${SH} disable`),auto:v=>exec(`${SH} auto ${v}`),
-  update:(mode)=>exec(`: > ${DATA}/update.log; (nohup ${SH} update ${mode||''} > ${DATA}/update.log 2>&1 </dev/null &)`),
-  updateLog:()=>exec(`cat ${DATA}/update.log`),check:d=>exec(`${SH} check ${d}`),brand:()=>exec(`${SH} brand`),fetch:i=>exec(`${SH} fetch ${i}`,120000),
+  update:(mode,id)=>exec(`(nohup sh -c '${SH} update ${mode||''}; r=$?; echo UPDATE_EXIT=$r' > ${DATA}/update-ui-${id}.log 2>&1 </dev/null &)`),
+  updateLog:id=>exec(`cat ${DATA}/update-ui-${id}.log 2>/dev/null`),check:d=>exec(`${SH} check ${d}`),brand:()=>exec(`${SH} brand`),fetch:i=>exec(`${SH} fetch ${i}`,120000),
   get:n=>exec(`grep -v '^[[:space:]]*#' ${DATA}/${n==='wl'?'whitelist':'blacklist'}.txt`),
   set:(n,t)=>exec(`echo '${b64(t)}' | base64 -d > ${DATA}/${n==='wl'?'whitelist':'blacklist'}.txt && ${SH} rebuild`)
 };
@@ -1264,11 +1264,12 @@ async function runUpdate(btn){
     ?'正在快速更新…\n\n会跳过今天已下载过的源，只下载尚未更新的。'
     :'正在全量更新…\n\n会重新下载所有规则源，约 1~3 分钟，请勿退出。';
   try{
-    await adb.update(mode);let fin=false;
-    for(let i=0;i<600;i++){await sleep(1500);const t=await adb.updateLog();
+    const id=Date.now().toString(36)+Math.random().toString(36).slice(2);
+    await adb.update(mode,id);let result=null;
+    for(let i=0;i<600;i++){await sleep(1500);const t=await adb.updateLog(id);
       if(t!==log.textContent){log.textContent=t;log.scrollTop=log.scrollHeight}
-      if(t.includes('DONE')){fin=true;break}}
-    toast(fin?(log.textContent.includes('全部下载失败')?'更新失败，请查看下方日志':'规则更新完成'):'更新仍在后台进行，稍后再查看');
+      const m=t.match(/^UPDATE_EXIT=(\d+)\s*$/m);if(m){result=Number(m[1]);break}}
+    toast(result===null?'更新状态未知，请稍后查看日志':result===0?'规则更新完成':log.textContent.includes('UPDATE_BUSY')?'已有更新任务或更新锁，请稍后检查':'更新失败，请查看下方日志',result===0?'ok':'warn');
   }catch(e){toast('更新失败，请检查网络')}
   try{await refresh();await loadSources()}catch(e){}
   };
@@ -2690,7 +2691,12 @@ $('#splist').addEventListener('click',async e=>{
   if(e.target&&e.target.id==='splMore'){SPL_SHOW+=16;paintSplash();return}
   const b=e.target;if(!b.dataset||!b.dataset.p||b.dataset.st==='未安装')return;
   await busy(b,async()=>{
-    if(b.dataset.st==='已锁定'||b.dataset.st==='已锁定·弱'){await exec(`${SP} unlock ${b.dataset.p} ${b.dataset.r}`);toast('已解除 '+b.dataset.r)}
+    if(!/^[A-Za-z0-9._]+$/.test(b.dataset.p)){toast('包名不合法','bad');return}
+    const rel=`"$(printf '%s' '${b64(b.dataset.r)}' | base64 -d)"`;
+    if(b.dataset.st==='已锁定'||b.dataset.st==='已锁定·弱'){
+      const r=await execR(`${SP} unlock ${b.dataset.p} ${rel}`);
+      toast(r.code?'解除失败，记录已保留':'已解除 '+b.dataset.r,r.code?'warn':'ok')
+    }
     else{
       // 回读真实状态再提示：以前不看结果，锁不上也说「已锁定」
       await exec(`${SP} apply ${b.dataset.p}`);
@@ -2739,17 +2745,20 @@ $('#sToggle').onclick=e=>{
   if(_spOpen&&!_spLoaded){_spLoaded=true;loadSplash().catch(()=>{_spLoaded=false})}
 };
 $('#sEnable').onclick=e=>busy(e.currentTarget,async()=>{
-  if(!await ask('开启开屏缓存锁定？\n\n会把规则里 48 个 App 的广告缓存目录清空并设为不可变，App 写不进广告素材。\n\n⚠ App 更新或重装前先点「关闭并全部解锁」，否则会更新失败。'))return;
-  const r=(await exec(`${SP} enable`,180000)).trim();
-  if(_spOpen)await loadSplash();await splashStatus();toast('已开启并锁定 '+(r.replace('locked=','')||0)+' 个目录','ok')});
+  if(!await ask('开启开屏缓存锁定？\n\n只尝试锁定空路径，不清空已有内容。非空或无法安全验证的路径会跳过。'))return;
+  const r=await execR(`${SP} enable`,180000);
+  if(_spOpen)await loadSplash();await splashStatus();
+  toast(r.code?'部分路径未能安全锁定，请查看状态':'已开启；'+(r.out||'').trim(),r.code?'warn':'ok')});
 $('#sDisable').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('关闭开屏缓存锁定并解锁全部目录？'))return;
-  await exec(`${SP} disable`,180000);if(_spOpen)await loadSplash();await splashStatus();toast('已关闭并全部解锁','ok')});
+  const r=await execR(`${SP} disable`,180000);if(_spOpen)await loadSplash();await splashStatus();
+  toast(r.code?'部分路径未解锁，记录已保留':'已关闭并解锁登记路径',r.code?'warn':'ok')});
 $('#sApply').onclick=e=>busy(e.currentTarget,async()=>{
   const before=Number(kv(await exec(`${SP} status`,30000)).locked||0);
-  const r=(await exec(`${SP} apply`,120000)).trim();
+  const result=await execR(`${SP} apply`,120000),r=(result.out||'').trim();
   const n=Number((r.replace('locked=','')||0).trim())||0;
   if(_spOpen)await loadSplash();await splashStatus();
+  if(result.code){toast('部分路径未能安全锁定，请查看状态','warn');return}
   // 「已锁定 N 个」是现在锁着的目录总数（App 装了但目录还没建的，会建一个空目录锁上，也算）。
   // 只有总数为 0 才是规则里的 App 本机都没装；总数没变只是说明本来就都在锁定中
   const added=Math.max(0,n-before);
@@ -2768,8 +2777,13 @@ $('#sDisc').onclick=e=>busy(e.currentTarget,async()=>{
     :'<div class="mut" style="padding:8px 0">没有发现新的广告缓存目录</div>';
   toast('扫描完成：'+rows.length+' 个候选')});
 $('#spcand').addEventListener('click',async e=>{const b=e.target;if(!b.dataset||!b.dataset.add)return;
-  await busy(b,async()=>{await exec(`${SP} add ${b.dataset.add} ${b.dataset.rel}`);await exec(`${SP} apply ${b.dataset.add}`);
-    toast('已添加并锁定');$('#spcand').innerHTML='';if(_spOpen)await loadSplash();await splashStatus()})});
+  await busy(b,async()=>{
+    if(!/^[A-Za-z0-9._]+$/.test(b.dataset.add)){toast('包名不合法','bad');return}
+    const rel=`"$(printf '%s' '${b64(b.dataset.rel||'')}' | base64 -d)"`;
+    const add=await execR(`${SP} add ${b.dataset.add} ${rel}`);
+    const applied=add.code?add:await execR(`${SP} apply ${b.dataset.add}`);
+    toast(applied.code?'未能安全锁定，请查看状态':'已添加，已尝试锁定',applied.code?'warn':'ok');
+    $('#spcand').innerHTML='';if(_spOpen)await loadSplash();await splashStatus()})});
 
 // ---- 实时域名观察 ----
 async function observeStatus(){

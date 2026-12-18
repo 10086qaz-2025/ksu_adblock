@@ -92,9 +92,12 @@ apply() {
     : > "$TX/rules" || return 1
   fi
   mv -f "$TX/rules" "$RULES" || return 1
-  # 同步给 APK（内部会按应用选择再过滤一次）
+  # 同步给 APK；保留失败诊断，调用方负责回滚内部规则。
   if [ -f "$MODDIR/scripts/skipapk.sh" ]; then
-    sh "$MODDIR/scripts/skipapk.sh" sync >/dev/null 2>&1 || return 1
+    _syncing=1
+    sh "$MODDIR/scripts/skipapk.sh" sync >/dev/null || { _syncing=0; return 1; }
+    _published=1
+    _syncing=0
   fi
   echo ok
 }
@@ -121,8 +124,15 @@ if [ "${_write:-0}" = 1 ]; then
     cp -p "$_f" "$_dest" || { rm -rf "$LOCK"; echo io-fail; exit 1; }
   done
   _committed=0
+  _syncing=0
+  _published=0
+  _uncertain=0
   cleanup() {
     if [ "$_committed" != 1 ]; then
+      if [ "$_uncertain" = 1 ] || [ "$_published" = 1 ]; then
+        echo "rollback-uncertain: inspect internal and APK rules; backup retained at $TX/backup" >&2
+        return
+      fi
       _restore_failed=0
       rm -f "$RS"/*.meta "$RS"/*.txt "$RS/src" "$RS/seq" "$RULES" || _restore_failed=1
       for _f in "$TX/backup"/*; do
@@ -138,7 +148,7 @@ if [ "${_write:-0}" = 1 ]; then
     rm -rf "$LOCK"
   }
   trap 'cleanup' EXIT
-  trap 'exit 1' HUP INT TERM
+  trap '[ "$_syncing" = 1 ] && _uncertain=1; exit 1' HUP INT TERM
 fi
 
 case "$1" in

@@ -29,33 +29,92 @@ has_pkg() {
 # 记下「这一项是本模块改的」，开机重跑（reapply）时同一条不重复写：
 # 以前每开一次机就多一行，记录文件越来越长
 rec() { grep -qxF "$1" "$ST" 2>/dev/null || echo "$1" >> "$ST"; }
+has_rec() { grep -qxF "$1" "$ST" 2>/dev/null; }
+drop_rec() { grep -vxF "$1" "$ST" > "$ST.n"; cat "$ST.n" > "$ST" && rm -f "$ST.n"; }
 # 从记录里去掉一类条目（已经还原、不再由本模块管的那些）
 unrec() { grep -v -E "$1" "$ST" > "$ST.n" 2>/dev/null; cat "$ST.n" > "$ST" 2>/dev/null; rm -f "$ST.n"; }
 
 miui_off() {
   is_miui || { echo "status=skipped"; echo "非 MIUI / HyperOS，跳过"; return 0; }
-  # 输出一律丢掉：settings put 成功时会回显旧值（null / 原值），会混进界面解析的 key=value 里
   _ok=0; _fail=0
-  if settings put global passport_ad_status OFF >/dev/null 2>&1; then rec "miui:passport_ad_status"; _ok=$((_ok+1)); else _fail=$((_fail+1)); echo "fail=系统广告总开关"; fi
-  if settings put global com.android.thememanager.preferences.using_theme_show_ad false >/dev/null 2>&1; then rec "miui:theme_show_ad"; _ok=$((_ok+1)); else _fail=$((_fail+1)); echo "fail=主题广告开关"; fi
-  _out=$(pm disable com.android.thememanager/com.android.thememanager.ad.view.activity.AdWebViewActivity 2>&1); _rc=$?
-  if [ "$_rc" = 0 ]; then rec "pm:com.android.thememanager/com.android.thememanager.ad.view.activity.AdWebViewActivity"; _ok=$((_ok+1));
-  elif has_pkg com.android.thememanager; then _fail=$((_fail+1)); echo "fail=主题广告页面组件:${_out:-pm disable失败}";
-  else echo "skip=主题广告页面组件不存在"; fi
+  for _item in passport_ad_status theme_show_ad; do
+    case "$_item" in passport_ad_status) _key=passport_ad_status; _target=OFF ;; theme_show_ad) _key=com.android.thememanager.preferences.using_theme_show_ad; _target=false ;; esac
+    if has_rec "miui:$_item"; then _fail=$((_fail+1)); echo "fail=$_item 旧记录原状态未知"; continue; fi
+    _existing=$(grep -F "miui:$_item:" "$ST" 2>/dev/null)
+    if [ -n "$_existing" ]; then
+      case "$_existing" in "miui:$_item:absent"|"miui:$_item:ON"|"miui:$_item:OFF"|"miui:$_item:true"|"miui:$_item:false") : ;; *) _fail=$((_fail+1)); echo "fail=$_item 记录无效"; continue ;; esac
+    else
+      [ "${REAPPLY:-0}" = 1 ] && continue
+      _list=$(settings list global 2>/dev/null) || { _fail=$((_fail+1)); echo "fail=$_item 无法读取原值"; continue; }
+      _lines=$(printf '%s\n' "$_list" | grep -F "$_key=")
+      case "$_lines" in '') _orig=absent ;; "$_key=ON") _orig=ON ;; "$_key=OFF") _orig=OFF ;; "$_key=true") _orig=true ;; "$_key=false") _orig=false ;; *) _fail=$((_fail+1)); echo "fail=$_item 原值无法安全解析"; continue ;; esac
+      rec "miui:$_item:$_orig" || { _fail=$((_fail+1)); echo "fail=$_item 无法记录原值"; continue; }
+    fi
+    if settings put global "$_key" "$_target" >/dev/null 2>&1; then _ok=$((_ok+1)); else _fail=$((_fail+1)); echo "fail=$_item 设置失败，保留记录"; fi
+  done
+  _component=com.android.thememanager/com.android.thememanager.ad.view.activity.AdWebViewActivity
+  if has_rec "pm:$_component"; then _fail=$((_fail+1)); echo "fail=主题组件旧记录原状态未知";
+  else
+    _existing=$(grep -F "pm:$_component:" "$ST" 2>/dev/null)
+    if [ -n "$_existing" ]; then
+      case "$_existing" in "pm:$_component:default"|"pm:$_component:enabled"|"pm:$_component:disabled") : ;; *) _fail=$((_fail+1)); echo "fail=主题组件记录无效"; _existing=invalid ;; esac
+    elif [ "${REAPPLY:-0}" = 1 ]; then
+      _existing=skip
+    else
+      _dump=$(dumpsys package com.android.thememanager 2>/dev/null) || _dump=
+      if [ -z "$_dump" ] || ! printf '%s\n' "$_dump" | grep -q 'User 0:' || printf '%s\n' "$_dump" | grep -q 'User [1-9][0-9]*:'; then
+        _fail=$((_fail+1)); echo "fail=无法安全确认主题组件状态"; _existing=invalid
+      elif ! printf '%s\n' "$_dump" | grep -Fq "${_component#*/}"; then
+        echo "skip=主题广告页面组件不存在"; _existing=skip
+      else
+        _state=0; _disabled=0; _section=; _user=0; _bad=0
+        while IFS= read -r _line; do
+          _trim=$(printf '%s\n' "$_line" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+          case "$_trim" in 'User 0:'*) _user=1; _section= ;; 'User '[0-9]*:*) _user=0; _section= ;; esac
+          [ "$_user" = 1 ] || continue
+          case "$_trim" in enabledComponents:) _section=e; continue ;; disabledComponents:) _section=d; continue ;; *:) _section= ;; esac
+          case "$_trim" in *"${_component#*/}"*)
+            if [ "$_trim" != "${_component#*/}" ]; then _bad=1
+            else case "$_section" in e) _state=$((_state+1)) ;; d) _disabled=$((_disabled+1)) ;; *) _bad=1 ;; esac; fi ;;
+          esac
+        done <<__MIUI_DUMP__
+$_dump
+__MIUI_DUMP__
+        case "$_state:$_disabled:$_bad" in 0:0:0) _orig=default ;; 1:0:0) _orig=enabled ;; 0:1:0) _orig=disabled ;; *) _orig=invalid ;; esac
+        if [ "$_orig" = invalid ]; then _fail=$((_fail+1)); echo "fail=主题组件状态冲突"; _existing=invalid
+        elif rec "pm:$_component:$_orig"; then _existing="pm:$_component:$_orig";
+        else _fail=$((_fail+1)); echo "fail=无法记录主题组件状态"; _existing=invalid; fi
+      fi
+    fi
+    case "$_existing" in pm:*) if pm disable "$_component" >/dev/null 2>&1; then _ok=$((_ok+1)); else _fail=$((_fail+1)); echo "fail=主题组件禁用失败，保留记录"; fi ;; esac
+  fi
   echo "miui_ok=$_ok"; echo "miui_fail=$_fail"
   [ "$_fail" = 0 ]
 }
 
 miui_on() {
   _ok=0; _fail=0
-  if settings put global passport_ad_status ON >/dev/null 2>&1; then _ok=$((_ok+1)); else _fail=$((_fail+1)); echo "fail=系统广告总开关恢复"; fi
-  if settings put global com.android.thememanager.preferences.using_theme_show_ad true >/dev/null 2>&1; then _ok=$((_ok+1)); else _fail=$((_fail+1)); echo "fail=主题广告开关恢复"; fi
-  if has_pkg com.android.thememanager; then
-    _out=$(pm enable com.android.thememanager/com.android.thememanager.ad.view.activity.AdWebViewActivity 2>&1); _rc=$?
-    if [ "$_rc" = 0 ]; then _ok=$((_ok+1));
-    else _fail=$((_fail+1)); echo "fail=主题广告页面组件恢复:${_out:-pm enable失败}"; fi
-  else echo "skip=主题广告页面组件不存在"; fi
-  if [ "$_fail" = 0 ]; then unrec '^miui:|^pm:com.android.thememanager'; fi
+  for _item in passport_ad_status theme_show_ad; do
+    case "$_item" in passport_ad_status) _key=passport_ad_status ;; theme_show_ad) _key=com.android.thememanager.preferences.using_theme_show_ad ;; esac
+    if has_rec "miui:$_item"; then _fail=$((_fail+1)); echo "fail=$_item 旧记录原状态未知，保留记录"; continue; fi
+    _record=$(grep -F "miui:$_item:" "$ST" 2>/dev/null)
+    [ -n "$_record" ] || continue
+    case "$_record" in
+      "miui:$_item:absent") settings delete global "$_key" >/dev/null 2>&1 ;;
+      "miui:$_item:ON"|"miui:$_item:OFF"|"miui:$_item:true"|"miui:$_item:false") settings put global "$_key" "${_record##*:}" >/dev/null 2>&1 ;;
+      *) _fail=$((_fail+1)); echo "fail=$_item 记录无效"; continue ;;
+    esac
+    if [ $? = 0 ] && drop_rec "$_record"; then _ok=$((_ok+1)); else _fail=$((_fail+1)); echo "fail=$_item 恢复失败，保留记录"; fi
+  done
+  _component=com.android.thememanager/com.android.thememanager.ad.view.activity.AdWebViewActivity
+  if has_rec "pm:$_component"; then _fail=$((_fail+1)); echo "fail=主题组件旧记录原状态未知，保留记录";
+  else
+    _record=$(grep -F "pm:$_component:" "$ST" 2>/dev/null)
+    if [ -n "$_record" ]; then
+      case "$_record" in "pm:$_component:default") _cmd=default-state ;; "pm:$_component:enabled") _cmd=enable ;; "pm:$_component:disabled") _cmd=disable ;; *) _cmd=invalid ;; esac
+      if [ "$_cmd" != invalid ] && pm "$_cmd" "$_component" >/dev/null 2>&1 && drop_rec "$_record"; then _ok=$((_ok+1)); else _fail=$((_fail+1)); echo "fail=主题组件恢复失败或记录无效，保留记录"; fi
+    fi
+  fi
   echo "miui_ok=$_ok"; echo "miui_fail=$_fail"
   [ "$_fail" = 0 ]
 }
@@ -63,11 +122,37 @@ miui_on() {
 analytics_off() {
   has_pkg com.miui.analytics || { echo "本机没有 com.miui.analytics"; return 0; }
   _ok=0; _fail=0
-  if pm disable-user --user 0 com.miui.analytics >/dev/null 2>&1; then _ok=$((_ok+1));
-  else _fail=$((_fail+1)); echo "fail=统计组件 disable-user"; fi
-  if pm suspend com.miui.analytics >/dev/null 2>&1; then _ok=$((_ok+1));
-  else _fail=$((_fail+1)); echo "fail=统计组件 suspend"; fi
-  if [ "$_fail" = 0 ]; then rec "analytics:off"; fi
+  if has_rec analytics:off; then
+    echo "fail=统计组件旧记录原状态未知，未修改；请先处理旧记录"
+    return 1
+  fi
+  _ad=$(dumpsys package com.miui.analytics 2>/dev/null)
+  _ad_user=$(printf '%s\n' "$_ad" | grep 'User 0:')
+  _ae=$(printf '%s\n' "$_ad_user" | sed -n 's/.*enabled=\([0-9]\).*/\1/p' | head -n 1)
+  _as=$(printf '%s\n' "$_ad_user" | sed -n 's/.*suspended=\(true\|false\).*/\1/p' | head -n 1)
+  if [ "${REAPPLY:-0}" = 1 ]; then
+    has_rec analytics:enable:0 && _ae=0
+    has_rec analytics:enable:1 && _ae=1
+    has_rec analytics:suspend && _as=false
+  fi
+  case "$_ae" in
+    0|1) if [ "${REAPPLY:-0}" != 1 ] || has_rec "analytics:enable:$_ae"; then
+      if ! rec "analytics:enable:$_ae"; then _fail=$((_fail+1)); echo "fail=无法记录统计组件原状态";
+      elif pm disable-user --user 0 com.miui.analytics >/dev/null 2>&1; then _ok=$((_ok+1));
+      else _fail=$((_fail+1)); echo "fail=统计组件 disable-user，保留恢复记录"; fi
+    fi ;;
+    2|3|4) : ;;
+    *) _fail=$((_fail+1)); echo "fail=无法确认统计组件原启用状态" ;;
+  esac
+  case "$_as" in
+    false) if [ "${REAPPLY:-0}" != 1 ] || has_rec analytics:suspend; then
+      if ! rec analytics:suspend; then _fail=$((_fail+1)); echo "fail=无法记录统计组件暂停状态";
+      elif pm suspend com.miui.analytics >/dev/null 2>&1; then _ok=$((_ok+1));
+      else _fail=$((_fail+1)); echo "fail=统计组件 suspend，保留恢复记录"; fi
+    fi ;;
+    true) : ;;
+    *) _fail=$((_fail+1)); echo "fail=无法确认统计组件原暂停状态" ;;
+  esac
   echo "analytics_ok=$_ok"; echo "analytics_fail=$_fail"
   [ "$_fail" = 0 ]
 }
@@ -115,17 +200,53 @@ __XEOF__
   case "$_cs_seen" in d) echo disabled ;; *) echo enabled ;; esac
 }
 _xsof_one() { _sec_dump; _comp_state "$_DP" "${1#*/}"; }
+_xsof_original() {
+  _xo_sec=; _xo_state=default
+  while IFS= read -r _xo_line; do
+    case "$_xo_line" in
+      *enabledComponents:*) _xo_sec=e ;;
+      *disabledComponents:*) _xo_sec=d ;;
+      *:) _xo_sec= ;;
+    esac
+    case "$_xo_line" in *"${1#*/}"*)
+      case "$_xo_sec" in e) _xo_state=enabled ;; d) _xo_state=disabled ;; esac ;;
+    esac
+  done <<__XEOF__
+$_DP
+__XEOF__
+  echo "$_xo_state"
+}
 
 xsof_off() {
   has_pkg com.miui.securitycenter || { echo "本机没有 com.miui.securitycenter（需小米 HyperOS）"; return 0; }
+  _sec_dump
+  if printf '%s\n' "$_DP" | grep -q 'User [1-9][0-9]*:'; then
+    echo "fail=多用户组件原状态无法安全确认"
+    XSOF_FAILED=1; XSOF_FAILED_LIST=多用户
+    return 1
+  fi
   _ok=0; _skip=0; _fail=0; _failed_list=
   for _c in $XSOF_COMPONENTS; do
     if ! _xsof_exists "$_c"; then _skip=$((_skip+1)); continue; fi
+    if has_rec "xsof:$_c"; then
+      _fail=$((_fail+1)); _failed_list="$_failed_list ${_c##*/}(旧记录原状态未知)"; continue
+    fi
+    if [ "${REAPPLY:-0}" = 1 ]; then
+      has_rec "xsof:default:$_c" && _orig=default || { has_rec "xsof:enabled:$_c" && _orig=enabled || {
+        continue
+      }; }
+    else
+      _orig=$(_xsof_original "$_c")
+      [ "$_orig" = disabled ] && { _skip=$((_skip+1)); continue; }
+    fi
+    if ! rec "xsof:$_orig:$_c"; then
+      _fail=$((_fail+1)); _failed_list="$_failed_list ${_c##*/}(无法记录原状态)"; continue
+    fi
     _n=0
     while [ "$_n" -lt 3 ]; do
       _out=$(pm disable "$_c" 2>&1)
       case "$_out" in
-        *"new state: disabled"*) _ok=$((_ok+1)); rec "xsof:$_c"; break ;;
+        *"new state: disabled"*) _ok=$((_ok+1)); break ;;
       esac
       _n=$((_n+1)); sleep 2
     done
@@ -143,14 +264,15 @@ xsof_off() {
 xsof_on() {
   _ok=0; _fail=0
   for _c in $XSOF_COMPONENTS; do
-    if _xsof_exists "$_c"; then
-      if pm enable "$_c" >/dev/null 2>&1; then _ok=$((_ok+1));
+    for _orig in default enabled; do
+      _record="xsof:$_orig:$_c"
+      has_rec "$_record" || continue
+      case "$_orig" in default) _cmd=default-state ;; enabled) _cmd=enable ;; esac
+      if pm "$_cmd" "$_c" >/dev/null 2>&1 && drop_rec "$_record"; then _ok=$((_ok+1));
       else _fail=$((_fail+1)); echo "fail=恢复:${_c##*/}"; fi
-    fi
+    done
+    if has_rec "xsof:$_c"; then _fail=$((_fail+1)); echo "fail=旧记录原状态未知:${_c##*/}"; fi
   done
-  # 无论是否有组件被恢复，都清除记录：组件本来就全启用时 unrec 也要执行，
-  # 否则 reapply 时会重复执行 xsof_off（用户反馈「恢复后仍显示已禁用」）
-  unrec '^xsof:'
   echo "xsof_on_ok=$_ok"; echo "xsof_on_fail=$_fail"
   [ "$_fail" = 0 ]
 }
@@ -186,14 +308,21 @@ xsof_status() {
 analytics_on() {
   if ! has_pkg com.miui.analytics; then
     echo "本机没有 com.miui.analytics"
+    if grep -q '^analytics:' "$ST" 2>/dev/null; then echo "fail=统计组件记录尚未恢复"; return 1; fi
     return 0
   fi
   _ok=0; _fail=0
-  if pm unsuspend com.miui.analytics >/dev/null 2>&1; then _ok=$((_ok+1));
-  else _fail=$((_fail+1)); echo "fail=统计组件 unsuspend"; fi
-  if pm enable --user 0 com.miui.analytics >/dev/null 2>&1; then _ok=$((_ok+1));
-  else _fail=$((_fail+1)); echo "fail=统计组件 enable"; fi
-  if [ "$_fail" = 0 ]; then unrec '^analytics:'; fi
+  if has_rec analytics:suspend; then
+    if pm unsuspend com.miui.analytics >/dev/null 2>&1 && drop_rec analytics:suspend; then _ok=$((_ok+1));
+    else _fail=$((_fail+1)); echo "fail=统计组件 unsuspend"; fi
+  fi
+  for _ae in 0 1; do
+    has_rec "analytics:enable:$_ae" || continue
+    case "$_ae" in 0) _cmd=default-state ;; 1) _cmd=enable ;; esac
+    if pm "$_cmd" --user 0 com.miui.analytics >/dev/null 2>&1 && drop_rec "analytics:enable:$_ae"; then _ok=$((_ok+1));
+    else _fail=$((_fail+1)); echo "fail=统计组件恢复启用状态"; fi
+  done
+  if has_rec analytics:off; then _fail=$((_fail+1)); echo "fail=统计组件旧记录原状态未知，保留记录"; fi
   echo "analytics_ok=$_ok"; echo "analytics_fail=$_fail"
   [ "$_fail" = 0 ]
 }
@@ -241,13 +370,15 @@ case "$1" in
     # 只关系统广告开关和小米统计组件。XSOF 涉诈检测是另一项功能，只由 xsof-off 处理：
     # 以前这里连带禁用 XSOF 并清空行为库，「关闭系统广告」和 XSOF 两个开关绑在一起，
     # 只想去广告的用户也在不知情的情况下被关掉了反诈检测
-    miui_off
-    analytics_off
+    miui_off; _miui_rc=$?
+    analytics_off; _analytics_rc=$?
+    [ "$_miui_rc" = 0 ] && [ "$_analytics_rc" = 0 ]
     ;;
   on)
     # 同理：只恢复系统广告开关和统计组件，XSOF 组件保持用户自己的选择（恢复走 xsof-on）
-    miui_on
-    analytics_on
+    miui_on; _miui_rc=$?
+    analytics_on; _analytics_rc=$?
+    [ "$_miui_rc" = 0 ] && [ "$_analytics_rc" = 0 ]
     ;;
   miui-off) miui_off ;;
   miui-on)  miui_on ;;
@@ -262,6 +393,7 @@ case "$1" in
     else
       echo "有组件禁用失败（${XSOF_FAILED_LIST# }），已跳过清空行为库"
       echo "skip_purge=1"
+      false
     fi ;;
   xsof-on)   xsof_on ;;
   xsof-purge) xsof_purge ;;
@@ -273,9 +405,9 @@ case "$1" in
     _any=0
     # 必须用 -E：系统自带的 toybox grep 不认基本正则里的「\|」，不加 -E 这一行永远匹配不到，
     # 开机后系统广告开关就不会重跑（busybox grep 认这个写法，所以在带 busybox 的环境里测不出来）
-    if grep -q -E '^miui:|^pm:com.android.thememanager' "$ST" 2>/dev/null; then miui_off; _any=1; fi
-    if grep -q '^analytics:' "$ST" 2>/dev/null; then analytics_off; _any=1; fi
-    if grep -q '^xsof:' "$ST" 2>/dev/null; then xsof_off; _any=1; fi
+    if grep -q -E '^miui:|^pm:com.android.thememanager' "$ST" 2>/dev/null; then REAPPLY=1 miui_off; _any=1; fi
+    if grep -q '^analytics:' "$ST" 2>/dev/null; then REAPPLY=1 analytics_off; _any=1; fi
+    if grep -q '^xsof:' "$ST" 2>/dev/null; then REAPPLY=1 xsof_off; _any=1; fi
     [ "$_any" = 0 ] && echo "nothing to reapply"
     ;;
   applied) cat "$ST" 2>/dev/null ;;

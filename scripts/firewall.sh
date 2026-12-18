@@ -73,6 +73,18 @@ ps_get_uid() {
   echo "$uid"
 }
 
+# 仅在应用范围内、UID 可确认且没有其他包共享时操作。目标本身可以是预装系统包；
+# 该功能默认就是保护组件网络拦截，不能简单跳过全部系统包。
+ps_safe_package() {
+  _safe_pkg=$1; _safe_uid=$2
+  case "$_safe_uid" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$_safe_uid" -ge 10000 ] 2>/dev/null || return 1
+  _uids=$(pm list packages -U --user 0 2>/dev/null) || return 1
+  _matches=$(printf '%s\n' "$_uids" | awk -v uid="$_safe_uid" '$NF == "uid:" uid {n++} END {print n+0}')
+  [ "$_matches" = 1 ] || return 1
+  printf '%s\n' "$_uids" | grep -Fxq "package:$_safe_pkg uid:$_safe_uid"
+}
+
 ps_fw_detect() {
   if command -v iptables >/dev/null 2>&1 && iptables -L OUTPUT -n >/dev/null 2>&1; then
     PS_FW="iptables"
@@ -183,13 +195,26 @@ ps_block_uid() {
 ps_restrict_appops() {
   pkg=$1; _fail=0
   for op in $APPOPS_OPS; do
-    cmd appops set "$pkg" "$op" ignore 2>/dev/null || _fail=1
+    ps_set_appop "$pkg" "$op" || _fail=1
   done
   if [ "$RESTRICT_LOCATION" = "1" ]; then
-    cmd appops set "$pkg" FINE_LOCATION ignore 2>/dev/null || _fail=1
-    cmd appops set "$pkg" COARSE_LOCATION ignore 2>/dev/null || _fail=1
+    ps_set_appop "$pkg" FINE_LOCATION || _fail=1
+    ps_set_appop "$pkg" COARSE_LOCATION || _fail=1
   fi
   [ "$_fail" = 0 ]
+}
+
+# Only change an operation whose explicit original mode was recorded. Persist
+# intent first, so an interrupted command can still be safely rolled back.
+ps_set_appop() {
+  _op_pkg=$1; _op_name=$2
+  case "$_op_name" in ''|*[!A-Za-z0-9_]*) return 1 ;; esac
+  [ -f "$BAK/.done" ] && grep -Fxq "$_op_pkg" "$BAK/pkgs.txt" || return 1
+  _old=$(awk -v op="$_op_name" '$1 == op ":" {print $2; exit}' "$BAK/appops.$_op_pkg")
+  case "$_old" in allow|ignore|deny|default) ;; *) return 1 ;; esac
+  [ "$_old" = ignore ] && return 0
+  : > "$BAK/changed.appop.$_op_pkg.$_op_name" || return 1
+  cmd appops set "$_op_pkg" "$_op_name" ignore 2>/dev/null
 }
 
 ps_clear_appops() {
@@ -261,6 +286,7 @@ apply_once() {
     uid=$(ps_get_uid "$pkg")
     case "$uid" in ''|*[!0-9]*) _fail=1; continue ;; esac
     [ "$uid" -ge 10000 ] 2>/dev/null || { log "跳过共享系统 UID：$pkg (uid=$uid)"; continue; }
+    ps_safe_package "$pkg" "$uid" || { _fail=1; continue; }
     _eligible=$((_eligible+1))
     if [ "$PS_FW" != "none" ]; then
       ps_block_uid "$uid"; rc=$?
@@ -271,7 +297,20 @@ apply_once() {
     else _fail=1
     fi
     if [ "$RESTRICT_APPOPS" = "1" ]; then ps_restrict_appops "$pkg" || _fail=1; fi
-    if [ "$HARD_DISABLE" = "1" ]; then pm disable-user --user 0 "$pkg" >/dev/null 2>&1 || _fail=1; fi
+    if [ "$HARD_DISABLE" = "1" ]; then
+      if [ "$(cat "$BAK/state.$pkg" 2>/dev/null)" = enabled ] && grep -Fxq "$pkg" "$BAK/pkgs.txt" 2>/dev/null; then
+        if [ ! -f "$BAK/changed.disable.$pkg" ]; then
+          _currently_enabled=$(pm list packages -e --user 0 2>/dev/null) || { _fail=1; continue; }
+          if printf '%s\n' "$_currently_enabled" | grep -Fxq "package:$pkg"; then
+            if : > "$BAK/changed.disable.$pkg"; then
+              if ! pm disable-user --user 0 "$pkg" >/dev/null 2>&1; then
+                rm -f "$BAK/changed.disable.$pkg"; _fail=1
+              fi
+            else _fail=1; fi
+          fi
+        fi
+      elif [ "$(cat "$BAK/state.$pkg" 2>/dev/null)" != disabled ]; then _fail=1; fi
+    fi
   done
   [ "$_eligible" -gt 0 ] || _fail=1
   [ "$_fail" = 0 ]
@@ -280,7 +319,11 @@ apply_once() {
 # ---- appops 原状态备份（v1.5 起）：卸载时按备份逐条还原，而不是一律 reset ----
 # 备份放在本模块数据目录下（$DATA 整个目录卸载时会删），所以卸载流程里要先还原再删目录
 ps_backup_once() {
-  [ -f "$BAK/.done" ] && return 0
+  if [ -f "$BAK/.done" ]; then
+    [ -f "$BAK/.tracked-v2" ] && return 0
+    echo 'fail：旧备份缺少变更记录，保留原备份供人工恢复' >&2
+    return 1
+  fi
   _tmp=$BAK.tmp.$$
   rm -rf "$_tmp" 2>/dev/null
   mkdir -p "$_tmp" 2>/dev/null || return 1
@@ -291,20 +334,23 @@ ps_backup_once() {
     uid=$(ps_get_uid "$pkg")
     case "$uid" in ''|*[!0-9]*) _fail=1; continue ;; esac
     [ "$uid" -ge 10000 ] 2>/dev/null || continue
+    ps_safe_package "$pkg" "$uid" || { _fail=1; continue; }
     _seen=$((_seen+1))
     if ! cmd appops get "$pkg" > "$_tmp/appops.$pkg" 2>/dev/null || [ ! -s "$_tmp/appops.$pkg" ]; then
       _fail=1; continue
     fi
-    if pm list packages -d 2>/dev/null | grep -qx "package:$pkg"; then
+    _disabled=$(pm list packages -d --user 0 2>/dev/null) || { _fail=1; continue; }
+    _enabled=$(pm list packages -e --user 0 2>/dev/null) || { _fail=1; continue; }
+    if printf '%s\n' "$_disabled" | grep -Fxq "package:$pkg"; then
       echo disabled > "$_tmp/state.$pkg" || _fail=1
-    else
+    elif printf '%s\n' "$_enabled" | grep -Fxq "package:$pkg"; then
       echo enabled > "$_tmp/state.$pkg" || _fail=1
-    fi
+    else _fail=1; continue; fi
     printf '%s\n' "$pkg" >> "$_tmp/pkgs.txt" || _fail=1
   done
   [ "$_seen" -gt 0 ] || _fail=1
   [ "$_fail" = 0 ] || { rm -rf "$_tmp"; return 1; }
-  date "+%Y-%m-%d %H:%M:%S" > "$_tmp/.done" || { rm -rf "$_tmp"; return 1; }
+  : > "$_tmp/.tracked-v2" && date "+%Y-%m-%d %H:%M:%S" > "$_tmp/.done" || { rm -rf "$_tmp"; return 1; }
   rm -rf "$BAK.old" 2>/dev/null
   [ ! -d "$BAK" ] || mv "$BAK" "$BAK.old" 2>/dev/null || { rm -rf "$_tmp"; return 1; }
   if mv "$_tmp" "$BAK" 2>/dev/null; then
@@ -317,10 +363,13 @@ ps_backup_once() {
   return 1
 }
 ps_restore_backup() {
+  [ -f "$BAK/.tracked-v2" ] || { echo 'fail：旧备份缺少变更记录，已保留' >&2; return 1; }
   [ -s "$BAK/pkgs.txt" ] || return 1
   _fail=0
   while IFS= read -r pkg; do
     [ -n "$pkg" ] || continue
+    uid=$(ps_get_uid "$pkg")
+    ps_safe_package "$pkg" "$uid" || { _fail=1; continue; }
     f="$BAK/appops.$pkg"
     if [ -s "$f" ]; then
       _parsed=0
@@ -335,14 +384,22 @@ ps_restore_backup() {
           *) continue ;;
         esac
         _parsed=1
-        cmd appops set "$pkg" "$op" "$mode" 2>/dev/null || _fail=1
+        if [ -f "$BAK/changed.appop.$pkg.$op" ]; then
+          if cmd appops set "$pkg" "$op" "$mode" 2>/dev/null; then
+            rm -f "$BAK/changed.appop.$pkg.$op" || _fail=1
+          else _fail=1; fi
+        fi
       done < "$f"
       [ "$_parsed" = 1 ] || _fail=1
     else
       _fail=1
     fi
-    if [ -f "$BAK/state.$pkg" ] && [ "$(cat "$BAK/state.$pkg" 2>/dev/null)" = "disabled" ]; then
-      pm disable-user --user 0 "$pkg" >/dev/null 2>&1 || { _fail=1; echo "fail=restore-disable:$pkg"; }
+    if [ -f "$BAK/changed.disable.$pkg" ]; then
+      if [ "$(cat "$BAK/state.$pkg" 2>/dev/null)" = enabled ]; then
+        if pm enable --user 0 "$pkg" >/dev/null 2>&1; then
+          rm -f "$BAK/changed.disable.$pkg" || _fail=1
+        else _fail=1; echo "fail=restore-enable:$pkg"; fi
+      else _fail=1; fi
     fi
   done < "$BAK/pkgs.txt"
   [ "$_fail" = 0 ]
@@ -375,7 +432,9 @@ clear_all() {
   _clear_fail=0
   for pkg in $TARGET_PACKAGES; do
     uid=$(ps_get_uid "$pkg")
-    [ -n "$uid" ] || { ps_clear_appops "$pkg" || _clear_fail=1; continue; }
+    case "$uid" in ''|*[!0-9]*) _clear_fail=1; continue ;; esac
+    [ "$uid" -ge 10000 ] 2>/dev/null || continue
+    ps_safe_package "$pkg" "$uid" || { _clear_fail=1; continue; }
     if [ "$PS_FW" = "iptables" ]; then
       for proto in tcp udp; do
         for port in $BLOCK_PORTS; do
@@ -432,13 +491,13 @@ clear_all() {
       nft delete table inet "$PS_NFT_TABLE" 2>/dev/null
       nft list table inet "$PS_NFT_TABLE" >/dev/null 2>&1 && _clear_fail=1
     fi
-    ps_clear_appops "$pkg" || _clear_fail=1
   done
   ps_restore_backup || _clear_fail=1
   if [ "$_clear_fail" = 1 ]; then
     echo "fail：有防火墙规则或 appops 没能完整清除/恢复"
     return 1
   fi
+  rm -rf "$BAK" || return 1
   echo 0 > "$COUNT"
   echo ok
 }
@@ -447,9 +506,8 @@ case "$1" in
   enable)
     ps_fw_detect
     if [ "$PS_FW" = "none" ]; then echo no-backend; exit 1; fi
-    touch "$EN"
-    ps_migrate_cleanup
-    if ! ps_backup_once; then echo "fail：无法备份原 appops 状态，未开启"; exit 1; fi
+    if ! ps_backup_once; then rm -f "$EN"; echo "fail：无法备份原 appops 状态，未开启"; exit 1; fi
+    touch "$EN" || exit 1
     if apply_once && rules_present; then
       echo ok
     else
@@ -461,7 +519,7 @@ case "$1" in
   disable)
     rm -f "$EN"; clear_all ;;
   apply)
-    if apply_once && rules_present; then echo ok; else echo "fail：规则/appops 不完整"; exit 1; fi ;;
+    if ps_backup_once && apply_once && rules_present; then echo ok; else echo "fail：规则/appops 不完整"; exit 1; fi ;;
   clear)
     clear_all ;;
   guard)
@@ -471,7 +529,6 @@ case "$1" in
     # 所以不必每秒查：用「规则是否还在」做判断——还在就指数退避拉长间隔，丢了立刻重装。
     _iv=${GUARD_INTERVAL:-60}
     _ok=$_iv
-    ps_migrate_cleanup
     if ! ps_backup_once; then log "无法备份 appops 原状态，停止守护"; exit 1; fi
     if ! apply_once || ! rules_present; then log "首次安装防火墙规则失败，停止守护"; exit 1; fi
     while [ -f "$EN" ]; do
@@ -492,7 +549,7 @@ case "$1" in
     echo backend=$PS_FW
     # enabled 要看真实规则：标记文件在但规则丢了（网络切换/系统重置）不能谎报已开启
     if [ -f "$EN" ] && rules_present; then echo enabled=1
-    elif [ -f "$EN" ]; then echo enabled=1; echo rules_lost=1
+    elif [ -f "$EN" ]; then echo enabled=0; echo rules_lost=1
     else echo enabled=0; fi
     echo count=$(cat "$COUNT" 2>/dev/null || echo 0)
     echo mode=${BLOCK_MODE:-port}

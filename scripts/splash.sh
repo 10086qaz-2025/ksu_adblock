@@ -1,10 +1,9 @@
 #!/system/bin/sh
 # 开屏广告缓存锁定 —— 移植自 XGuard v0.8.7（作者 Xuan）features/shield/lib.sh 的 splash_* 部分。
 # 规则表来自 liuzq2002/Adguard-Home-For-Magisk-Mod 的 scripts/NoAdsService.sh（commit 0a0717ba）。
-# 原理：把开屏/广告缓存目录清空后 chattr +i 设为不可变，App 写不进素材，也删不掉目录。
-#   目录 → 清空后设不可变；文件 → 清空后设不可变。
+# 仅对空目录、空文件或新建空占位文件设不可变；绝不清空或搬移已有内容。
 #   @sdcard: 前缀走真实路径 /data/media/0（/sdcard 是 FUSE，chattr 无效）。
-#   目标上级目录不存在就跳过，不会以 root 身份乱建目录。
+#   目标上级目录不存在则失败，不会以 root 身份乱建目录。
 #   锁住后 App 若需要重装/更新该目录，用 unlock 解锁。
 SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
 MODDIR=${SELF%/scripts/*}
@@ -58,87 +57,117 @@ _c() {   # <文件...>：非空行总数（没有文件时输出 0）
   echo "$_n"
 }
 
-valid_pkg() { case "$1" in ''|*[!A-Za-z0-9._]*) return 1 ;; esac; case "$1" in *.*.*) ;; *.*) ;; *) return 1 ;; esac; return 0; }
+# 记录格式：旧版 pkg rel；新版 pkg rel S|W 设备号:inode。
+# 旧记录只能证明曾登记，不能证明当前 inode 的归属：仅允许解除 immutable，
+# 不删除旧式弱锁文件。新版写前登记，崩溃后可重试；不自动清除事务锁。
+valid_pkg() {
+  case "$1" in ''|.*|*.|*..*|*[!A-Za-z0-9._]*) return 1 ;; *.*) return 0 ;; *) return 1 ;; esac
+}
 valid_rel() {
-  case "$1" in ''|/*|*..*) return 1 ;; esac
-  case "$1" in *' '*|*"$(printf '\t')"*) return 1 ;; esac
+  _vr=$1; case "$_vr" in @sdcard:*) _vr=${_vr#@sdcard:} ;; esac
+  case "$_vr" in ''|/*|*/|*//*|.|..|./*|../*|*/./*|*/../*|*/.|*/..|*[!A-Za-z0-9._/-]*) return 1 ;; esac
   return 0
 }
-
-target_of() {   # <pkg> <rel> → _sb（App 目录）_st（目标）
+target_of() {
   case "$2" in
     @sdcard:*) _sb=/data/media/0/Android/data/$1; _st=$_sb/${2#@sdcard:} ;;
-    *)         _sb=/data/data/$1;                 _st=$_sb/$2 ;;
+    *) _sb=/data/data/$1; _st=$_sb/$2 ;;
   esac
 }
-
 immutable() {
   _la=$(lsat "$1") || return 1
   case "${_la%% *}" in *i*) return 0 ;; esac
   return 1
 }
-
-is_weak() { [ -f "$1" ] && [ ! -s "$1" ] && [ "$(stat -c %a "$1" 2>/dev/null)" = 400 ]; }
-
-lock_one() {   # <App 目录> <目标>；0 = 已锁
-  _b=$1; _t=$2; _par=${_t%/*}
-  [ -d "$_b" ] || return 1                       # App 没装
-  _realbase=$(readlink -f "$_b")
-  _walk=$_b; _rest=${_par#"$_b"}
+is_weak() { [ -f "$1" ] && [ ! -L "$1" ] && [ ! -s "$1" ] && [ "$(stat -c %a "$1" 2>/dev/null)" = 400 ]; }
+identity() { stat -c '%d:%i' "$1" 2>/dev/null; }
+# /data/data 本身是 Android 正常系统别名；包目录及其后所有分量禁止符号链接。
+safe_target() {
+  [ -d "$_sb" ] && [ ! -L "$_sb" ] || return 1
+  _walk=$_sb; _rest=${_st#"$_sb"/}
   while [ -n "$_rest" ]; do
-    _rest=${_rest#/}; _part=${_rest%%/*}; _walk=$_walk/$_part
+    _part=${_rest%%/*}; _walk=$_walk/$_part
     case "$_rest" in */*) _rest=${_rest#*/} ;; *) _rest= ;; esac
     [ ! -L "$_walk" ] || return 1
-    if [ ! -d "$_walk" ]; then
-      _parent=${_walk%/*}
-      mkdir "$_walk" 2>/dev/null || return 1
-      chown "$(stat -c %u:%g "$_parent")" "$_walk" 2>/dev/null
-      chmod "$(stat -c %a "$_parent")" "$_walk" 2>/dev/null
-      _pc=$(ls -Zd "$_parent" 2>/dev/null | awk '{print $1}'); [ -n "$_pc" ] && chcon "$_pc" "$_walk" 2>/dev/null
-    fi
+    [ -z "$_rest" ] || [ -d "$_walk" ] || return 1
   done
-  [ ! -L "$_t" ] || return 1
-  case "$(readlink -f "$_par")/" in "$_realbase"/*) ;; *) return 1 ;; esac   # 不许跑到 App 目录外
-  immutable "$_t" && return 0
-  is_weak "$_t" && return 0
-  _own=$(stat -c %u:%g "$_par" 2>/dev/null); _ctx=$(ls -Zd "$_par" 2>/dev/null | awk '{print $1}')
-  if [ -d "$_t" ]; then
-    # 和 pathlock 保持一致：不直接 rm -rf，先移到回收站保留 7 天。
-    # 开屏缓存清单虽然是精选 + discover 有正则校验，但万一某条规则误命中
-    #（比如某个 App 把正常图片放在 splash_* 目录里），删了就无法恢复。
-    _trash="$DATA/splash.trash/$(date +%F)"
-    mkdir -p "$_trash" 2>/dev/null
-    _bn=$(printf '%s' "$_t" | sed 's#^/##; s#/#_#g')
-    if [ -n "$(ls -A "$_t" 2>/dev/null)" ] && [ -d "$_trash" ]; then
-      mkdir -p "$_trash/$_bn" 2>/dev/null
-      mv "$_t"/* "$_trash/$_bn/" 2>/dev/null
-      mv "$_t"/.[!.]* "$_trash/$_bn/" 2>/dev/null
-    fi
-    find "$DATA/splash.trash" -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null
-  elif [ -f "$_t" ]; then : > "$_t"
-  else mkdir "$_t" 2>/dev/null || return 1; fi
-  [ -n "$_own" ] && chown "$_own" "$_t" 2>/dev/null
-  case "$_ctx" in u:*) chcon "$_ctx" "$_t" 2>/dev/null ;; esac
-  chat +i "$_t" && return 0
-  # 文件系统不支持 chattr：退回空文件占位（弱，App 可能自己删掉）
-  if [ ! -f "$_t" ]; then rm -rf "$_t"; : > "$_t"; [ -n "$_own" ] && chown "$_own" "$_t" 2>/dev/null; fi
-  chmod 0400 "$_t"
-  touch "$DATA/chattr.warn"
+  _base_real=$(readlink -f "$_sb") || return 1
+  _parent_real=$(readlink -f "${_st%/*}") || return 1
+  case "$_parent_real/" in "$_base_real/"*) return 0 ;; *) return 1 ;; esac
+}
+record_add() {
+  cp "$LOCKED" "$LOCKED.tmp.$$" && printf '%s %s %s %s\n' "$1" "$2" "$3" "$4" >> "$LOCKED.tmp.$$" && mv -f "$LOCKED.tmp.$$" "$LOCKED"
+}
+record_remove() {
+  awk -v p="$1" -v r="$2" '!($1==p && $2==r)' "$LOCKED" > "$LOCKED.tmp.$$" && mv -f "$LOCKED.tmp.$$" "$LOCKED"
+}
+# Keep the creation descriptor open through ownership setup and cleanup, so an
+# unlinked inode cannot be reused and mistaken for our placeholder.
+create_owned() (
+  _owner=$(stat -c '%u:%g' "${_st%/*}" 2>/dev/null) || return 1
+  case "$_owner" in *[!0-9:]*|:*|*:|'') return 1 ;; *:*) ;; *) return 1 ;; esac
+  set -C
+  exec 9> "$_st" || return 1
+  set +C
+  _created=$(stat -Lc '%d:%i' /proc/self/fd/9 2>/dev/null) || return 1
+  if chown "$_owner" /proc/self/fd/9 2>/dev/null &&
+     [ "$(stat -Lc '%u:%g' /proc/self/fd/9 2>/dev/null)" = "$_owner" ] &&
+     [ ! -L "$_st" ] && [ "$(identity "$_st")" = "$_created" ]; then
+    printf '%s\n' "$_created"
+    return 0
+  fi
+  # Never clean up a replacement or any object with an existing record.
+  if [ ! -L "$_st" ] && [ -f "$_st" ] && [ ! -s "$_st" ] &&
+     [ "$(identity "$_st")" = "$_created" ] &&
+     ! awk -v p="$1" -v r="$2" '$1==p && $2==r {f=1} END {exit !f}' "$LOCKED"; then
+    rm -f "$_st" 2>/dev/null
+  fi
+  return 1
+)
+lock_one() { # pkg rel; no destructive clearing or adoption of existing locks
+  target_of "$1" "$2"; safe_target || return 1
+  _new=0
+  if [ -e "$_st" ]; then
+    immutable "$_st" && return 1
+    is_weak "$_st" && return 1
+    if [ -d "$_st" ]; then
+      _contents=$(ls -A "$_st" 2>/dev/null) || return 1
+      [ -z "$_contents" ] || return 1
+    elif [ -f "$_st" ]; then [ ! -s "$_st" ] || return 1
+    else return 1; fi
+  else
+    # noclobber plus an open descriptor prevents adopting a replacement.
+    _id=$(create_owned "$1" "$2") || return 1
+    _new=1
+  fi
+  if [ "$_new" = 0 ]; then _id=$(identity "$_st") || return 1; fi
+  [ ! -L "$_st" ] && [ "$(identity "$_st")" = "$_id" ] || return 1
+  record_add "$1" "$2" S "$_id" || return 1
+  chat +i "$_st" && return 0
+  # A weak placeholder is only safe for a file we just created ourselves.
+  [ "$_new" = 1 ] || return 1
+  awk -v p="$1" -v r="$2" -v id="$_id" '{if ($1==p && $2==r) print p, r, "W", id; else print}' "$LOCKED" > "$LOCKED.tmp.$$" && mv -f "$LOCKED.tmp.$$" "$LOCKED" || return 1
+  chmod 0400 "$_st" || return 1
+  touch "$DATA/chattr.warn" || return 1
   return 0
 }
-
-unlock_one() {   # <目标>
-  [ -e "$1" ] || return 0
-  # 只处理本模块锁过的对象：带 immutable，或权限 400（弱锁占位文件）。
-  # 其他空文件一律不动 —— 避免卸载时误删 App 自己的正常空文件。
-  _imm=0; immutable "$1" && _imm=1
-  _mode=$(stat -c %a "$1" 2>/dev/null)
-  # 400 / 0400 / 0（部分环境 chmod 0400 后显示为 0）都算弱锁
-  case "$_mode" in 400|0400|0|00|000) _weak=1 ;; *) _weak=0 ;; esac
-  [ "$_imm" = 0 ] && [ "$_weak" = 0 ] && return 0
-  chat -i "$1" 2>/dev/null
-  # 弱锁是「空文件 + 0400」，解锁后删掉，让 App 能重新建目录
-  if [ -f "$1" ] && [ ! -s "$1" ] && [ "$_weak" = 1 ]; then rm -f "$1"; fi
+unlock_one() { # pkg rel type identity
+  target_of "$1" "$2"; safe_target || return 1
+  [ -e "$_st" ] || return 0
+  if [ -n "$3" ]; then
+    case "$3" in S|W) ;; *) return 1 ;; esac
+    [ -n "$4" ] && [ "$(identity "$_st")" = "$4" ] || return 1
+  fi
+  if [ "$3" = W ]; then
+    is_weak "$_st" || return 1
+    rm -f "$_st" || return 1
+  elif immutable "$_st"; then
+    chat -i "$_st" || return 1
+    immutable "$_st" && return 1
+  else
+    # Pending/legacy weak locks cannot safely be attributed or removed.
+    return 1
+  fi
   return 0
 }
 
@@ -151,51 +180,58 @@ skipped() {   # <pkg> <rel>
   awk -v p="$1" -v r="$2" '$1==p && ($2==r || NF==1) {f=1} END {exit !f}' "$SKIPF"
 }
 
-apply() {   # [包名]：按规则表锁定；参数限定单个包
-  _ll=$DATA/splash_apply.$$
-  : > "$_ll"
-  rules | while read -r pkg rel; do
-    [ -n "${1:-}" ] && [ "$pkg" != "$1" ] && continue
-    valid_pkg "$pkg" && valid_rel "$rel" || continue
-    skipped "$pkg" "$rel" && continue
-    target_of "$pkg" "$rel"
-    # lock_one 返回 0 = 目标现在存在并且锁上了（本来就在的清空后上锁；App 装了但目录还没建的，
-    # 先建一个空目录再上锁，App 以后就写不进去）。没装的 App 返回 1，不会进清单
-    lock_one "$_sb" "$_st" && printf '%s %s\n' "$pkg" "$rel" >> "$_ll"
-  done
-  if [ -n "${1:-}" ]; then awk -v p="$1" '$1!=p' "$LOCKED" 2>/dev/null >> "$_ll"; fi
-  sort -u "$_ll" > "$_ll.s"; cat "$_ll.s" > "$LOCKED"; rm -f "$_ll" "$_ll.s"
-  wc -l < "$LOCKED" | tr -d ' '
-}
-
-unlock() {   # <包名> [路径]：解锁并加入跳过名单，之后 apply 不再锁它
-  pkg=$1; rel=${2:-}
-  valid_pkg "$pkg" || { echo bad; return 1; }
-  if [ -n "$rel" ]; then
-    valid_rel "$rel" || { echo bad; return 1; }
-    target_of "$pkg" "$rel"; unlock_one "$_st"
-    grep -qxF "$pkg $rel" "$SKIPF" || echo "$pkg $rel" >> "$SKIPF"
-    awk -v p="$pkg" -v r="$rel" '!($1==p && $2==r)' "$LOCKED" > "$LOCKED.n" 2>/dev/null; cat "$LOCKED.n" > "$LOCKED" 2>/dev/null; rm -f "$LOCKED.n"
-  else
-    rules | while read -r p r; do
-      [ "$p" = "$pkg" ] || continue
-      target_of "$p" "$r"; unlock_one "$_st"
-    done
-    grep -qxF "$pkg" "$SKIPF" || echo "$pkg" >> "$SKIPF"
-    awk -v p="$pkg" '$1!=p' "$LOCKED" > "$LOCKED.n" 2>/dev/null; cat "$LOCKED.n" > "$LOCKED" 2>/dev/null; rm -f "$LOCKED.n"
-  fi
-  echo ok
-}
-
-unlockall() {
+apply() {
+  _input=$DATA/.splash_rules.$$
+  rules > "$_input" || return 1
+  _failed=0
   while read -r pkg rel; do
+    [ -n "${1:-}" ] && [ "$pkg" != "$1" ] && continue
+    valid_pkg "$pkg" && valid_rel "$rel" || { _failed=1; continue; }
+    skipped "$pkg" "$rel" && continue
+    if awk -v p="$pkg" -v r="$rel" '$1==p && $2==r {f=1} END {exit !f}' "$LOCKED"; then
+      _kind=$(awk -v p="$pkg" -v r="$rel" '$1==p && $2==r {print $3; exit}' "$LOCKED")
+      _rid=$(awk -v p="$pkg" -v r="$rel" '$1==p && $2==r {print $4; exit}' "$LOCKED")
+      target_of "$pkg" "$rel"
+      if ! safe_target; then _failed=1
+      elif [ -z "$_kind" ]; then immutable "$_st" || _failed=1
+      elif [ -z "$_rid" ] || [ "$(identity "$_st")" != "$_rid" ]; then _failed=1
+      elif [ "$_kind" = S ]; then immutable "$_st" || _failed=1
+      elif [ "$_kind" = W ]; then is_weak "$_st" || _failed=1
+      else _failed=1; fi
+      continue
+    fi
+    target_of "$pkg" "$rel"
+    [ -d "$_sb" ] || continue
+    lock_one "$pkg" "$rel" || _failed=1
+  done < "$_input"
+  rm -f "$_input"
+  printf 'locked=%s\n' "$(_c "$LOCKED")"
+  [ "$_failed" = 0 ]
+}
+unlock_selected() {
+  _select_pkg=$1; _select_rel=$2; _failed=0
+  _input=$DATA/.splash_unlock.$$
+  cp "$LOCKED" "$_input" || return 1
+  while read -r pkg rel kind ident extra; do
     [ -n "$pkg" ] || continue
-    target_of "$pkg" "$rel"; unlock_one "$_st"
-  done < "$LOCKED"
-  rules | while read -r p r; do target_of "$p" "$r"; unlock_one "$_st"; done
-  : > "$LOCKED"
+    [ -n "$_select_pkg" ] && [ "$pkg" != "$_select_pkg" ] && continue
+    [ -n "$_select_rel" ] && [ "$rel" != "$_select_rel" ] && continue
+    if ! valid_pkg "$pkg" || ! valid_rel "$rel" || [ -n "$extra" ]; then _failed=1; continue; fi
+    if unlock_one "$pkg" "$rel" "$kind" "$ident"; then
+      record_remove "$pkg" "$rel" || _failed=1
+    else _failed=1; fi
+  done < "$_input"
+  rm -f "$_input"
+  [ "$_failed" = 0 ]
+}
+unlock() {
+  valid_pkg "$1" && { [ -z "$2" ] || valid_rel "$2"; } || { echo bad; return 1; }
+  if [ -n "$2" ]; then _skip="$1 $2"; else _skip=$1; fi
+  grep -qxF "$_skip" "$SKIPF" || printf '%s\n' "$_skip" >> "$SKIPF" || return 1
+  unlock_selected "$1" "$2" || return 1
   echo ok
 }
+unlockall() { unlock_selected '' '' || return 1; echo ok; }
 
 list() {
   # 以前每条规则都 fork 好几次（lsattr + stat + du），48 条规则在手机上要 4~8 秒；
@@ -226,7 +262,7 @@ list() {
   rules | while read -r pkg rel; do
     target_of "$pkg" "$rel"
     if [ ! -d "$_sb" ]; then st=未安装
-    elif grep -qxF "$pkg $rel" "$_lk" 2>/dev/null; then
+    elif awk -v p="$pkg" -v r="$rel" '$1==p && $2==r {f=1} END {exit !f}' "$_lk"; then
       target_of "$pkg" "$rel"
       # 记录里有不等于现在还锁着：chattr 可能被外部解除（用户手解锁、系统清理、
       # App 卸载重装）。这里回读真实属性，失效的显示「未锁」而不是继续报「已锁定」。
@@ -278,6 +314,14 @@ discover() {   # [包名]：默认只扫规则表里的 App，避免全盘 find 
 }
 
 case "$1" in
+  enable|disable|apply|unlock|unlockall|add)
+    if ! mkdir "$DATA/.splash.lock" 2>/dev/null; then echo 'splash busy or stale lock' >&2; exit 1; fi
+    trap 'rmdir "$DATA/.splash.lock" 2>/dev/null' EXIT
+    trap 'exit 1' HUP INT TERM
+    ;;
+esac
+
+case "$1" in
   status)
     if capable; then echo chattr=1; else echo chattr=0; fi
     echo rules=$(rules | grep -c .)
@@ -290,15 +334,15 @@ case "$1" in
     elif [ -s "$LOCKED" ]; then echo enabled=1; echo legacy=1
     else echo enabled=0; fi
     ;;
-  enable)   touch "$DATA/splash.enable"; echo "locked=$(apply)"; date '+%F %T' > "$DATA/splash_applied" ;;
-  disable)  rm -f "$DATA/splash.enable"; unlockall; echo ok ;;
-  apply)    echo "locked=$(apply "${2:-}")"; date '+%F %T' > "$DATA/splash_applied" ;;
+  enable)   touch "$DATA/splash.enable" || exit 1; apply || exit 1; date '+%F %T' > "$DATA/splash_applied" ;;
+  disable)  unlockall || exit 1; rm -f "$DATA/splash.enable" || exit 1 ;;
+  apply)    apply "${2:-}" || exit 1; date '+%F %T' > "$DATA/splash_applied" ;;
   unlock)   unlock "$2" "${3:-}" ;;
   unlockall) unlockall ;;
   list)     list ;;
   discover) discover "${2:-}" ;;
   add)      # add <包名> <路径>：加到用户规则表
-    valid_pkg "$2" && valid_rel "$3" || { echo bad; exit 0; }
+    valid_pkg "$2" && valid_rel "$3" || { echo bad; exit 1; }
     grep -qxF "$2 $3" "$USERR" || echo "$2 $3" >> "$USERR"
     echo ok ;;
   *) echo "usage: splash.sh status|enable|disable|apply [包名]|unlock <包名> [路径]|unlockall|list|discover [包名]|add <包名> <路径>" ;;
