@@ -378,7 +378,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--radius-lg);font-size:var(--fs-lg);font-weight:700}
 #suspendNote{margin-top:8px;font-size:var(--fs-sm);line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.109-test
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.110-test
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -523,7 +523,7 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--
   <div id="mBody" hidden>
   <input type="text" id="mq" placeholder="搜索要监控的应用…" autocapitalize="none" autocomplete="off" spellcheck="false" style="margin-top:6px">
   <div class="apps" id="mapps"><div class="mut" style="padding:8px 0">展开后加载</div></div>
-  <div class="btns"><button id="sMon">保存并扫描</button><button class="sec" id="bScan">立即重新扫描</button></div>
+  <div class="btns"><button id="sMon" disabled>保存并扫描</button><button class="sec" id="bScan" disabled>立即重新扫描</button></div>
   <pre id="mlog" hidden></pre>
   </div>
   <details class="note"><summary>ⓘ 说明</summary><div class="mut">选中 App 后，模块会翻它的安装包和缓存，找出广告域名自动加进拦截；App 更新后自动重扫。是翻文件不是抓包，看不到运行时才出现的域名。</div></details>
@@ -601,7 +601,7 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--
       <div id="fdBody" hidden style="margin-top:8px">
         <input type="text" id="kq" placeholder="搜索应用…" autocapitalize="none" autocomplete="off" spellcheck="false">
         <div class="apps" id="kapps"><div class="mut" style="padding:8px 0">展开后加载</div></div>
-        <div class="btns"><button class="sm" id="sSkip">保存应用</button></div>
+        <div class="btns"><button class="sm" id="sSkip" disabled>保存应用</button></div>
       </div>
     </div>
   </details>
@@ -651,7 +651,7 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--
   <textarea id="plexc" placeholder="例如：com.quark.browser" style="min-height:56px"></textarea>
   <div class="btns"><button class="sec" data-nc="1" id="plExSave">保存排除名单</button></div>
   </div>
-  <details class="note"><summary>ⓘ 说明</summary><div class="mut">有的广告提前下载到了手机里，联网拦截没用，只能把存广告的文件夹锁死。内置 3558 条固定路径 + 61 个通配规则。<br>⚠ 开启会清空这些文件夹。哪个 App 下载/存图坏了，把包名填进上面的「排除的 App」保存，再「关闭锁定」→「开启锁定」就好（夸克已默认排除）。</div></details>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut">有些广告缓存可通过锁定路径阻止写入。为避免误删数据，现在只锁定可验证的空文件或空目录；非空路径、符号链接及不支持不可变属性的路径会跳过，因此覆盖范围可能比旧版少。旧版锁定的路径如无法解锁，请保留记录并反馈。</div></details>
 </div>
 
 <div class="card" id="appsCard"><h2>排除的应用</h2>
@@ -661,9 +661,8 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--
   <div id="exBody" hidden>
   <input type="text" id="aq" placeholder="搜索应用…" autocapitalize="none" autocomplete="off" spellcheck="false">
   <div class="apps" id="apps"><div class="mut" style="padding:8px 0">展开后加载</div></div>
-  <div class="btns"><button id="sApps">保存排除列表</button></div>
-  <details class="note"><summary>ⓘ 说明</summary><div class="mut">选中的 App 完全不去广告（适合银行、游戏这类拦了会坏的 App）。对正在运行的 App 几秒生效；没生效就强制停止再打开。</div></details>
-  <div class="mut" style="margin-top:6px">⚠ 在 Android 10 及以上，hosts 可能由系统解析服务读取而非应用自身，此功能在这些系统上可能不生效。</div>
+  <div class="btns"><button id="sApps" disabled>保存排除列表</button></div>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut">所选应用进入前台时尝试临时暂停全局 hosts 拦截，离开后恢复；期间其他应用也会被放行。这不是按应用隔离，分屏、后台运行或前台事件丢失时可能不准确。</div></details>
   </div></div>
 
 
@@ -1651,6 +1650,7 @@ function Picker(o){
   const P={set:o.set,show:25,order:[]};
   P.init=()=>{P.order=APPS.slice().sort((a,b)=>(P.set.has(b.p)-P.set.has(a.p))||a.n.localeCompare(b.n,'zh'));P.render()};
   P.render=()=>{
+    if(!APP_SETS_READY)return;
     const q=$(o.q).value.trim().toLowerCase();
     const all=P.order.filter(a=>!q||a.n.toLowerCase().includes(q)||a.p.includes(q));
     P.total=all.length;
@@ -1720,9 +1720,16 @@ const BUILTIN_NAMES={
 for(const k of Object.keys(BUILTIN_NAMES)){if(!/^[a-z0-9._]+$/.test(k))delete BUILTIN_NAMES[k]}
 const EXC=new Set(),MON=new Set(),SKIP=new Set();
 const pEx=Picker({list:'#apps',q:'#aq',set:EXC}),pMon=Picker({list:'#mapps',q:'#mq',set:MON}),pSkip=Picker({list:'#kapps',q:'#kq',set:SKIP});
-const readSet=async(file,set)=>{set.clear();(await exec(`cat ${DATA}/${file}`)).split('\n').map(x=>x.trim()).filter(Boolean).forEach(x=>set.add(x))};
+let APP_SETS_READY=false,APP_SETS_INITIALIZED=false;
+const readSet=async(file)=>{
+  const r=await execR(`[ ! -e ${DATA}/${file} ] || cat ${DATA}/${file}`);
+  if(r.code)throw new Error('无法读取 '+file);
+  return r.out.split('\n').map(x=>x.trim()).filter(Boolean);
+};
+function appSetsReady(ready){APP_SETS_READY=ready;for(const s of ['#sApps','#sMon','#sSkip','#bScan'])$(s).disabled=!ready}
 async function loadApps(){
   if(APPS_LOADED)return;APPS_LOADED=true;
+  appSetsReady(false);
   // 先用上次缓存的包列表立刻渲染（localStorage），不让用户干等；
   // 真实列表回来后整体替换。这样每次进应用页都是「秒出」，再后台刷新。
   let hadCache=false;
@@ -1731,7 +1738,6 @@ async function loadApps(){
     if(c&&c.pk&&c.pk.length){
       APPS=c.pk.map(p=>({p,n:(c.nm&&c.nm[p])||BUILTIN_NAMES[p]||p}));
       APPS.forEach(a=>NAME[a.p]=a.n);
-      pEx.init();pMon.init();pSkip.init();
       hadCache=true;
     }
   }catch(e){}
@@ -1741,11 +1747,17 @@ async function loadApps(){
     for(const t of ['#apps','#mapps','#kapps']){const el=$(t);if(el)el.classList.remove('has-rows');el.innerHTML=skel}await tick();
   }
   try{
-    await readSet('excluded_apps.txt',EXC);await readSet('monitor_apps.txt',MON);await readSet('skip_apps.txt',SKIP);
+    if(!APP_SETS_INITIALIZED){
+      const sets=await Promise.all(['excluded_apps.txt','monitor_apps.txt','skip_apps.txt'].map(readSet));
+      [EXC,MON,SKIP].forEach((set,i)=>{set.clear();sets[i].forEach(x=>set.add(x))});
+      APP_SETS_INITIALIZED=true;
+    }
+    appSetsReady(true);
+    if(hadCache){pEx.init();pMon.init();pSkip.init()}
     let pk=[],info={};
     // 同时取用户应用和系统应用：系统应用（小米推送、系统组件等）也需要能加排除
     let syspk=[];
-    try{syspk=JSON.parse(ksu.listPackages('system'))}catch(e){}
+    try{syspk=JSON.parse(ksu.listPackages('system'))}catch(e){}await tick();
     try{pk=JSON.parse(ksu.listPackages('user'))}catch(e){}await tick();
     if(!syspk.length)syspk=(await exec('pm list packages -s')).split('\n').map(x=>x.replace('package:','').trim()).filter(Boolean);
     if(!pk.length)pk=(await exec('pm list packages -3')).split('\n').map(x=>x.replace('package:','').trim()).filter(Boolean);
@@ -1776,13 +1788,14 @@ async function loadApps(){
     const canInfo=typeof ksu.getPackagesInfo==='function';
     let need=missing();
     if(canInfo&&need.length){
-      for(let i=0;i<need.length;i+=60){
-        const part=need.slice(i,i+60);
+      const batchSize=20;
+      for(let i=0;i<need.length;i+=batchSize){
+        const part=need.slice(i,i+batchSize);
         try{JSON.parse(ksu.getPackagesInfo(JSON.stringify(part))).forEach(x=>{
           if(x&&x.packageName&&x.appLabel)info[x.packageName]=x.appLabel;
         })}catch(e){}
         paint(part);
-        if(i+60<need.length)await sleep(50);else await tick();
+        if(i+batchSize<need.length)await sleep(50);else await tick();
       }
       need=missing();
     }
@@ -1814,6 +1827,7 @@ async function loadApps(){
     }catch(e){}
   }catch(e){
     APPS_LOADED=false;
+    appSetsReady(false);
     const msg='<div class="mut" style="padding:8px 0">应用列表加载失败</div><div class="btns"><button class="sec sm" id="appsRetry">重试</button></div>';
     for(const s of ['#apps','#mapps','#kapps'])$(s).innerHTML=msg;
     // 以前只提示「请重新进入页面」，用户只能退出重进；现在点一下就能重试
@@ -1830,6 +1844,7 @@ function excText(st){
   return '前台监听未运行：保存「排除的应用」或「开屏跳过」列表后会自动启动';
 }
 $('#sApps').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!APP_SETS_READY){toast('应用列表仍在加载，请稍后重试','warn');return}
   // 排除列表交给 guard 管理：列表非空时自动拉起 fgwatch（logcat 事件驱动，比轮询省电）
   await exec(`echo '${b64([...EXC].join('\n')+'\n')}' | base64 -d > ${DATA}/excluded_apps.txt && sh ${MOD}/scripts/guard.sh ensure`);
   await sleep(1200);
@@ -1909,6 +1924,7 @@ async function runScan(){
   await loadCands();await monStatus();await refresh();toast('扫描完成');
 }
 $('#sMon').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!APP_SETS_READY){toast('应用列表仍在加载，请稍后重试','warn');return}
   if(!MON.size){
     // 一个都没选 = 停止监控：清空监控列表、候选和已学域名，界面下方的结果跟着消失
     if(!await ask('没有勾选任何应用。\n\n保存后会停止应用广告监控，并清空下面「发现的广告域名」列表和已学习的结果。继续？'))return;
@@ -1925,7 +1941,7 @@ $('#sMon').onclick=e=>busy(e.currentTarget,async()=>{
   }
   await exec(`echo '${b64([...MON].join('\n')+'\n')}' | base64 -d > ${DATA}/monitor_apps.txt && ${LS} apply`);
   await runScan()});
-$('#bScan').onclick=e=>busy(e.currentTarget,async()=>{if(!MON.size){toast('请先选择并保存要监控的应用');return}await runScan()});
+$('#bScan').onclick=e=>busy(e.currentTarget,async()=>{if(!APP_SETS_READY){toast('应用列表仍在加载，请稍后重试','warn');return}if(!MON.size){toast('请先选择并保存要监控的应用');return}await runScan()});
 
 // ---- 拦截统计 ----
 const kv=t=>{const o={};t.split('\n').forEach(l=>{const i=l.indexOf('=');if(i>0)o[l.slice(0,i)]=l.slice(i+1).trim()});return o};
@@ -2071,7 +2087,7 @@ async function skipStatus(){
   const WHY={
     'no-apps':'还没勾选要跳过的应用，先在上面选几个再点「保存」',
     'not-triggered':'已选应用但从没触发过：前台监听没起来，重启一次或检查是否被系统省电限制',
-    'not-found':'能触发，但没在界面上找到「跳过」按钮，可在下方自定义规则里加关键词或坐标',
+    'not-found':'能触发，但没在界面上找到「跳过」按钮；可尝试添加可见文字关键词。为防误触，不执行盲坐标规则',
     'working':'正常工作',
     'unknown':'状态未知，点「查看最近记录」看日志'
   };
@@ -2086,6 +2102,7 @@ async function skipStatus(){
 }
 async function loadSkipRules(){ if(typeof rulesLoad==='function') await rulesLoad(); }
 $('#sSkip').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!APP_SETS_READY){toast('应用列表仍在加载，请稍后重试','warn');return}
   const body=SKIP.size?[...SKIP].join('\n')+'\n':'';
   // 开屏跳过与「应用排除」共用同一条 logcat 事件流（fgwatch），交给 guard 统一拉起
   await exec(`echo '${b64(body)}' | base64 -d > ${DATA}/skip_apps.txt && sh ${MOD}/scripts/guard.sh ensure`);
@@ -2099,16 +2116,18 @@ const SR=`sh ${MOD}/scripts/skiprules.sh`;
 // 保存一条规则集。applyNow=true 时额外确认「已切到该来源并生效」，
 // 让导入真正是一条龙：落盘 → 启用 → 立刻生效（以前导完还要自己去点/切）。
 async function saveRuleSet(lines, src, name, applyNow){
+  if(src!=='jtj'&&src!=='gkd'){toast('规则来源无效','bad');return}
   const body=lines.join('\n')+'\n';
   const b=b64(body);
   // 大规则集（如 GKD 订阅，几千条 → 100KB+ base64）不能整条塞进 shell 命令：
   // 单个参数超过 128KB 会 E2BIG，整个导入静默失败（用户反馈「GKD 规则应用不了」）。
   // 改成先分块写进临时文件，再一次性 base64 -d 交给 skiprules.sh。
-  const TMP=`${DATA}/.imp.${Date.now()}_${Math.random().toString(36).slice(2)}.b64`;
-  let r='';
+  let TMP='',r='',cleanupFailed=false;
   try{
-    let x=await execR(`umask 077; : > ${TMP}`);
-    if(x.code)throw new Error('临时文件创建失败');
+    let x=await execR(`umask 077; mkdir -p ${DATA} && mktemp ${DATA}/.imp.XXXXXXXXXX`);
+    const candidate=String(x.out||'').trim(),prefix=DATA+'/.imp.';
+    if(x.code||!candidate.startsWith(prefix)||!/^[A-Za-z0-9]+$/.test(candidate.slice(prefix.length)))throw new Error('临时文件创建失败');
+    TMP=candidate;
     const CH=16000;
     for(let i=0;i<b.length;i+=CH){
       x=await execR(`printf '%s' '${b.slice(i,i+CH)}' >> ${TMP}`);
@@ -2120,7 +2139,8 @@ async function saveRuleSet(lines, src, name, applyNow){
   }catch(e){
     toast('保存失败：'+((e&&e.message)||'未知错误'),'bad');return;
   }finally{
-    try{await exec(`rm -f ${TMP} ${TMP}.raw`)}catch(e){}
+    if(TMP){try{const x=await execR(`rm -f ${TMP} ${TMP}.raw`);cleanupFailed=!!x.code}catch(e){cleanupFailed=true}}
+    if(cleanupFailed)toast('临时文件清理失败，请检查模块数据目录','warn');
   }
   const m=r.match(/added:(r\d+):(\d+)/);
   if(!m){
@@ -2128,16 +2148,18 @@ async function saveRuleSet(lines, src, name, applyNow){
     else toast('保存失败：'+(r||'未知错误'),'bad');
     return;
   }
+  let applied=true;
   if(applyNow){
     // add 内部已 apply 并把来源切成 src；这里再显式跑一次，
     // 覆盖「原本来源就是它、add 只是追加」的情况，保证 APK 侧拿到的是最新规则
-    try{await exec(`${SR} apply`,60000)}catch(e){}
+    try{applied=(await execR(`${SR} apply`,60000)).code===0}catch(e){applied=false}
   }
   CURSRC=src;
   await rulesLoad(); await skipStatus(); await apkRefresh();
   const box=$('#jtjBox');if(box)box.hidden=true;
   const ta=$('#jtjIn');if(ta)ta.value='';
-  toast('已导入并启用「'+name+'」：'+m[2]+' 个关键词',(applyNow?'ok':'ok'));
+  if(applied)toast('已导入并启用「'+name+'」：'+m[2]+' 个关键词','ok');
+  else toast('规则已保存，但重新启用失败；请检查规则状态','warn');
 }
 let RULESET=[], CURSRC='';
 async function rulesLoad(){
@@ -2164,6 +2186,7 @@ function rulesRender(){
     const on=mine.filter(r=>r.on).reduce((a,b)=>a+b.n,0);
     if(hint)hint.textContent=(CURSRC==='jtj'?'李跳跳':'GKD')+'：'+mine.length+' 条规则，启用中合计 '+on+' 个关键词。';
   }
+  if(hint&&CURSRC==='gkd')hint.textContent+=' 注意：历史转换规则不等同于 GKD 原规则，可能误点；建议关闭并使用 GKD 官方应用。';
   const box=$('#ruleList');
   if(!box)return;
   // 无规则时列表留空：文案由上面的 #srcHint 统一说，避免同一屏出现两句「还没有规则」
@@ -2321,8 +2344,7 @@ async function subFetch(url, ms){
     return {ok:false,why:(x&&x.name==='AbortError')?'超时':((x&&x.message)||'网络错误')};
   }finally{clearTimeout(timer)}
 }
-// GKD 导入：它的规则是「高级选择器」，我们只从中提取文字/资源 ID 当关键词。
-// 格式：{categories:[{apps:[{id:'com.xxx', groups:[{rules:[{matches:'[text="跳过"]'}]}]}]}]}
+// 检测 GKD JSON5，仅提示到官方应用导入；不能把复杂选择器扁平化成点击关键词。
 // GKD 订阅是 json5（键没引号、字符串用单引号/反引号），JSON.parse 会直接失败。
 // 这里做一次字符级重写：字符串统一成双引号并转义，裸标识符键补引号，顺手跳掉注释。
 function json5ish(src){
@@ -2399,42 +2421,24 @@ function looksPlain(raw){
   const t=String(raw||'').replace(/^\s+/,'');
   return t.length>0 && t.charAt(0)!=='{' && t.charAt(0)!=='[';
 }
-// 从 GKD 选择器里抠出可当关键词的文字
-function gkdKeywords(sel){
-  const out=[];
-  if(!sel)return out;
-  const arr=Array.isArray(sel)?sel:[sel];
-  arr.forEach(one=>{
-    const str=String(one||'');
-    // 只提取可见文字（text/desc）：v3.9.108 起 APK 与 skip.sh 只按可见文字匹配，
-    // 资源 id（vid/id）永远匹配不到，继续提取只会产出 content/close 这类垃圾词。
-    // text="..." / text^="..." / text$="..." / text*="..."，引号可以是 " 或 ` 或 '
-    const re=/\[(text|desc)\s*[\^$*]?=\s*[\"`']([^\"`']{2,24})[\"`']\s*\]/g;
-    let m;
-    while((m=re.exec(str))!==null){
-      let v=m[2].trim();
-      if(!v)continue;
-      if(v.length<2)continue;
-      if(/^[0-9\s.\-_/]+$/.test(v))continue;      // 纯数字/符号，没意义
-      if(/^(android|view|framelayout|linearlayout|imageview|textview|viewgroup|relativelayout|imagebutton|button)$/i.test(v))continue;
-      out.push(v);
-    }
-  });
-  return out;
-}
 $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
   let raw=String($('#jtjIn').value||'').trim();
   if(!raw){toast('先粘贴规则、填订阅地址，或点「选择文件」','warn');return}
   // 输入的是 URL → 先浏览器下载，拿到文本再继续解析（和以前「订阅链接」一致）
   if(/^https?:\/\//i.test(raw)){
+    if(raw.length>4096){toast('订阅地址过长','bad');return}
     setPillText('正在下载订阅…');
     await paint();
     const got=await subFetch(raw,90000);
     if(!got.ok){
+      if((($('#jtjBox')&&$('#jtjBox').dataset.mode)||'jtj')==='gkd'){
+        toast('GKD 原生订阅无法安全转换，请在 GKD 官方应用中导入','warn');return;
+      }
       // 浏览器取不到 → 退回后台 shell 下载（有 curl/wget 时）
       const nm=await askText('浏览器取不到（'+got.why+'）。改用后台下载，给这条规则起个名字','订阅规则');
       if(nm===null)return;
-      const r=(await exec(`${SR} add ${CURSRC} 'b64:${b64(nm)}' '${raw}'`,180000)).trim();
+      const src=CURSRC==='gkd'?'gkd':'jtj';
+      const r=(await exec(`${SR} add ${src} 'b64:${b64(nm)}' "$(printf '%s' '${b64(raw)}' | base64 -d)"`,180000)).trim();
       if(r.indexOf('added:')>=0){
         await rulesLoad();await skipStatus();await apkRefresh();
         toast('已导入 '+r.split(':').pop()+' 个关键词','ok');
@@ -2485,56 +2489,10 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
   // ---------- GKD ----------
   if(mode==='gkd'){
     if(Array.isArray(arr)||!arr||typeof arr!=='object'){box.textContent='这不是 GKD 订阅格式（需要含 categories/apps/groups 的对象）';toast('格式不对','bad');return}
-    const out=[],dup=new Set();
-    const add=(pkg,kw)=>{
-      if(!pkg||!kw)return;
-      let k=String(kw).trim();
-      if(k.length<2||k.length>24)return;
-      const line=pkg+'|'+k;
-      if(dup.has(line))return;
-      dup.add(line);out.push(line);
-    };
-    let apps=0,groups=0;
-    // GKD 订阅的真实结构是顶层 apps[]（实测 610 个应用）；
-    // categories[].apps[] 是另一种可能的组织方式，两个都兼容。
-    let appList=[];
-    if(Array.isArray(arr.apps)) appList=appList.concat(arr.apps);
-    (arr.categories||[]).forEach(c=>{ if(Array.isArray(c.apps)) appList=appList.concat(c.apps) });
-    {
-      appList.forEach(a=>{
-        const pkg=a&&a.id;
-        if(!pkg||!/^[A-Za-z][\w.]*$/.test(pkg))return;
-        apps++;
-        (a.groups||[]).forEach(g=>{
-          groups++;
-          // 「功能类」是自动化脚本（自动签到/自动确认/自动进入），不是广告弹窗，
-          // 导进来只会乱点，直接跳过
-          if(/^\s*功能类/.test(String(g&&g.name||'')))return;
-          const rules=g&&g.rules;
-          if(!rules)return;
-          const list=Array.isArray(rules)?rules:[rules];
-          list.forEach(r=>{
-            if(!r)return;
-            if(typeof r==='string'){gkdKeywords(r).forEach(k=>add(pkg,k));return}
-            gkdKeywords(r.matches).forEach(k=>add(pkg,k));
-            if(r.anyMatches)gkdKeywords(r.anyMatches).forEach(k=>add(pkg,k));
-          });
-        });
-      });
-    }
-    // globalGroups 是跨应用通用规则，没有固定包名，这里不导入（说明里写清）
-    if(!out.length){
-      box.textContent='没有提取出可用关键词。\n扫描到 '+apps+' 个应用、'+groups+' 个规则组，'+
-        '但其中的选择器都是结构判断（如 childCount/clickable），没有文字可提取。';
-      toast('没有可用规则','warn');return;
-    }
-    box.textContent='GKD 转换结果（'+apps+' 个应用、'+groups+' 个规则组 → '+out.length+' 条关键词）\n'+
-      out.slice(0,120).join('\n')+(out.length>120?'\n…（共 '+out.length+' 条，全部已追加到规则框）':'')+
-      '\n\n⚠ 只提取了可见文字，GKD 的结构判断（层级、childCount、可点击性）全部丢失。\n'+
-      '⚠ 同样只在开屏和 App 启动瞬间生效。';
-    const nm=await askText('给这条规则起个名字','GKD 规则');
-    if(nm===null)return;
-    await saveRuleSet(out,'gkd',nm,true);
+    box.textContent='为避免误点，暂不把 GKD 原生订阅转换成关键词。\n'+
+      '本模块不能等价执行 GKD 的层级、页面条件、排除条件、动作和全局规则。\n'+
+      '请在 GKD 官方应用中导入原订阅，并避免与本模块的跳过服务同时开启。';
+    toast('GKD 原生规则请使用 GKD 官方应用','warn');
     return;
   }
 
@@ -2932,6 +2890,7 @@ async function plStatus(){
   let s=(k.enabled==='1'?'已开启':'未开启')+' · 规则 '+(k.total||0)+' 条 · 已锁定 '+(k.locked||0)+' 个 · 本机存在 '+(k.existing||0)+' 个';
   // 关键提示：锁定是 chattr 写在磁盘上的，关掉首页「启用拦截」或禁用模块都不会解开
   const lk=Number(k.locked||0);
+  if(k.pending==='1')s+='\n⚠ 有一次锁定的结果不确定，已暂停进一步操作。请保留记录并反馈，不要手动删除状态文件。';
   if(lk>0){
     s+='\n⚠ 锁定写在磁盘上，关掉「启用拦截」或禁用模块都不会解开。某个 App 下载/存图异常时，点下面的「全部解锁」。';
   }
@@ -2954,15 +2913,19 @@ async function loadPathlock(){
   }
 }
 $('#plOn').onclick=e=>busy(e.currentTarget,async()=>{
-  if(!await ask('开启路径锁定？\n\n会清空内置清单里的广告缓存路径并设为不可变（默认已排除夸克网盘），部分 App 的缓存会被清掉。'))return;
+  if(!await ask('开启路径锁定？\n\n仅尝试锁定空文件和空目录；非空或无法安全验证的路径跳过，不清空内容。'))return;
   // enable 只锁固定清单；逐 App 通配模式（ALOG / splash_* 等）要另外锁，
   // 以前只有开机脚本会跑，用户点「开启」后这些目录要等下次开机才锁上
-  await exec(`${PL} enable`,180000);
-  const r=(await exec(`${PL} lockapps`,180000)).trim();
-  await plStatus();await loadPathlock();toast('已锁定 '+(r.replace('locked=','')||0)+' 个路径','ok')});
+  const first=await execR(`${PL} enable`,180000);
+  const second=first.code?first:await execR(`${PL} lockapps`,180000);
+  await plStatus();await loadPathlock();
+  if(second.code)toast('锁定未完成，记录已保留，请查看状态','warn');
+  else toast('已锁定 '+((second.out||'').trim().replace('locked=','')||0)+' 个路径','ok')});
 $('#plOff').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('解锁全部路径并恢复权限？'))return;
-  await exec(`${PL} disable`,180000);await plStatus();await loadPathlock();toast('已全部解锁')});
+  const r=await execR(`${PL} disable`,180000);await plStatus();await loadPathlock();
+  if(r.code)toast('部分路径解锁失败，记录已保留：'+(r.out||'请查看状态'),'warn');
+  else toast('已解锁登记的路径')});
 // 排除名单：读写模块内的 rules/pathlock.exclude.txt，用户不用进文件管理器
 const PLEX=`${MOD}/rules/pathlock.exclude.txt`;
 async function loadPlExc(){

@@ -390,15 +390,15 @@ footer a{color:var(--muted);text-decoration:underline}
   <h1 class="rise d1">装好就拦，随时可关</h1>
   <p class="sub rise d2">纯 hosts 方案的去广告模块。不装 VPN、不占 53 端口、不跑常驻服务，改的只是系统里那个 hosts 文件。</p>
   <div class="badges rise d2">
-    <span class="badge">v3.9.109-test 测试版</span>
+    <span class="badge">v3.9.110-test 测试版</span>
     <span class="badge">零常驻服务</span>
     <span class="badge">离线可用</span>
     <span class="badge">3 MB</span>
     <span class="badge">76,761 条内置规则</span>
   </div>
   <div class="cta2 rise d3">
-    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.109-test.zip">下载测试版</a>
-    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.109-test/ksu_adblock-v3.9.109-test.zip">备用线路</a>
+    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.110-test.zip">下载测试版</a>
+    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.110-test/ksu_adblock-v3.9.110-test.zip">备用线路</a>
     <a class="btn ghost" href="#changes">版本与下载</a>
   </div>
 </div>
@@ -552,7 +552,7 @@ footer a{color:var(--muted);text-decoration:underline}
   <p class="lead">每个版本改了什么、要下哪个包，都在一起。倒序排列，最新的在最上面；要退回旧版，展开对应版本直接下载即可。</p>
   <div id="verlist"></div>
   <p class="note" style="margin-top:20px">
-    每个版本都同时提供 <a href="./ksu_adblock-v3.9.109-test.zip.sha256">校验</a> 值，下载后建议核对。
+    每个版本都同时提供 <a href="./ksu_adblock-v3.9.110-test.zip.sha256">校验</a> 值，下载后建议核对。
     主下载按钮走 jsDelivr Gcore 节点，域名不含 github.com，不会被「GitHub 加速」类插件改写。
     更早的完整历史见 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。
   </p>
@@ -634,6 +634,7 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <script>
 const VERSIONS=[
+{v:`v3.9.110-test`,h:`<h4>安全审计测试版</h4><p>修复暂停重建、规则回滚和白名单状态问题；保护规则并发导入，避免路径锁定清空非空数据。界面应用列表分批加载，无障碍组件改为更保守的广告按钮识别。</p><p>GKD 原生订阅请使用 GKD 官方应用。路径锁定覆盖范围减少，不再盲坐标点击；京东、中国电信、美团外卖及真机挂载尚待验证。应用排除会在前台期间暂停全局 hosts 拦截。</p>`},
 {v:`v3.9.109-test`,h:`<h4>测试版：开屏跳过与导入修复</h4><p>修复仅有「跳过」规则时无法识别，更新无障碍组件的节点和安全检查；为防误触暂不执行盲坐标点击。修复 GKD 大规则集导入失败，转换不等同于完整支持 GKD。</p><h4>美团兼容与暂停修复</h4><p>放行有误杀记录的 analytics.meituan.net，外卖店铺问题仍需实测；修复切换应用可能提前结束定时暂停。京东、中国电信与美团外卖尚未真机验证，界面卡顿优化未包含在本版。</p>`},
 {v:`v3.9.108`,h:`<h4>🔴 修：无障碍「乱点」——把弹窗的识别条件当成了要点的按钮</h4><p>李跳跳规则 <code>popup_rules</code> 里 <code>id</code> 是弹窗识别条件（可能是资源 ID，如 <code>com.coolapk.market:id/coolapk_card_view</code>），<code>action</code> 才是要点的按钮文案。导入时把两者都当成了点击关键词，APK/cue 的关键词又拿资源 ID 去比对，结果列表里任意一张卡片都中招反复点击。现在导入只取 <code>action</code>；APK 与 <code>skip.sh</code> 的关键词只比对可见文字和 contentDescription。APK 1.4→1.5（versionCode 5→6）。</p><h4>🔴 修：升级后软重启，模块从 KernelSU 列表消失</h4><p>两处根因都在<strong>每次软重启都会重跑</strong>的启动脚本里：<code>post-fs-data.sh</code> 的「连续 3 次没开机成功就禁用模块」会因软重启也累加 boot_count，连着两次软重启就 <code>touch disable</code>，模块在管理器里变成停用/看不到；现在改用 <code>boot_id</code> 判断，同一次内核启动（软重启）不再计数。另一处 <code>status-desc</code> 重写 <code>module.prop</code> 是先截断再写，恰好撞上管理器读文件时内容为空、id 读不到，模块就「消失」；现在改为临时文件 + 校验 + 原子替换，并保留 <code>.bak</code>，<code>post-fs-data.sh</code> 发现损坏自动恢复。安装阶段不再 <code>pm install</code> APK（挪到开机后后台升级），避免安装被包管理器拖住/拦截。APK versionCode 6 / APKVER 6。</p>`},
 {v:`v3.9.107`,h:`<h4>新增：无障碍跳过「点击记录」+ 计数</h4><p>以前 APK 点了多少次完全没有可见证据：统计卡「已跳过开屏」只统计手势兜底（skip.sh），APK 的点击只写 logcat（tag KsuSkip），会被轮转清掉。现在 APK 点击时追加一行到 <code>skip_hits.log</code>（保留最近 200 行），应用页新增「查看点击记录」按钮；状态行显示 <code>已点 N 次</code>。</p><h4>修：log 子命令各种 logcat 参数兼容</h4><p>优先读持久化的 <code>skip_hits.log</code>；旧 APK 才退回读 logcat（-t 与 -s 组合在个别 toybox 上不生效，做了两级兜底）。</p>`},

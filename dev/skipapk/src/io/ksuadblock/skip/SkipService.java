@@ -1,0 +1,342 @@
+package io.ksuadblock.skip;
+
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.GestureDescription;
+import android.content.Context;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 只做「找到跳过类按钮并点掉」的无障碍服务。
+ *
+ * 规则来源：净网 · 去广告模块写到本应用外部目录的 skip_rules.txt
+ *   /sdcard/Android/data/io.ksuadblock.skip/files/skip_rules.txt
+ * 格式（与模块一致）：
+ *   包名|关键词
+ *   包名|@0.90,0.06
+ *
+ * 安全约束：
+ *  - 关键词黑名单：支付/购买/删除/卸载/注销等一律不点
+ *  - 同一控件 2 秒内不重复点；同一包 5 秒内最多 3 次
+ *  - 模块可通过 skip_off 文件立刻停用本服务
+ *  - 不读取 EditText 内容，不上传任何数据
+ */
+public class SkipService extends AccessibilityService {
+
+    private static final String TAG = "KsuSkip";
+    /** 危险动作词：命中就绝不点击，防止误点支付/删除 */
+    private static final String[] BLOCK = {
+        "支付", "付款", "购买", "充值", "开通", "订购", "确认订单", "提交订单",
+        "删除", "卸载", "注销", "退出登录", "清除数据", "重置", "格式化", "恢复出厂",
+        "安装", "允许", "同意", "授权", "确定", "确认", "下一步", "立即升级",
+        // 非广告的「跳过」类按钮，误触高发，一律不点
+        "跳过更新", "跳过实名", "跳过绑定", "跳过登录", "跳过引导", "跳过教程",
+        "跳过新手", "跳过任务", "跳过签到", "跳过领取", "跳过验证", "跳过认证",
+        "跳过完善", "跳过设置", "不再提醒", "暂不", "稍后", "下次再说", "我知道了",
+        "立即体验", "立即开始", "开始使用", "去开启", "去设置", "去登录", "去绑定"
+    };
+
+    /** 极宽泛的关键词：单字命中率太高，日常正常界面到处是这些字，导入规则时直接丢弃 */
+    private static final Set<String> WIDE_WORDS = new HashSet<>(java.util.Arrays.asList(
+        "广告", "关闭", "更多", "取消", "设置", "通知", "消息", "确定", "知道了",
+        "关闭按钮", "不感兴趣", "关闭此条广告", "close", "skip", "跳过", "下载", "立即", "前往"
+    ));
+
+    private final Map<String, List<String>> kwCache = new HashMap<>();
+    private final Map<String, String> coordCache = new HashMap<>();
+    // 「跳过」虽然不能作为任意子串匹配，但应保留包名以启用安全的跳过按钮识别。
+    private final Set<String> skipPackages = new HashSet<>();
+    private long rulesStamp = -1;
+    private File rulesFile;
+    private File offFile;
+    /** 点击记录：追加写，用户可据此确认「无障碍跳过真的在干活」（logcat 会被轮转清掉） */
+    private File hitsFile;
+
+    private long lastTapAt = 0;
+    private String lastTapTag = "";
+    private final Map<String, long[]> pkgCounter = new HashMap<>();
+
+    /** 只在应用切到前台后的这段时间内动手。
+     *  导入的第三方规则（李跳跳/GKD）里有很多「广告」「更多」「关闭」这种宽泛词，
+     *  如果全程常驻监听，日常刷列表时很可能点到不该点的东西。
+     *  限制在观察到前台包切换后的 8 秒内；并非应用真实启动时间。 */
+    private static final long ACT_WINDOW_MS = 8000;
+    private String fgPkg = "";
+    private long fgSince = 0;
+
+    @Override
+    protected void onServiceConnected() {
+        super.onServiceConnected();
+        File ext = getExternalFilesDir(null);
+        if (ext == null) ext = new File("/sdcard/Android/data/io.ksuadblock.skip/files");
+        rulesFile = new File(ext, "skip_rules.txt");
+        offFile = new File(ext, "skip_off");
+        hitsFile = new File(ext, "skip_hits.log");
+        Log.i(TAG, "服务已连接，规则文件=" + rulesFile);
+    }
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (event == null) return;
+        if (offFile != null && offFile.exists()) return;       // 模块停用了本服务
+
+        CharSequence pn = event.getPackageName();
+        if (pn == null) return;
+        String pkg = pn.toString();
+        if (pkg.equals(getPackageName())) return;               // 不处理自己
+
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) return;
+        try {
+            CharSequence rootPkg = root.getPackageName();
+            if (rootPkg == null || !pkg.contentEquals(rootPkg)) return;
+            // 只用与活动窗口一致的事件更新前台计时，避免后台事件反复重置窗口。
+            long now0 = SystemClock.elapsedRealtime();
+            if (!pkg.equals(fgPkg)) { fgPkg = pkg; fgSince = now0; }
+            if (now0 - fgSince > ACT_WINDOW_MS) return;
+            reloadIfStale();
+            List<String> kws = kwCache.get(pkg);
+            String coord = coordCache.get(pkg);
+            if ((kws == null || kws.isEmpty()) && coord == null && !skipPackages.contains(pkg)) return;
+            Hit hit = find(root, pkg, kws);
+            if (hit != null) {
+                try {
+                    if (allowed(pkg, hit) && tap(hit)) {
+                        Log.i(TAG, "已点击 " + pkg + " " + hit.label);
+                        noteHit(pkg, hit.label);
+                    }
+                } finally { hit.node.recycle(); }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "处理失败: " + t);
+        } finally {
+            try { root.recycle(); } catch (Throwable ignored) {}
+        }
+    }
+
+    /** 深度优先找「面积最小且文字含关键词」的叶子控件 */
+    private Hit find(AccessibilityNodeInfo node, String pkg, List<String> kws) {
+        if (node == null) return null;
+        CharSequence cp = node.getPackageName();
+        if (cp != null && !pkg.equals(cp.toString())) return null;
+
+        Hit best = null;
+        int count = node.getChildCount();
+        for (int i = 0; i < count; i++) {
+            AccessibilityNodeInfo ch = node.getChild(i);
+            if (ch == null) continue;
+            Hit h = find(ch, pkg, kws);
+            if (h != null) {
+                if (best == null || h.area < best.area) {
+                    if (best != null) best.node.recycle();
+                    best = h;
+                } else h.node.recycle();
+            }
+            try { ch.recycle(); } catch (Throwable ignored) {}
+        }
+        if (best != null) return best;
+
+        // 自己也算候选
+        String text = s(node.getText());
+        String desc = s(node.getContentDescription());
+        String rid = s(node.getViewIdResourceName());
+        if (count != 0 || !node.isVisibleToUser() || node.isEditable() || !node.isClickable()
+                || text.length() > 24 || desc.length() > 24) return null;
+        if (!matchesAdButton(text, desc, kws) || hasUnsafeAncestor(node, pkg)) return null;
+
+        Rect r = new Rect();
+        node.getBoundsInScreen(r);
+        if (r.width() <= 0 || r.height() <= 0) return null;
+        int screenH = getResources().getDisplayMetrics().heightPixels;
+        if (r.height() > screenH / 4) return null;                    // 太大是容器，不是按钮
+
+        Hit h = new Hit();
+        h.node = AccessibilityNodeInfo.obtain(node);
+        h.label = text.isEmpty() ? (desc.isEmpty() ? rid : desc) : text;
+        h.area = r.width() * r.height();
+        h.cx = r.centerX();
+        h.cy = r.centerY();
+        return h;
+    }
+
+    /** 仅匹配控件自身明确的广告操作；资源 ID 和裸「跳过」不能证明是广告。 */
+    private static boolean matchesAdButton(String text, String desc, List<String> kws) {
+        for (String b : BLOCK) if (text.contains(b) || desc.contains(b)) return false;
+        String[] labels = {text.trim().toLowerCase(java.util.Locale.ROOT),
+                desc.trim().toLowerCase(java.util.Locale.ROOT)};
+        for (String label : labels) {
+            if (label.matches("(?:跳过广告|跳過廣告|skip ad|skip ads|ad skip)(?:\\s*[0-9]+\\s*[s秒]?)?")) return true;
+            if (!(label.contains("广告") || label.contains("廣告")
+                    || label.matches(".*\\bads?\\b.*"))) continue;
+            if (kws != null) for (String k : kws) {
+                if (k != null && label.equals(k.trim().toLowerCase(java.util.Locale.ROOT))) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasUnsafeAncestor(AccessibilityNodeInfo node, String pkg) {
+        AccessibilityNodeInfo parent = node.getParent();
+        try {
+            while (parent != null) {
+                CharSequence owner = parent.getPackageName();
+                if ((owner != null && !pkg.contentEquals(owner)) || parent.isEditable()) return true;
+                String text = s(parent.getText()), desc = s(parent.getContentDescription());
+                for (String b : BLOCK) if (text.contains(b) || desc.contains(b)) return true;
+                AccessibilityNodeInfo next = parent.getParent();
+                parent.recycle();
+                parent = next;
+            }
+            return false;
+        } finally {
+            if (parent != null) parent.recycle();
+        }
+    }
+
+    /** 安全闸：危险词不点 + 频率限制 */
+    private boolean allowed(String pkg, Hit h) {
+        String lab = h.label == null ? "" : h.label;
+        for (String b : BLOCK) {
+            if (lab.contains(b)) {
+                Log.i(TAG, "跳过危险控件: " + lab);
+                return false;
+            }
+        }
+        String tag = pkg + "|" + h.cx + "," + h.cy + "|" + lab;
+        long now = System.currentTimeMillis();
+        if (tag.equals(lastTapTag) && now - lastTapAt < 2000) return false;
+
+        long[] c = pkgCounter.get(pkg);
+        if (c == null) { c = new long[]{0, 0}; pkgCounter.put(pkg, c); }
+        if (now - c[0] > 5000) { c[0] = now; c[1] = 0; }
+        if (c[1] >= 3) return false;
+
+        lastTapTag = tag; lastTapAt = now; c[1]++;
+        return true;
+    }
+
+    /** 记一次点击：追加一行到 skip_hits.log（最多留最近 200 行），失败不影响点击 */
+    private void noteHit(String pkg, String label) {
+        if (hitsFile == null) return;
+        try {
+            String line = new java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US)
+                    .format(new java.util.Date()) + " " + pkg + " " + label;
+            java.util.List<String> lines = new java.util.ArrayList<>();
+            if (hitsFile.exists()) {
+                java.io.BufferedReader br = new java.io.BufferedReader(new java.io.FileReader(hitsFile));
+                String l;
+                while ((l = br.readLine()) != null) { if (!l.isEmpty()) lines.add(l); }
+                br.close();
+            }
+            lines.add(line);
+            if (lines.size() > 200) lines = lines.subList(lines.size() - 200, lines.size());
+            java.io.PrintWriter pw = new java.io.PrintWriter(new java.io.FileWriter(hitsFile, false));
+            for (String l : lines) pw.println(l);
+            pw.close();
+        } catch (Throwable ignored) {}
+    }
+
+    private boolean tap(Hit h) {
+        try {
+            AccessibilityNodeInfo n = h.node;
+            if (n.isVisibleToUser() && !n.isEditable() && n.isClickable()
+                    && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+        } catch (Throwable ignored) {}
+        return false; // 不以坐标手势替代失败的节点点击，避免点到窗口变化后的其他内容。
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean tapCoord(String coord) {
+        try {
+            String[] xy = coord.split(",");
+            float rx = Float.parseFloat(xy[0].trim());
+            float ry = Float.parseFloat(xy[1].trim());
+            int w = getResources().getDisplayMetrics().widthPixels;
+            int h = getResources().getDisplayMetrics().heightPixels;
+            return tapXY((int) (w * rx), (int) (h * ry));
+        } catch (Throwable t) { return false; }
+    }
+
+    private boolean tapXY(int x, int y) {
+        if (Build.VERSION.SDK_INT < 24) return false;
+        try {
+            Path p = new Path();
+            p.moveTo(x, y);
+            GestureDescription.StrokeDescription st =
+                new GestureDescription.StrokeDescription(p, 0, 40);
+            GestureDescription gd = new GestureDescription.Builder().addStroke(st).build();
+            return dispatchGesture(gd, null, null);
+        } catch (Throwable t) { return false; }
+    }
+
+    private void reloadIfStale() {
+        if (rulesFile == null) return;
+        long m = rulesFile.exists() ? rulesFile.lastModified() : -1;
+        if (m == rulesStamp) return;
+        rulesStamp = m;
+        kwCache.clear();
+        coordCache.clear();
+        skipPackages.clear();
+        if (m < 0) return;
+        BufferedReader br = null;
+        try {
+            br = new BufferedReader(new FileReader(rulesFile));
+            String line;
+            while ((line = br.readLine()) != null) {
+                line = line.trim();
+                if (line.isEmpty() || line.startsWith("#")) continue;
+                int i = line.indexOf('|');
+                if (i <= 0 || i >= line.length() - 1) continue;
+                String pkg = line.substring(0, i).trim();
+                String val = line.substring(i + 1).trim();
+                if (pkg.isEmpty() || val.isEmpty()) continue;
+                if (val.startsWith("@")) coordCache.put(pkg, val.substring(1));
+                else {
+                    // 过滤过短（<2 字）与纯宽泛词，减少「广告/关闭/更多」这类词造成的误触
+                    String kw = val.trim();
+                    if (kw.length() < 2) continue;
+                    if (kw.equalsIgnoreCase("skip") || kw.equals("跳过") || kw.equals("跳過")) {
+                        skipPackages.add(pkg);
+                        continue;
+                    }
+                    if (WIDE_WORDS.contains(kw.toLowerCase())) continue;
+                    List<String> l = kwCache.get(pkg);
+                    if (l == null) { l = new ArrayList<>(); kwCache.put(pkg, l); }
+                    l.add(val);
+                }
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "读规则失败: " + t);
+        } finally {
+            try { if (br != null) br.close(); } catch (Throwable ignored) {}
+        }
+        Log.i(TAG, "规则已载入: " + kwCache.size() + " 个应用，" + coordCache.size() + " 个坐标规则");
+    }
+
+    private static String s(CharSequence c) { return c == null ? "" : c.toString(); }
+
+    @Override public void onInterrupt() {}
+
+    private static class Hit {
+        AccessibilityNodeInfo node;
+        String label;
+        int area, cx, cy;
+    }
+}

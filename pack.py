@@ -11,7 +11,7 @@ import os, sys, zipfile, hashlib, argparse, stat
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 
-EXCLUDE_DIRS = {'.git', 'node_modules', '__pycache__', 'docs', 'site', '.idea', '.vscode'}
+EXCLUDE_DIRS = {'.git', 'node_modules', '__pycache__', 'docs', 'site', 'tests', 'dev', '.idea', '.vscode'}
 EXCLUDE_FILES = {'README.md', '.gitignore', 'pack.py', '.DS_Store'}
 EXCLUDE_SUFFIX = ('.zip', '.sha256', '.tmp', '.bak', '.swp', '~')
 

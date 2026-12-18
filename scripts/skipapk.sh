@@ -12,7 +12,7 @@ PKG=io.ksuadblock.skip
 APK=$MODDIR/bin/skip/ksu-skip.apk
 # 包内 APK 的版本号。每次替换 APK 必须 +1，install 靠它判断要不要重装。
 # 1.1 = 2（加了「只在切前台 8 秒内动手」的时间窗）
-APKVER=7
+APKVER=8
 RULES=$DATA/skip_rules.txt
 # 走真实挂载点：/sdcard 与 /storage/emulated/0 是 FUSE 视图，
 # root 在个别 ROM 上写 FUSE 会失败或权限异常；/data/media/0 是底层真实路径
@@ -80,8 +80,8 @@ detect() {
 #     兜底（skip.sh）：看 skip_apps.txt 选中的应用
 #     APK（本函数）：看规则文件自己的包名
 sync() {
-  [ -s "$RULES" ] || { : > "$EXT/skip_rules.txt" 2>/dev/null; return 1; }
-  mkdir -p "$EXT" 2>/dev/null
+  mkdir -p "$EXT" 2>/dev/null || return 1
+  [ -s "$RULES" ] || { : > "$EXT/skip_rules.txt" 2>/dev/null; return $?; }
   cp -f "$RULES" "$EXT/skip_rules.txt.tmp" 2>/dev/null
   if [ -s "$EXT/skip_rules.txt.tmp" ]; then
     mv -f "$EXT/skip_rules.txt.tmp" "$EXT/skip_rules.txt" 2>/dev/null || \

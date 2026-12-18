@@ -31,13 +31,17 @@ find_skip() { # xml pkg 额外关键词(空格分隔)
     if (attr("package")!=P) next
     area=(r-l)*(bt-tp); if (area<=0 || area>0.25*sw*sh) next
     t=attr("text"); d=attr("content-desc"); id=attr("resource-id")
-    lt=tolower(t); ld=tolower(d); li=tolower(id); hit=0
-    if (length(t)<=16 && (lt ~ /skip/ || t ~ /跳过/ || t ~ /跳過/)) hit=1
-    else if (length(d)<=16 && (ld ~ /skip/ || d ~ /跳过/ || d ~ /跳過/)) hit=1
-    else if (li ~ /skip/) hit=1
-    # 关键词只比「可见文字」：资源 id 常和文字不相关（coolapk_card_view），
-    # 一起比会命中整页列表卡片造成乱点（与 APK 同步收紧）。
-    else for (i=1;i<=nk;i++) { k=tolower(kw[i]); if (k!="" && (index(lt,k)||index(ld,k))) hit=1 }
+    lt=tolower(t); ld=tolower(d); hit=0
+    # 只识别明确指向广告的可点击控件。裸「跳过」、资源 ID 和模糊子串
+    # 无法区分引导、登录及其他操作，不作为坐标点击依据。
+    if (attr("clickable")!="true" || attr("enabled")!="true") next
+    if (lt ~ /^skip ad([[:space:]]*[0-9]+s?)?$/ || ld ~ /^skip ad([[:space:]]*[0-9]+s?)?$/) hit=1
+    else if (t ~ /^跳过广告([[:space:]]*[0-9]+秒?)?$/ || d ~ /^跳过广告([[:space:]]*[0-9]+秒?)?$/ ||
+             t ~ /^跳過廣告([[:space:]]*[0-9]+秒?)?$/ || d ~ /^跳過廣告([[:space:]]*[0-9]+秒?)?$/) hit=1
+    else for (i=1;i<=nk;i++) {
+      k=tolower(kw[i]);
+      if (k!="" && (index(k,"广告") || index(k,"廣告")) && (lt==k || ld==k)) hit=1
+    }
     # 危险词过滤：按钮文字命中黑名单就跳过（防止误点支付/删除/跳过更新等）
     if (hit) {
       dang=0
@@ -52,8 +56,7 @@ find_skip() { # xml pkg 额外关键词(空格分隔)
 skip_routine() { # 包名
   pkg=$1
   kws=$($AWK -F'|' -v p="$pkg" '$1==p && substr($2,1,1)!="@" {printf "%s ", $2}' "$RULES")
-  coord=$($AWK -F'|' -v p="$pkg" '$1==p && substr($2,1,1)=="@" {print substr($2,2); exit}' "$RULES")
-  start=$(date +%s); tapped_coord=0
+  start=$(date +%s)
   power_load                                           # 读取界面次数按省电档位（P_TRIES）
   nap 0.6
   tries=0
@@ -68,16 +71,9 @@ skip_routine() { # 包名
         input tap "$x" "$y"; sh "$MODDIR/scripts/stats.sh" skipadd; log "已跳过 $pkg 点击($x,$y) $label"; return 0
       fi
     fi
-    if [ -n "$coord" ] && [ $tapped_coord = 0 ] && [ $(( $(date +%s) - start )) -ge 2 ]; then
-      sz=$(wm size 2>/dev/null | tail -n 1 | sed 's/.*: *//'); W=${sz%x*}; H=${sz#*x}
-      case "$W$H" in ''|*[!0-9]*) ;; *)
-        cx=$($AWK -v w="$W" -v r="${coord%,*}" 'BEGIN{printf "%d", w*r}'); cy=$($AWK -v h="$H" -v r="${coord#*,}" 'BEGIN{printf "%d", h*r}')
-        input tap "$cx" "$cy"; tapped_coord=1; sh "$MODDIR/scripts/stats.sh" skipadd; log "坐标点击 $pkg ($cx,$cy)"; return 0 ;;
-      esac
-    fi
     nap 0.8
   done
-  log "未找到跳过按钮 $pkg（可在自定义规则里添加关键词或坐标）"
+  log "未找到可安全识别的跳过广告按钮 $pkg"
 }
 
 # 从事件日志里取出前台应用包名（输出：每行一个包名）

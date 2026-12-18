@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.ksuadblock.skip"
+    android:versionCode="8"
+    android:versionName="1.7">
+
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="33"/>
+
+    <application
+        android:label="净网跳过"
+        android:allowBackup="false"
+        android:hasCode="true">
+
+        <!-- 无障碍服务：只做「找到跳过按钮并点掉」这一件事 -->
+        <service
+            android:name=".SkipService"
+            android:exported="true"
+            android:label="净网 · 开屏跳过"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/skip_service"/>
+        </service>
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="净网跳过">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

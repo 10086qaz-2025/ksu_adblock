@@ -13,7 +13,10 @@ LIST=$MODDIR/rules/pathlock.txt
 USERLIST=$DATA/pathlock_user.txt
 DONE=$DATA/pathlock_done.txt
 EN=$DATA/pathlock.enable
-mkdir -p "$DATA"; touch "$USERLIST" "$DONE"
+PENDING=$DATA/pathlock.pending
+LOCK=$DATA/pathlock.lock
+mkdir -p "$DATA" || exit 1
+touch "$USERLIST" "$DONE" || exit 1
 
 BB=
 for p in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/*/bin/busybox; do
@@ -39,8 +42,11 @@ forbidden() {
     /data/data/*)
       _rest=${_f#/data/data/}
       case "$_rest" in */*) : ;; *) return 0 ;; esac ;;
-    /data/user/*/*|/data/user_de/*/*)
+    /data/user/*/*)
       _rest=${_f#/data/user/}; _rest=${_rest#*/}
+      case "$_rest" in */*) : ;; *) return 0 ;; esac ;;
+    /data/user_de/*/*)
+      _rest=${_f#/data/user_de/}; _rest=${_rest#*/}
       case "$_rest" in */*) : ;; *) return 0 ;; esac ;;
     /data/media/*/Android/data/*)
       _rest=${_f#/data/media/}; _rest=${_rest#*/}; _rest=${_rest#Android/data/}
@@ -86,127 +92,177 @@ paths() {
   fi
 }
 
+# 只接受 Android 数据根的系统别名；应用内部的符号链接一律拒绝。
+safe_path() {
+  case "$1" in
+    /data/data/*/*) _base=/data/data; _tail=${1#/data/data/} ;;
+    /data/user/*/*/*)
+      _rem=${1#/data/user/}; _user=${_rem%%/*}; _tail=${_rem#*/}
+      case "$_user" in ''|*[!0-9]*) return 1 ;; esac
+      _base=/data/user/$_user ;;
+    /data/user_de/*/*/*)
+      _rem=${1#/data/user_de/}; _user=${_rem%%/*}; _tail=${_rem#*/}
+      case "$_user" in ''|*[!0-9]*) return 1 ;; esac
+      _base=/data/user_de/$_user ;;
+    /data/media/*/Android/data/*/*)
+      _rem=${1#/data/media/}; _user=${_rem%%/*}
+      case "$_user" in ''|*[!0-9]*) return 1 ;; esac
+      _base=/data/media/$_user/Android/data; _tail=${1#"$_base"/} ;;
+    *) return 1 ;;
+  esac
+  valid_pkg_local "${_tail%%/*}" || return 1
+  forbidden "$1" && return 1
+  _realbase=$(readlink -f "$_base" 2>/dev/null) || return 1
+  _resolved=$(readlink -f "$1" 2>/dev/null) || return 1
+  [ "$_resolved" = "$_realbase/$_tail" ] || return 1
+  [ ! -L "$1" ] || return 1
+  forbidden "$_resolved" && return 1
+  return 0
+}
+
 lock_one() {
   p=$1
-  forbidden "$p" && return 1
+  safe_path "$p" || return 1
   [ -e "$p" ] || return 1
-  parent=${p%/*}
-  [ -d "$parent" ] || return 1
-  immutable "$p" && return 0
+  _attrs=$(lsat "$p") || { echo "无法读取属性: $p" >&2; return 2; }
+  case "${_attrs%% *}" in *i*) return 1 ;; esac
   if [ -d "$p" ]; then
-    # 以前直接 rm -rf 清空 —— 一旦模式误命中（地图瓦片/离线包/X5 内核），
-    # 用户数据就被无声抹掉且无法恢复。改为：内容移到模块自己的回收目录（保留 7 天），
-    # 锁失败时还能还原；用户想彻底清可以手动删。
-    _trash="$DATA/pathlock.trash/$(date +%F)"
-    mkdir -p "$_trash" 2>/dev/null
-    _bn=$(printf '%s' "$p" | sed 's#^/##; s#/#_#g')
-    if [ -n "$(ls -A "$p" 2>/dev/null)" ] && [ -d "$_trash" ]; then
-      mkdir -p "$_trash/$_bn" 2>/dev/null
-      # 只搬一层，避免大目录深拷贝拖慢；搬不动就放弃（不删）
-      mv "$p"/* "$_trash/$_bn/" 2>/dev/null
-      mv "$p"/.[!.]* "$_trash/$_bn/" 2>/dev/null
-    fi
-    # 清理 7 天前的回收
-    find "$DATA/pathlock.trash" -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + 2>/dev/null
+    _entries=$(ls -A "$p" 2>/dev/null) || { echo "跳过无法读取的目录: $p" >&2; return 1; }
+    [ -z "$_entries" ] || { echo "跳过非空路径（未删除内容）: $p" >&2; return 1; }
   elif [ -f "$p" ]; then
-    # 文件同理：备份后清空（很多 App 只要求文件存在且为空）
-    _trash="$DATA/pathlock.trash/$(date +%F)"
-    mkdir -p "$_trash" 2>/dev/null
-    _bn=$(printf '%s' "$p" | sed 's#^/##; s#/#_#g')
-    [ -s "$p" ] && cp -f "$p" "$_trash/$_bn" 2>/dev/null
-    : > "$p"
+    [ ! -s "$p" ] || { echo "跳过非空路径（未删除内容）: $p" >&2; return 1; }
+  else
+    return 1
   fi
-  if chat +i "$p"; then return 0; fi
-  # 文件系统不支持不可变：退回 chmod 000（和原模块一致）
-  chmod 000 "$p" 2>/dev/null
-  touch "$DATA/chattr.warn"
-  return 0
+  # 在任何属性更改之前持久保存意图；异常退出时绝不推测锁的归属。
+  printf '%s\n' "$p" > "$PENDING" || { echo "pending 写入失败: $p" >&2; return 2; }
+  if ! chat +i "$p"; then
+    touch "$DATA/chattr.warn"
+    echo "锁定结果不确定，保留 pending: $p" >&2
+    return 2
+  fi
+  if cp "$DONE" "$DONE.copy" && printf '%s\n' "$p" >> "$DONE.copy" &&
+     sort -u "$DONE.copy" > "$DONE.new" && mv -f "$DONE.new" "$DONE"; then
+    rm -f "$PENDING" || { echo "无法移除 pending: $p" >&2; return 2; }
+    return 0
+  fi
+  echo "登记失败，尝试撤销本次锁定: $p" >&2
+  # 仅当前进程成功执行 +i 后可以尝试回滚，不对遗留 pending 自动解锁。
+  if safe_path "$p" && chat -i "$p"; then
+    rm -f "$PENDING" || return 2
+  else
+    echo "撤销失败，保留 pending: $p" >&2
+  fi
+  return 2
 }
 
 unlock_one() {
   p=$1
-  [ -e "$p" ] || return 0
+  grep -qxF -- "$p" "$DONE" 2>/dev/null || return 1
+  if [ -e "$PENDING" ]; then
+    # 未能确认 pending 内容时不推测；同一路径只能人工核查。
+    [ -s "$PENDING" ] || return 1
+    grep -qxF -- "$p" "$PENDING" 2>/dev/null && return 1
+  fi
+  # 已经不存在且不是悬空链接：只移除登记，不再修改任何对象。
+  [ -e "$p" ] || { [ -L "$p" ] && return 1; return 0; }
+  safe_path "$p" || return 1
   # 只处理「确实被本模块锁过」的路径：
   #   · 带 immutable 标志，或
   #   · 权限是 000（弱锁）或 400/644/755 这些本模块可能设置过的值
   # 其他权限的普通文件一律不碰，避免卸载时改坏别人的文件。
-  _imm=0; immutable "$p" && _imm=1
+  _attrs=$(lsat "$p") || { echo "无法读取属性，保留记录: $p" >&2; return 1; }
+  _imm=0; case "${_attrs%% *}" in *i*) _imm=1 ;; esac
   _mode=$(stat -c %a "$p" 2>/dev/null)
   # 注意：chmod 000 后 stat 可能返回 "0" 而不是 "000"，两种都要认，否则弱锁永远解不开
   case "$_mode" in 0|00|000|400|0400) _weak=1 ;; *) _weak=0 ;; esac
   [ "$_imm" = 0 ] && [ "$_weak" = 0 ] && return 0
-  chat -i "$p" 2>/dev/null
+  if [ "$_imm" = 1 ]; then chat -i "$p" 2>/dev/null || return 1; fi
   # 锁的是目录就恢复可进入，是文件就恢复可读；只在确实锁过时才改
   if [ -d "$p" ]; then
-    [ "$_weak" = 1 ] && chmod 755 "$p" 2>/dev/null
+    [ "$_weak" = 1 ] && { chmod 755 "$p" 2>/dev/null || return 1; }
   else
-    [ "$_weak" = 1 ] && chmod 644 "$p" 2>/dev/null
+    [ "$_weak" = 1 ] && { chmod 644 "$p" 2>/dev/null || return 1; }
   fi
   return 0
 }
 
 apply() {
-  n=0; ok=0
-  : > "$DONE.tmp"
-  paths | while IFS= read -r p; do
+  paths > "$DATA/pathlock.paths" || return 1
+  while IFS= read -r p; do
     case "$p" in /*) ;; *) continue ;; esac
-    if lock_one "$p"; then echo "$p" >> "$DONE.tmp"; fi
-  done
-  sort -u "$DONE.tmp" > "$DONE" 2>/dev/null; rm -f "$DONE.tmp"
+    lock_one "$p"; _rc=$?
+    [ "$_rc" -ne 2 ] || return 1
+  done < "$DATA/pathlock.paths"
   _n=$(grep -c . "$DONE" 2>/dev/null); echo "locked=${_n:-0}"
 }
 
-unlock() {
-  if [ -n "${1:-}" ]; then
-    unlock_one "$1"
-    awk -v p="$1" '$0!=p' "$DONE" > "$DONE.n" 2>/dev/null; cat "$DONE.n" > "$DONE" 2>/dev/null; rm -f "$DONE.n"
+lockapps() {
+  if [ $# -eq 0 ]; then
+    _pkgs=$(grep -vE '^[[:space:]]*#|^[[:space:]]*$' "$MODDIR/rules/pathlock.apps" 2>/dev/null)
   else
-    [ -f "$DONE" ] && while IFS= read -r p; do unlock_one "$p"; done < "$DONE"
-    # 解锁用完整清单：即使路径已在排除名单里，也能把之前锁上的解开
-    all_paths | while IFS= read -r p; do unlock_one "$p"; done
-    : > "$DONE"
+    _pkgs="$*"
+  fi
+  for _p in $_pkgs; do
+    patterns_hit "$_p" > "$DATA/pathlock.hits" || return 1
+    while IFS= read -r _hit; do
+      lock_one "$_hit"; _rc=$?
+      [ "$_rc" -ne 2 ] || return 1
+    done < "$DATA/pathlock.hits"
+  done
+  _c=$(grep -c . "$DONE" 2>/dev/null); echo "locked=${_c:-0}"
+}
+
+unlock() {
+  # 只解登记清单，失败的条目保留以便重试。
+  : > "$DONE.n" || return 1
+  _failed=0
+  while IFS= read -r _entry; do
+    [ -n "$_entry" ] || continue
+    if [ -n "${1:-}" ] && [ "$_entry" != "$1" ]; then
+      printf '%s\n' "$_entry" >> "$DONE.n" || return 1
+    elif ! unlock_one "$_entry"; then
+      printf '%s\n' "$_entry" >> "$DONE.n" || return 1
+      _failed=$((_failed+1))
+    fi
+  done < "$DONE"
+  mv -f "$DONE.n" "$DONE" || return 1
+  if [ "$_failed" -gt 0 ]; then
+    echo "unlock-failed=$_failed"
+    return 1
   fi
   echo ok
 }
 
+# 所有修改状态的命令共享互斥；中断留下的锁目录须人工核实后移除。
+case "$1" in
+  enable|disable|apply|applyall|lockapps|unlock|clear|add)
+    mkdir "$LOCK" 2>/dev/null || { echo "pathlock 正在运行或锁目录遗留: $LOCK" >&2; exit 1; }
+    trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+    trap 'exit 1' HUP INT TERM
+    if [ -e "$PENDING" ]; then
+      case "$1" in
+        disable|unlock|clear) : ;; # 允许处理其他已登记的路径，pending 本身绝不自动解锁。
+        *) echo "存在待人工核查的 pending，禁止新增锁定: $PENDING" >&2; exit 1 ;;
+      esac
+    fi ;;
+esac
+
 case "$1" in
   enable)  touch "$EN"; apply ;;
-  disable) rm -f "$EN"; unlock ;;
+  disable) unlock && { [ ! -e "$PENDING" ] || { echo "pending 需人工核查"; exit 1; }; rm -f "$EN"; } ;;
   lockapps)   # lockapps [包名...]：按通配模式锁这些 App 的广告目录；不给参数则读默认清单
-    if [ $# -le 1 ]; then
-      _list=$MODDIR/rules/pathlock.apps
-      _pkgs=$(grep -vE '^[[:space:]]*#|^[[:space:]]*$' "$_list" 2>/dev/null)
-    else
-      shift
-      _pkgs="$*"
-    fi
-    _n=0
-    # 临时文件每轮先清空：以前不清，第二次进这个分支会把上一轮残留的行再 append 一遍，
-    # DONE 清单越滚越大，解锁时白遍历一堆重复路径
-    rm -f "$DONE.tmp2"
-    : > "$DONE.tmp2"
-    for _p in $_pkgs; do
-      patterns_hit "$_p" | while IFS= read -r _hit; do
-        lock_one "$_hit" && echo "$_hit" >> "$DONE.tmp2"
-      done
-      _n=$((_n+1))
-    done
-    if [ -s "$DONE.tmp2" ]; then
-      cat "$DONE" "$DONE.tmp2" 2>/dev/null | sort -u > "$DONE.n" && cat "$DONE.n" > "$DONE"
-    fi
-    rm -f "$DONE.tmp2" "$DONE.n"
-    _c=$(grep -c . "$DONE" 2>/dev/null); echo "locked=${_c:-0}" ;;
+    shift; lockapps "$@" ;;
   patterns)
     [ -f "$PATFILE" ] && grep -c . "$PATFILE" || echo 0 ;;
   apply)   apply ;;
   applyall)  # 固定路径 + 逐 App 通配模式一起锁（开机脚本用）
-    apply
-    # lockapps 是上面的 case 分支不是函数，必须重新进一次本脚本
-    sh "$SELF" lockapps ;;
+    apply && lockapps ;;
   unlock)  unlock "${2:-}" ;;
   clear)
-    : > "$USERLIST"; unlock ;;
+    unlock && { [ ! -e "$PENDING" ] || { echo "pending 需人工核查"; exit 1; }; : > "$USERLIST"; } ;;
   status)
+    if [ -e "$PENDING" ]; then echo pending=1; else echo pending=0; fi
     if [ -f "$EN" ]; then echo enabled=1; else echo enabled=0; fi
     echo total=$(paths | grep -c .)
     _n=$(grep -c . "$DONE" 2>/dev/null); echo locked=${_n:-0}

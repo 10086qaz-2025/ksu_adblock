@@ -11,7 +11,7 @@
 |---|---|---|
 | activity 实时域名观察 | observe.sh + 实时域名观察卡 | ✅ |
 | allow 放行 add/remove/list | 白名单 + wl_save | ✅ |
-| app_allowlist 应用白名单 | 排除的应用 | ✅ |
+| app_allowlist 应用白名单 | 排除的应用 | ⚠️ 前台触发全局暂停，不是逐应用隔离 |
 | autoupdate 后台自动更新 | auto_update + 每日更新 | ✅ |
 | block 自定义拦截 add/remove/list | 自定义黑名单 | ✅ |
 | discover 扫开屏缓存候选 | splash.sh 扫描新增候选 | ✅ |
@@ -26,7 +26,7 @@
 | rules 开屏规则列表 | splash list | ✅ |
 | set 高级设置 | firewall.conf / cap / 界面分散 | ⚠️ 无统一入口 |
 | sources 规则源 | sources / source_set | ✅ |
-| stats 拦截统计 | stats.sh + 7 天柱状图 | ✅ |
+| stats 拦截统计 | stats.sh + 7 天柱状图 | ⚠️ 回环 TCP 连接的近似统计，非完整拦截次数 |
 | test 验证生效 | verify.sh 一键自检（11 项） | ✅ 更强 |
 | unlock 单独解锁/临时全解 | suspend（全解）+ splash unlock | ✅ |
 | update 立即更新 | update 全量/快速 | ✅ |
@@ -41,7 +41,7 @@
 |---|---|---|
 | ad 域名拦截 | hosts 合并 + 挂载 | ✅ |
 | ad_reward 保留激励广告 | ling10007_reward 源 | ✅ |
-| ads_monitor 广告监控 | learn.sh 应用广告监控 | ✅ |
+| ads_monitor 广告监控 | learn.sh 应用广告监控 | ⚠️ 实现不同：后者扫描 APK 与缓存域名，不等于文件实时监视 |
 | chattr_file 文件锁定 | splash/pathlock 的 chattr +i | ✅ |
 | disable_app 禁用应用 | system.sh（pm disable-user） | ✅ |
 | iptables 规则 | firewall.sh | ✅ 端口模式更稳 |
@@ -51,7 +51,7 @@
 | protect_information 隐私 | XSOF + 监控上报域名 | ✅ |
 | check_disappear_host | verify.sh 挂载检查 | ✅ |
 | sqlite_clean_up 数据库清理 | 无 | ❌ 会改应用数据，风险高 |
-| webview_clean 缓存清理 | 无 | ❌ 同上 |
+| webview_clean 卸载其他 WebView | 无 | ❌ 会卸载系统组件，不宜直接移植 |
 | network_limit 限速 | 无 | ❌ 上游已弃用 |
 | 20+ 应用专项修复（QQ/微信/淘宝/B站/知乎…） | 白名单默认清单 + 用户自加 | ⚠️ 无逐应用脚本 |
 
@@ -59,7 +59,7 @@
 
 | 模块 | 关键能力 | 本模块 | 状态 |
 |---|---|---|---|
-| 本地广告拦截 v1.1 | 本地广告目录锁定 / 自定义路径 / 解锁 | pathlock.sh（3558 固定 + 61 通配，界面可加） | ✅ 更强 |
+| 本地广告拦截 v1.1 | 本地广告目录锁定 / 自定义路径 / 解锁 | pathlock.sh 仅尝试锁定安全验证的空路径 | ⚠️ 保守策略降低覆盖率，旧锁恢复待验证 |
 | 隐护盾 v1.7 | 组件上传拦截 · 共享 UID 保护 · 端口/全拦模式 · 备份恢复 | firewall.sh（同样有 UID 保护与 appops 备份） | ✅ |
 | XSOF-Free v4.3.1 | 禁用涉诈组件 · 拦上报域名 · 清行为库 | system.sh + xsof 源 + 清空行为库 | ✅ |
 | NFGuard v1.2.0 | NFQUEUE 内核级解析 SNI/Host | 无 | ❌ 需内核模块+常驻进程，风险高 |

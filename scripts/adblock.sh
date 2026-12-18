@@ -10,7 +10,7 @@ BL=$DATA/blacklist.txt
 # 规则生成逻辑的版本号：改了 build 的过滤规则就跟着版本号一起加。
 # 升级安装时 customize.sh 发现和手机上记录的不一致，会离线重新生成一次 ——
 # 旧版生成的规则副本不会自己变（例如强制拦截被旧白名单逻辑放行），不重建要等下次更新才换
-BUILDREV=129
+BUILDREV=130
 
 BB=
 for p in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/*/bin/busybox; do
@@ -280,7 +280,12 @@ good_first() {
   fi
 }
 
-write_hosts() { cat "$1" > "$HOSTS"; chmod 644 "$HOSTS"; chcon u:object_r:system_file:s0 "$HOSTS" 2>/dev/null; }
+write_hosts() {
+  [ -s "$1" ] || { echo "hosts 输入不存在或为空: $1" >&2; return 1; }
+  cat "$1" > "$HOSTS" || return 1
+  chmod 644 "$HOSTS"; chcon u:object_r:system_file:s0 "$HOSTS" 2>/dev/null
+  return 0
+}
 
 flush_dns() {
   # 三层清理，让规则改完立刻生效，不用重启目标 App：
@@ -568,6 +573,14 @@ build() {
     # v3.9.24 起不再并上 whitelist.user.txt：它是旧版界面「保存白名单」时把文本框全文
     # （含全部默认域名）原样存下来的一份，并不代表用户手动加过什么
     sort -u $t.wl.auto > $t.wl.manual; rm -f $t.wl.auto
+    # 用户明确从文本框删除的默认条目不再自动放行；后续新增默认域名仍可兼容老用户。
+    if [ -s "$DATA/whitelist.default.disabled" ]; then
+      wlnorm "$DATA/whitelist.default.disabled" | sort -u > "$t.wl.disabled"
+      if [ -s "$t.wl.disabled" ]; then
+        $AWK 'NR==FNR{d[$1]=1;next} !($1 in d)' "$t.wl.disabled" "$t.wl.def" > "$t.wl.def2" && mv "$t.wl.def2" "$t.wl.def"
+      fi
+      rm -f "$t.wl.disabled"
+    fi
     # 默认层：默认白名单 + 规则源里的 @@ 例外。
     # 注意：10007 的 except 表**不在这里** —— 它只对 ling10007 源自己生效（见上面拼源处），
     # 否则会变成全局豁免，把其他源的广告域名一起放行。
@@ -647,7 +660,7 @@ build() {
   if [ -f "$DATA/disabled" ]; then
     # 只把 clean 模板写进生效文件（关闭状态本来就该是干净的），
     # hosts.full 保持上次的完整规则不动，build.rev 也不动（逻辑没变）
-    write_hosts $DATA.hosts.clean
+    if ! write_hosts "$DATA/hosts.clean"; then build_unlock; return 1; fi
     rm -f $t.all $t.dom $t.wl $t.fin $t.hosts
     flush_dns
     build_unlock
@@ -682,9 +695,9 @@ build() {
   echo "$BUILDREV" > $DATA/build.rev
   # 暂停状态下不覆盖实际生效的 hosts（保持干净版本），只更新 full 副本
   if [ -f "$DATA/paused" ]; then
-    write_hosts $DATA.hosts.clean
+    if ! write_hosts "$DATA/hosts.clean"; then build_unlock; return 1; fi
   else
-    write_hosts $t.hosts
+    if ! write_hosts "$t.hosts"; then build_unlock; return 1; fi
   fi
   rm -f $t.all $t.dom $t.wl $t.fin $t.hosts
   flush_dns
@@ -702,11 +715,15 @@ case "$1" in
       exit 0
     fi
     [ -f "$DATA/disabled" ] && { echo "拦截处于禁用状态，先启用再回滚"; exit 0; }
-    cp -f "$DATA/hosts.prev" "$HOSTS" 2>/dev/null || { echo "恢复失败"; exit 1; }
-    chmod 644 "$HOSTS"; chcon u:object_r:system_file:s0 "$HOSTS" 2>/dev/null
-    flush_dns; mount_now
-    echo "已恢复到 $(cat $DATA/hosts.prev.time 2>/dev/null || echo '上次更新前') 的规则（$(count_rules) 条）"
-    echo "注意：自动更新会在下个周期重新拉新规则，如不想被覆盖请关闭「每日自动更新」" ;;
+    cp -f "$DATA/hosts.prev" "$DATA/hosts.rollback.tmp" 2>/dev/null &&
+      mv -f "$DATA/hosts.rollback.tmp" "$DATA/hosts.full" 2>/dev/null || { echo "恢复失败"; exit 1; }
+    if [ ! -f "$DATA/paused" ] && [ ! -f "$DATA/suspended" ]; then
+      write_hosts "$DATA/hosts.full" || { echo "恢复失败：写入 hosts 失败"; exit 1; }
+      flush_dns
+      mount_now || { echo "规则已回滚，但挂载失败"; exit 1; }
+    fi
+    echo "已恢复到 $(cat $DATA/hosts.prev.time 2>/dev/null || echo '上次更新前') 的规则（$(cnt '^0\.0\.0\.0 ' "$DATA/hosts.full") 条）"
+    echo "注意：重新生成或更新规则会重新使用当前规则源，可能覆盖本次回滚。" ;;
   pause)
     # 暂停拦截（应用排除用）：就地写干净 hosts，**不动挂载**。
     # 必须保持轻量：fgwatch 在每次应用切换时都会调一次，如果这里 umount/重挂，
@@ -715,7 +732,15 @@ case "$1" in
     [ -f "$DATA/paused" ] && { echo ok; exit 0; }
     touch $DATA/paused
     [ -s "$DATA/hosts.clean" ] || printf '127.0.0.1 localhost\n::1 localhost ip6-localhost\n' > "$DATA/hosts.clean"
-    write_hosts "$DATA/hosts.clean"; flush_dns
+    if ! write_hosts "$DATA/hosts.clean"; then
+      rm -f "$DATA/paused"; echo "pause-failed"; exit 1
+    fi
+    # 如果当前挂载的是 hosts.full 或 overlay 副本，仅写模块文件不会生效。
+    # 内容不同才重新挂载，正常 bind 模式仍走轻量路径。
+    if [ "${ADB_NO_MOUNT:-0}" != 1 ] && ! cmp -s /system/etc/hosts "$HOSTS"; then
+      mount_now || { rm -f "$DATA/paused"; echo "pause-mount-failed"; exit 1; }
+    fi
+    flush_dns
     echo ok ;;
   resume)
     # 恢复拦截。两种暂停来源，代价必须区分开：
@@ -726,21 +751,19 @@ case "$1" in
     if [ ! -f "$DATA/paused" ] && [ "$(grep -c '^0\.0\.0\.0' /system/etc/hosts 2>/dev/null)" -gt 10 ]; then
       echo ok; exit 0
     fi
-    rm -f $DATA/paused
     _mounted=0
     grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null && _mounted=1
-    if [ -s "$DATA/hosts.full" ] && [ ! -f "$DATA/disabled" ]; then
+    if [ ! -f "$DATA/disabled" ]; then
+      [ -s "$DATA/hosts.full" ] || build || { echo "resume-build-failed"; exit 1; }
+      write_hosts "$DATA/hosts.full" || { echo "resume-write-failed"; exit 1; }
       if [ "$_mounted" = 1 ]; then
-        # 挂载还在：写回完整规则即可（写进 bind 的源文件，立即生效）
-        write_hosts "$DATA/hosts.full"; flush_dns
-        mount_now
+        flush_dns
+        mount_now || { echo "resume-mount-failed"; exit 1; }
       else
-        # 挂载被 suspend 卸掉了：重新挂上
-        _MOUNT_FORCE=1 mount_now
+        _MOUNT_FORCE=1 mount_now || { echo "resume-mount-failed"; exit 1; }
       fi
-    else
-      [ -f "$DATA/disabled" ] || { build; _MOUNT_FORCE=1 mount_now; }
     fi
+    rm -f "$DATA/paused"
     rm -f "$DATA/hosts.paused"
     echo ok ;;
   status)
@@ -856,7 +879,7 @@ case "$1" in
     echo ok ;;
   auto)    [ "$2" = 1 ] && touch $DATA/auto_update || rm -f $DATA/auto_update ;;
   rebuild)
-    build
+    build || { echo 'rebuild-failed'; exit 1; }
     # 规则刚重建：强制真正重挂，否则 ksu magic mount 的副本仍是旧规则。
     # 三种情况必须跳过挂载：
     #   1) ADB_NO_MOUNT=1 —— 安装期/后台重建只更新文件，重启或后面由调用方挂
@@ -876,7 +899,9 @@ case "$1" in
     for _c in api.installer.xiaomi.com app-installer-cn.heytapmobi.com; do
       grep -qwF "0.0.0.0 $_c" /system/etc/hosts 2>/dev/null && _bad=$((_bad+1))
     done
-    [ "$_bad" -gt 0 ] && echo "WARN: 生效 hosts 里仍有 $_bad 个安装校验域名，请重启手机后再次自检" ;;
+    if [ "$_bad" -gt 0 ]; then
+      echo "WARN: 生效 hosts 里仍有 $_bad 个安装校验域名，请重启手机后再次自检"
+    fi ;;
   sources)
     while IFS='|' read -r id en name url; do
       case "$id" in ''|'#'*) continue;; esac
@@ -1024,7 +1049,7 @@ case "$1" in
     echo "status=deleted" ;;
   wl_save) # wl_save <base64 文本>：保存白名单并重新生成；顺手记下「这次明确新加的」条目
     # 强制拦截名单只让位给 whitelist.manual.txt 里记下的条目（见 build 第 3 步）。
-    # 只记「新内容里有、旧内容和默认名单里都没有的」：老版本沿袭下来的默认域名、文本框里原有的条目
+    # 只记「新内容里有、旧内容里没有的」：老版本沿袭下来的默认域名、文本框里原有的条目
     # 都不算 —— 以前点一次「保存白名单」，整份名单都会被当成手动加的，把强制拦截压掉
     _tmp=$DATA/.wl.$$
     printf '%s' "$2" | base64 -d 2>/dev/null > "$_tmp.raw" || { rm -f "$_tmp.raw"; echo "✗ 内容解码失败，没有保存"; exit 1; }
@@ -1032,7 +1057,7 @@ case "$1" in
     : > "$_tmp.old"; [ -f "$WL" ] && wlnorm "$WL" | sort -u > "$_tmp.old"
     : > "$_tmp.def"; [ -f "$MODDIR/rules/whitelist.default" ] && wlnorm "$MODDIR/rules/whitelist.default" | sort -u > "$_tmp.def"
     : > "$_tmp.man"; [ -f "$DATA/whitelist.manual.txt" ] && sort -u "$DATA/whitelist.manual.txt" > "$_tmp.man"
-    cat "$_tmp.old" "$_tmp.def" | sort -u > "$_tmp.known"
+    cp "$_tmp.old" "$_tmp.known"
     if [ -s "$_tmp.new" ]; then
       if [ -s "$_tmp.known" ]; then
         $AWK 'NR==FNR{k[$1]=1;next} !($1 in k)' "$_tmp.known" "$_tmp.new" >> "$_tmp.man"
@@ -1041,6 +1066,13 @@ case "$1" in
       fi
     fi
     cat "$_tmp.raw" > "$WL" || { rm -f "$_tmp".*; echo "✗ 白名单写入失败"; exit 1; }
+    # 保存时记下被用户删掉的默认项；不影响将来新增到模块里的默认保护域名。
+    if [ -s "$_tmp.new" ]; then
+      $AWK 'NR==FNR{k[$1]=1;next} !($1 in k)' "$_tmp.new" "$_tmp.def" > "$_tmp.disabled"
+    else
+      cp "$_tmp.def" "$_tmp.disabled"
+    fi
+    mv -f "$_tmp.disabled" "$DATA/whitelist.default.disabled" || { rm -f "$_tmp".*; echo "✗ 默认白名单状态写入失败"; exit 1; }
     # 这是用户的明确选择：之后的初始化不再往里补默认名单（哪怕保存的是空的）
     : > "$DATA/whitelist.init"
     # 只留还在白名单里的：用户删掉的条目不再算数
