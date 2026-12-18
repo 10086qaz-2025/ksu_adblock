@@ -378,7 +378,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--radius-lg);font-size:var(--fs-lg);font-weight:700}
 #suspendNote{margin-top:8px;font-size:var(--fs-sm);line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.113-test
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.114-test
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -1062,7 +1062,8 @@ const F={auto:true,apps:true,pending:'待生效',warn:'规则尚未生效，请�
 const adb={
   status:()=>exec(`${SH} status`),sources:()=>exec(`${SH} sources`),
   sourceSet:async(i,v)=>{const r=await execR(`${SH} source_set ${i} ${v}`);if(r.code)throw new Error('规则源设置失败：'+(r.out||'请重试'));return r.out},rebuild:()=>exec(`${SH} rebuild`),mount:()=>exec(`${SH} mount`),
-  enable:()=>exec(`${SH} enable`),disable:()=>exec(`${SH} disable`),auto:v=>exec(`${SH} auto ${v}`),
+  enable:async()=>{const r=await execR(`${SH} enable`);if(r.code)throw new Error(r.out||'启用未完成，请检查状态');return r.out},
+  disable:async()=>{const r=await execR(`${SH} disable`);if(r.code)throw new Error(r.out||'关闭未完成，请检查状态');return r.out},auto:v=>exec(`${SH} auto ${v}`),
   update:(mode,id)=>exec(`(nohup sh -c '${SH} update ${mode||''}; r=$?; echo UPDATE_EXIT=$r' > ${DATA}/update-ui-${id}.log 2>&1 </dev/null &)`),
   updateLog:id=>exec(`cat ${DATA}/update-ui-${id}.log 2>/dev/null`),check:d=>exec(`${SH} check ${d}`),brand:()=>exec(`${SH} brand`),fetch:i=>exec(`${SH} fetch ${i}`,120000),
   get:n=>exec(`grep -v '^[[:space:]]*#' ${DATA}/${n==='wl'?'whitelist':'blacklist'}.txt`),
@@ -1314,22 +1315,39 @@ async function applyBrand(btn){
   await busy(btn,async()=>{
   const id=(await adb.brand()).trim();
   if(!id){toast('未识别到品牌，请在「规则来源」中手动选择','warn');return}
-  let on=false;
-  try{(await adb.sources()).trim().split('\n').forEach(l=>{const a=l.split('|');if(a[0]===id)on=a[1]==='1'})}catch(e){}
+  if(!BRAND_SOURCES.includes(id)){toast('品牌识别结果无效，请重试','warn');return}
+  const state=await execR(`${SH} sources`);
+  const matches=state.out.trim().split('\n').map(l=>l.split('|')).filter(a=>a[0]===id);
+  if(state.code||matches.length!==1||!['0','1'].includes(matches[0][1])){
+    toast('无法确认品牌源状态，未修改；请稍后重试','warn');return;
+  }
+  const on=matches[0][1]==='1';
+  const apply=async(command)=>{
+    try{
+      const r=await execR(command,120000);
+      if(r.code)throw new Error(r.out||'命令失败');
+      return r.out;
+    }catch(e){
+      toast('品牌源开关已保存，但规则未确认生效：'+((e&&e.message)||e)+'。请检查规则来源后重新生成；缺少规则时先下载最新规则。','warn');
+      return null;
+    }
+  };
   if(on){
     await adb.sourceSet(id,0);
-    await adb.rebuild();
+    const out=await apply(`${SH} rebuild`);
     await refresh();await loadSources();
-    toast('已关闭'+(SRC[id]||'品牌规则'));
+    if(out!==null)toast(out.includes('apply-deferred')?'开关已关闭，当前暂停或禁用，恢复后需确认规则生效':'已关闭'+(SRC[id]||'品牌规则'),out.includes('apply-deferred')?'warn':'ok');
     return;
   }
   {
     await adb.sourceSet(id,1);
     // 只动这一个源：已下载过就直接生效，没下载过也只下这一个，不再问全量/快速
-    const out=(await adb.fetch(id)).trim();
+    const out=await apply(`${SH} fetch ${id}`);
     await refresh();await loadSources();
-    const line=out.split('\n').filter(x=>x.indexOf('✗')>=0||x.indexOf('当前规则数')===0).pop();
-    toast('已启用'+(SRC[id]||'品牌规则')+'（'+(line||'完成')+'）',out.indexOf('✗')<0?'ok':'warn');
+    if(out!==null){
+      const line=out.split('\n').filter(x=>x.indexOf('当前规则数')===0).pop();
+      toast(out.includes('apply-deferred')?'开关已启用，当前暂停或禁用，恢复后需确认规则生效':'已启用'+(SRC[id]||'品牌规则')+'（'+(line||'完成')+'）',out.includes('apply-deferred')?'warn':'ok');
+    }
   }
   })}
 async function saveList(w,sel,btn){
@@ -1389,7 +1407,8 @@ $('#tEn').addEventListener('change',async e=>{const t=e.target;
   const _s2=__toastSeq;
   try{
     const r=(await (on?adb.enable():adb.disable())).trim();
-    if(on&&r.includes('fail')){toast('启用成功但挂载失败，请点「立即生效」或重启','bad');t.checked=false}
+    if(r.includes('apply-deferred'))toast('开关已保存，当前暂停，恢复后请确认规则生效','warn');
+    else if(on&&r.includes('fail')){toast('启用未确认，请检查状态','bad');t.checked=false}
     else if(__toastSeq===_s2)toast(on?'已启用拦截':'已关闭拦截',on?'ok':'warn');
   }catch(x){toast('操作失败：'+(x.message||x),'bad');t.checked=!on}
   finally{pillOff()}
@@ -2516,11 +2535,12 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
   try{mapText=await exec('pm list packages -U 2>/dev/null')}catch(x){}
   const uid2pkg=Object.create(null), hash2pkg=Object.create(null);
   const mapAdd=(map,key,pkg)=>{if(!map[key])map[key]=new Set();map[key].add(pkg)};
+  const validRulePkg=p=>/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(p);
   // Java 的 String.hashCode：h = h*31 + charCode，按 int32 溢出
   const jhash=str=>{let h=0;for(let i=0;i<str.length;i++)h=(h*31+str.charCodeAt(i))|0;return String(h)};
   String(mapText||'').split('\n').forEach(l=>{
     const p=l.match(/package:([^\s]+)/);
-    if(!p||!/^[A-Za-z][\w.]*$/.test(p[1]))return;
+    if(!p||!validRulePkg(p[1]))return;
     const pkg=p[1];
     const u=l.match(/uid:(\d+)/);
     if(u)mapAdd(uid2pkg,u[1],pkg);
@@ -2532,26 +2552,19 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
       const matches=new Set([...(uid2pkg[k]||[]),...(hash2pkg[k]||[])]);
       return matches.size===1?[...matches][0]:'';
     }
-    return /^[A-Za-z][\w.]*$/.test(k)?k:'';
+    return validRulePkg(k)?k:'';
   };
-  const out=[], skipped=[], dup=new Set();
+  const out=[], skipped=[], dup=new Set();let unsupported=0;
+  const pushLine=line=>{if(!dup.has(line)){dup.add(line);out.push(line)}};
+  const riskyWords=['支付','付款','购买','充值','开通','订购','确认订单','提交订单','删除','卸载','注销','退出登录','清除数据','重置','格式化','恢复出厂','安装','允许','同意','授权','确定','确认','下一步','立即升级','跳过更新','跳过实名','跳过绑定','跳过登录','跳过引导','跳过教程','跳过新手','跳过任务','跳过签到','跳过领取','跳过验证','跳过认证','跳过完善','跳过设置','不再提醒','暂不','稍后','下次再说','我知道了','立即体验','立即开始','开始使用','去开启','去设置','去登录','去绑定'];
+  const wideWords=new Set(['广告','关闭','更多','取消','设置','通知','消息','确定','知道了','关闭按钮','不感兴趣','关闭此条广告','close','skip','跳过','下载','立即','前往']);
   const add=(pkg,kw)=>{
-    if(!pkg||!kw)return;
+    if(!pkg||typeof kw!=='string')return false;
     let k=String(kw).trim();
-    if(!k)return;
-    // 李跳跳的规则支持操作符前缀：+xxx（包含）、=xxx（文字相等）等。
-    // 那个符号是它的语法，不是文字的一部分 —— 必须剥掉，否则拿去匹配永远不中。
-    k=k.replace(/^[+=\-<>!*~]+/,'').trim();
-    if(!k)return;
-    if(/^\d+$/.test(k))return;                       // 纯数字（坐标/控件序号）
-    if(/^[0-9a-f]{8,}$/i.test(k))return;              // 纯十六进制（哈希/资源编号）
-    if(k.length>20&&/^[A-Za-z0-9+/=]+$/.test(k))return; // base64 图片数据混进来的
-    if(/[|\\]/.test(k))return;                       // 正则/多选语法碎片
-    if(k.length>32)k=k.slice(0,32);                    // 超长资源 ID 取前缀（我们用的是「包含」匹配）
-    if(k.length<2)return;
-    const line=pkg+'|'+k;
-    if(dup.has(line))return;
-    dup.add(line);out.push(line);
+    if(k.length<2||k.length>24||/^[+=\-<>!*~]/.test(k)||/[|\\&]/.test(k)||wideWords.has(k.toLowerCase()))return false;
+    if(riskyWords.some(w=>k.includes(w)))return false;
+    if(!/(广告|廣告|\bads?\b)/i.test(k))return false;
+    pushLine(pkg+'|'+k);return true;
   };
   arr.forEach(obj=>{
     if(!obj||typeof obj!=='object')return;
@@ -2563,33 +2576,39 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
       }
       const rules=(inner&&inner.popup_rules)||[];
       if(!pkg){skipped.push(uidKey);return}
+      // 已关闭的应用规则不能在转换后被重新激活。
+      if(inner&&inner.ltt_service===false){unsupported+=Array.isArray(rules)?rules.length:1;return}
+      for(const field of ['keywords','keywords_append']){
+        const kws=inner&&inner[field];if(kws==null)continue;
+        for(const kw of (Array.isArray(kws)?kws:[kws]))if(!add(pkg,kw))unsupported++;
+      }
+      if(!Array.isArray(rules)){unsupported++;return}
+      // 联合条件不是互不相关的单条规则；当前不能忠实表达时整组跳过。
+      if(inner&&inner.unite_popup_rules===true){unsupported+=rules.length;return}
       rules.forEach(r=>{
-        if(!r)return;
+        if(!r||typeof r!=='object'){unsupported++;return}
+        // 包含次数、延时等执行控制时不能当作普通点击处理。
+        if(Object.keys(r).some(k=>k!=='id'&&k!=='action')){unsupported++;return}
         // 原始配对仅保留经明确支持的一种，不把触发条件压平成裸「跳过」。
         if(r.id==='开屏广告'&&r.action==='跳过'){
           const line='#PAIRv1|'+pkg+'|开屏广告|跳过';
           if(!dup.has(line)){dup.add(line);out.push(line)}
           return;
         }
-        // 李跳跳规则是「id 触发 → action 被点」的成对语义：
-        //   id 是弹窗的识别条件（也可能是资源 ID，如 coolapk_card_view），
-        //   action 才是要被点的按钮文字。以前把 id 也当关键词收进来，
-        //   列表卡片的 resource-id 正好命中 → 整页乱点（用户截图里就是它）。
-        // 我们只做「点按钮文字」，所以只收 action；GLOBAL_ACTION_* 是手势指令，不是文字，跳过。
-        var act=String(r.action==null?'':r.action).trim();
-        if(/^GLOBAL_ACTION/i.test(act))return;
-        add(pkg,act);
+        // 其他弹窗条件无法忠实执行：不能丢弃 id 后直接点击 action。
+        unsupported++;
       });
     });
   });
   if(!out.length){
-    box.textContent='没有转换出可用规则。\n未匹配到包名的 uid：'+(skipped.length?skipped.join(', '):'无');
+    box.textContent='没有转换出可用规则。\n未支持的动作：'+unsupported+'；未匹配或有歧义的标识：'+(skipped.length?skipped.join(', '):'无');
     toast('没有可用规则','warn');return;
   }
   box.textContent='转换结果（'+out.length+' 条，已去重）\n'+
+    (unsupported?('⚠ '+unsupported+' 条动作无法安全转换，已跳过。\n'):'')+
     (skipped.length?('⚠ 以下数字标识无法唯一对应本机包名，已跳过：'+skipped.join(', ')+'\n\n'):'')+
     out.join('\n')+'\n\n'+
-    '⚠ 仅「开屏广告→跳过」按配对处理；其余是简化关键词，不等同完整李跳跳规则。\n'+
+    '⚠ 仅支持安全限制内的配对和广告按钮文字，不等同完整李跳跳规则。\n'+
     '⚠ 只在开屏和 App 启动瞬间生效，App 内后续弹窗拦不到。确认后再保存。';
   // 直接落盘成一条规则（内容不进界面）
   const nm=await askText('给这条规则起个名字',(mode==='gkd'?'GKD':'李跳跳')+' 规则');
@@ -2608,9 +2627,11 @@ async function apkRefresh(){
   t += ' · 规则 '+(k.rules||0)+' 条';
   if(Number(k.hits||0)>0) t += ' · 已点 '+k.hits+' 次';
   if(k.moduleoff==='1') t += ' · 模块已暂停，APK 同时停手';
+  if(k.install_error==='1') t += '\n⚠ 最近一次组件安装失败；请点安装查看详情。';
+  if(k.sync_error==='1') t += '\n⚠ 规则同步失败，请重试安装或同步。';
   if(cf) t += '\n⚠ 检测到同类无障碍应用（GKD/李跳跳），建议只保留一个';
   el.textContent=t;
-  el.style.color = cf?'var(--warn)':(en?'var(--ok)':'');
+  el.style.color = cf||k.install_error==='1'||k.sync_error==='1'?'var(--warn)':(en?'var(--ok)':'');
   // 同步开关：勾选态 = 已开启；未安装时禁用开关，避免点了报错
   const tg=$('#apkToggle');
   if(tg){
@@ -2620,19 +2641,15 @@ async function apkRefresh(){
   }
 }
 $('#apkInstall')&&($('#apkInstall').onclick=e=>busy(e.currentTarget,async()=>{
-  const r=(await exec(`${APK} install`,90000)).trim();
-  if(r.indexOf('already')>=0){
-    toast('组件已经是最新版本，不用重装','ok');
-  }else if(r.indexOf('reinstalled')>=0){
-    // 签名换过，系统只能先卸再装，无障碍授权跟着掉了
-    toast('已重装（签名有变）。无障碍需要重新开启一次','warn');
-    try{await exec(`${APK} sync`)}catch(x){}
-  }else if(r.indexOf('installed')>=0){
-    toast('已安装，接着点「开启无障碍」','ok');try{await exec(`${APK} sync`)}catch(x){}
+  const result=await execR(`${APK} install`,90000),r=(result.out||'').trim();
+  if(result.code){
+    if(r.includes('signature-incompatible'))toast('签名不一致，旧组件已保留；处理前请备份并确认卸载会清除数据和授权','warn');
+    else{const m=r.match(/INSTALL_[A-Z_]+|UPDATE_[A-Z_]+|Failure \[[^\]]{0,60}\][^\n]{0,60}/);toast('安装失败：'+(m?m[0]:r.slice(0,80)),'bad')}
+  }else if(r==='already'||r==='installed'){
+    const sync=await execR(`${APK} sync`,30000);
+    toast(sync.code?'组件已安装，但规则同步失败，请稍后重试':(r==='already'?'组件已是最新，规则已同步':'组件已安装并同步，请确认无障碍已开启'),sync.code?'warn':'ok');
   }else{
-    // 把关键错误码留在提示里（pm 的输出很长，toast 放不下）
-    const m=r.match(/INSTALL_[A-Z_]+|UPDATE_[A-Z_]+|Failure \[[^\]]{0,60}\][^\n]{0,60}/);
-    toast('安装失败：'+(m?m[0]:r.slice(0,80)),'bad');
+    toast('安装状态未知：'+r.slice(0,80),'warn');
   }
   await apkRefresh();
 }));

@@ -216,6 +216,43 @@ class HostsRebuildTest(unittest.TestCase):
         self.assertIn('build-lock-timeout', result.stderr)
         self.assertEqual((lock / 'pid').read_text(), str(holder.pid))
 
+    def test_unconfirmed_build_lock_is_never_reclaimed(self):
+        text = self.script.read_text().replace('[ "$_i" -ge 120 ]', '[ "$_i" -ge 2 ]')
+        self.script.write_text(text)
+        lock = self.data / 'build.lock'
+        lock.mkdir()
+        for owner in ('', '99999999'):
+            with self.subTest(owner=owner):
+                if owner:
+                    (lock / 'pid').write_text(owner)
+                result = subprocess.run(['sh', str(self.script), 'rebuild'], env=self.env,
+                                        text=True, capture_output=True, timeout=10)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('build-lock-timeout', result.stderr)
+                self.assertTrue(lock.is_dir())
+
+    def test_termination_cleans_only_own_build_lock(self):
+        text = self.script.read_text().replace('  BUILD_LOCKED=1\n',
+            '  BUILD_LOCKED=1\n  : > "$TEST_LOCK_READY"\n  while :; do sleep 0.05; done\n', 1)
+        self.script.write_text(text)
+        marker = self.root / 'lock-ready'
+        proc = subprocess.Popen(['sh', str(self.script), 'rebuild'],
+                                env=dict(self.env, TEST_LOCK_READY=str(marker)),
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            import time
+            deadline = time.monotonic() + 8
+            while not marker.exists() and time.monotonic() < deadline:
+                time.sleep(.02)
+            self.assertTrue(marker.exists())
+            proc.terminate()
+            proc.communicate(timeout=8)
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertFalse((self.data / 'build.lock').exists())
+        finally:
+            if proc.poll() is None:
+                proc.kill(); proc.communicate()
+
 
 if __name__ == "__main__":
     unittest.main()

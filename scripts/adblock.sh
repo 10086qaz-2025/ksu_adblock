@@ -55,6 +55,7 @@ _conf_boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
 case "$_conf_boot" in ''|*[!A-Fa-f0-9-]*) _conf_boot=unknown ;; esac
 CONF_LOCK=$DATA/sources.lock.$_conf_boot
 CONF_LOCKED=0
+BUILD_LOCKED=0
 conf_unlock() {
   if [ "$CONF_LOCKED" = 1 ]; then
     rmdir "$CONF_LOCK" 2>/dev/null
@@ -63,6 +64,7 @@ conf_unlock() {
 }
 cleanup_locks() {
   conf_unlock
+  [ "$BUILD_LOCKED" != 1 ] || build_unlock
   [ -z "$UPDATE_LOCK" ] || update_unlock
 }
 trap 'cleanup_locks' EXIT
@@ -419,25 +421,23 @@ mount_now() {
 
 # 重建锁：自动更新、应用监控学习、界面操作都可能触发重建。两份重建同时跑会共用同一组
 # 临时文件（$DATA/build.*），互相覆盖 —— 规则翻倍、或缺文件后半途而废。
-# 后来的等前一个结束（最多约 60 秒）；持锁进程已经不在就直接接管
+# 后来的等前一个结束（最多约 60 秒）。不能凭 PID 或空记录猜测锁已失效：
+# 创建者可能正好被暂停，检查后删除还会误删新持有者的锁。
 build_lock() {
   _bl=$DATA/build.lock; _i=0
   while ! mkdir "$_bl" 2>/dev/null; do
-    _p=$(cat "$_bl/pid" 2>/dev/null); _dead=0
-    if [ -n "$_p" ]; then
-      # 记下的 pid 必须还活着、而且确实是本模块的脚本：重启后 pid 可能已经被别的程序占用，
-      # 只看「活着」会白等半分钟
-      { [ "$_p" != "$$" ] && kill -0 "$_p" 2>/dev/null && grep -qa adblock "/proc/$_p/cmdline" 2>/dev/null; } || _dead=1
-    elif [ "$_i" -ge 4 ]; then
-      _dead=1   # 锁建了两秒还没写进 pid：持锁进程已经没了
-    fi
-    [ "$_dead" = 1 ] && { rm -rf "$_bl"; continue; }
-    _i=$((_i+1)); [ "$_i" -ge 120 ] && { echo "build-lock-timeout" >&2; return 1; }
+    _i=$((_i+1)); [ "$_i" -ge 120 ] && { echo "build-lock-timeout: 重建锁被占用或异常退出后遗留，请人工核查" >&2; return 1; }
     sleep 0.5 2>/dev/null || sleep 1
   done
-  echo $$ > "$_bl/pid" 2>/dev/null || { rmdir "$_bl" 2>/dev/null; return 1; }
+  echo $$ > "$_bl/pid" 2>/dev/null || { rm -f "$_bl/pid"; rmdir "$_bl" 2>/dev/null; return 1; }
+  BUILD_LOCKED=1
 }
-build_unlock() { rm -rf "$DATA/build.lock"; }
+build_unlock() {
+  [ "$BUILD_LOCKED" = 1 ] || return 0
+  [ "$(cat "$DATA/build.lock/pid" 2>/dev/null)" = "$$" ] || return 1
+  rm -f "$DATA/build.lock/pid" && rmdir "$DATA/build.lock" 2>/dev/null || return 1
+  BUILD_LOCKED=0
+}
 
 build() {
   build_lock || return 1
@@ -766,7 +766,6 @@ case "$1" in
     fi
     [ -f "$DATA/disabled" ] && { echo "拦截处于禁用状态，先启用再回滚"; exit 0; }
     build_lock || { echo "恢复失败：规则正在生成"; exit 1; }
-    trap 'build_unlock' EXIT
     cp -f "$DATA/hosts.prev" "$DATA/hosts.rollback.tmp" 2>/dev/null &&
       mv -f "$DATA/hosts.rollback.tmp" "$DATA/hosts.full" 2>/dev/null || { echo "恢复失败"; exit 1; }
     if [ ! -f "$DATA/paused" ] && [ ! -f "$DATA/suspended" ]; then
@@ -910,24 +909,49 @@ case "$1" in
       samsung*) echo samsung ;;
       *) echo ;;
     esac ;;
-  enable)  rm -f $DATA/disabled; build; mount_now; sh "$MODDIR/scripts/skipapk.sh" unsetoff >/dev/null 2>&1; echo ok ;;
+  enable)
+    _was_disabled=0
+    [ ! -f "$DATA/disabled" ] || _was_disabled=1
+    rm -f "$DATA/disabled" || { echo '启用失败：无法修改开关状态' >&2; exit 1; }
+    if ! build; then
+      if [ "$_was_disabled" = 1 ]; then
+        touch "$DATA/disabled" || echo '警告：无法恢复禁用标记' >&2
+      fi
+      echo '启用失败：规则生成失败' >&2; exit 1
+    fi
+    # 临时暂停时不重新挂载，也不能擅自恢复无障碍点击。
+    if [ -f "$DATA/suspended" ]; then echo 'apply-deferred'; exit 0; fi
+    mount_now || { echo '启用部分成功：规则已生成，但挂载失败' >&2; exit 1; }
+    _skip_ext=${ADB_EXT:-/data/media/0/Android/data/io.ksuadblock.skip/files}
+    if ! sh "$MODDIR/scripts/skipapk.sh" unsetoff >/dev/null 2>&1 || [ -e "$_skip_ext/skip_off" ]; then
+      echo '启用部分成功：无法恢复跳过组件' >&2; exit 1
+    fi
+    if [ -f "$DATA/paused" ] || [ "${ADB_NO_MOUNT:-0}" = 1 ]; then echo 'apply-deferred'; else echo ok; fi ;;
   disable)
     # 关闭拦截必须真的把挂载卸掉：
     # ① 只把 hosts 写成 3 行、挂载还留着的话，/proc/mounts 里那条 bind 一直在，
     #    部分 App（银行、游戏反作弊、环境检测类）看到就是「系统被改」，会直接拒绝启动或报「检测到挂载」；
     # ② 环境检测类 App 要么彻底卸载模块，要么先「关闭拦截」——后者必须真的干净
-    touch $DATA/disabled
-    build
+    _disable_failed=0
+    touch "$DATA/disabled" || { echo '关闭失败：无法写入禁用标记' >&2; _disable_failed=1; }
+    build || { echo '关闭部分成功：规则生成失败' >&2; _disable_failed=1; }
     _n=0
     while grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null && [ "$_n" -lt 5 ]; do
-      umount /system/etc/hosts 2>/dev/null || umount -l /system/etc/hosts 2>/dev/null || break
+      umount /system/etc/hosts 2>/dev/null || umount -l /system/etc/hosts 2>/dev/null || { _disable_failed=1; break; }
       _n=$((_n+1))
     done
+    if ! [ -r /proc/mounts ] || grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then
+      echo '关闭部分成功：无法确认 hosts 已卸载' >&2; _disable_failed=1
+    fi
     # overlay 模式留下的 upper 层副本也一并清掉
     rm -rf "$DATA/ov" 2>/dev/null
     flush_dns
     # 关闭拦截时让无障碍 APK 也停手
-    sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1
+    _skip_ext=${ADB_EXT:-/data/media/0/Android/data/io.ksuadblock.skip/files}
+    if ! sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1 || [ ! -f "$_skip_ext/skip_off" ]; then
+      echo '关闭部分成功：无法停用跳过组件' >&2; _disable_failed=1
+    fi
+    [ "$_disable_failed" = 0 ] || exit 1
     echo ok ;;
   auto)    [ "$2" = 1 ] && touch $DATA/auto_update || rm -f $DATA/auto_update ;;
   rebuild)
@@ -938,9 +962,10 @@ case "$1" in
     #   2) suspended —— 用户主动暂停中，重挂会破坏暂停（银行/反作弊 App 又要报挂载）
     #   3) disabled  —— mount_now 内部已只会卸载，这里跳过更明确
     if [ "${ADB_NO_MOUNT:-0}" = 1 ] || [ -f "$DATA/suspended" ] || [ -f "$DATA/disabled" ]; then
-      :
+      echo 'apply-deferred'
     else
-      _MOUNT_FORCE=1 mount_now
+      _MOUNT_FORCE=1 mount_now || { echo 'mount-failed'; exit 1; }
+      [ ! -f "$DATA/paused" ] || echo 'apply-deferred'
     fi
     sh "$SELF" status-desc >/dev/null 2>&1
     echo "Rules: $(count_rules)"
@@ -984,11 +1009,15 @@ case "$1" in
        [ -s "$CONF.new.$$" ] && chmod 600 "$CONF.new.$$" && mv -f "$CONF.new.$$" "$CONF"; then :
     else rm -f "$CONF.new.$$"; echo '规则源设置失败' >&2; exit 1; fi ;;
   mount)
+    if [ -f "$DATA/suspended" ] || [ -f "$DATA/disabled" ]; then
+      echo 'fail: 当前处于暂停或禁用状态，未挂载'; exit 1
+    fi
     if _MOUNT_FORCE=1 mount_now; then
       sh "$SELF" status-desc >/dev/null 2>&1
       echo ok
     else
       echo fail
+      exit 1
     fi ;;
   fetch)
     # 只下载一个源（品牌规则等场景用）：已下载过就直接重建生效，不碰其他规则
@@ -1029,19 +1058,29 @@ case "$1" in
     # 但可以先告诉用户预计耗时，避免以为卡死
     _srcn=$(grep -c '^0\.0\.0\.0' "$HOSTS" 2>/dev/null)
     [ "${_srcn:-0}" -ge 50000 ] && echo "正在合并全部规则（当前 ${_srcn} 条，约 20~40 秒）…"
-    build
-    # 用户关掉了拦截（disabled）时只更新规则文件，不挂载
-    [ -f "$DATA/disabled" ] || _MOUNT_FORCE=1 mount_now
+    build || { echo 'rebuild-failed'; exit 1; }
+    # 与 rebuild 一致：禁止在暂停挂载、禁用或明确禁止挂载时强行挂载。
+    if [ "${ADB_NO_MOUNT:-0}" = 1 ] || [ -f "$DATA/suspended" ] || [ -f "$DATA/disabled" ]; then
+      echo 'apply-deferred'
+    else
+      _MOUNT_FORCE=1 mount_now || { echo 'mount-failed'; exit 1; }
+      [ ! -f "$DATA/paused" ] || echo 'apply-deferred'
+    fi
     echo "当前规则数：$(count_rules)"
     echo DONE ;;
   refresh)
     # 每日自动更新用：只下载 + 重建 + 就地刷新（不重挂，inode 不变时无缝生效）
-    _lock=$DATA/update.lock
-    if [ -d "$_lock" ] && kill -0 "$(cat "$_lock/pid" 2>/dev/null)" 2>/dev/null; then
-      echo "skip: 已有更新在跑"; exit 0
+    # 用独立临时日志，避免并发失败者截断仍在运行的更新日志。
+    _refresh_log=$DATA/.auto-update.$$.log
+    if sh "$SELF" update > "$_refresh_log" 2>&1; then
+      mv -f "$_refresh_log" "$DATA/auto-update.log" || { echo '更新成功但日志保存失败' >&2; exit 1; }
+      echo "done $(date '+%F %T')"
+    else
+      mv -f "$_refresh_log" "$DATA/auto-update.failure.log" || echo "日志保留在 $_refresh_log" >&2
+      echo '更新失败，详情见 auto-update.failure.log' >&2
+      exit 1
     fi
-    sh "$SELF" update > "$DATA/auto-update.log" 2>&1
-    echo "done $(date '+%F %T')" ;;
+    ;;
   auto-time)
     if [ -f "$DATA/auto_update" ]; then
       echo enabled=1

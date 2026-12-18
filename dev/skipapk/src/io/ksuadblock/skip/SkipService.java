@@ -117,7 +117,9 @@ public class SkipService extends AccessibilityService {
             String coord = coordCache.get(pkg);
             if ((kws == null || kws.isEmpty()) && coord == null && !skipPackages.contains(pkg)
                     && !pairPackages.contains(pkg)) return;
-            Hit hit = find(root, pkg, kws);
+            // 配对规则不能因页面上出现任意“跳过广告”就绕开其触发条件。
+            Hit hit = useUnpairedRules(kws != null && !kws.isEmpty(), coord != null,
+                    skipPackages.contains(pkg)) ? find(root, pkg, kws) : null;
             if (hit == null && pairPackages.contains(pkg)) hit = findPair(root, pkg);
             if (hit != null) {
                 try {
@@ -145,6 +147,10 @@ public class SkipService extends AccessibilityService {
 
     static boolean pairDecision(int markers, int candidates, boolean safe, boolean local) {
         return markers == 1 && candidates == 1 && safe && local;
+    }
+
+    static boolean useUnpairedRules(boolean keywords, boolean coordinates, boolean skipPackage) {
+        return keywords || coordinates || skipPackage;
     }
 
     private static final class PairScan {

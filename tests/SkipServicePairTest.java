@@ -5,7 +5,8 @@ public class SkipServicePairTest {
         Class<?> cls = Class.forName("io.ksuadblock.skip.SkipService");
         Method parse = cls.getDeclaredMethod("parsePair", String.class);
         Method decide = cls.getDeclaredMethod("pairDecision", int.class, int.class, boolean.class, boolean.class);
-        parse.setAccessible(true); decide.setAccessible(true);
+        Method legacy = cls.getDeclaredMethod("useUnpairedRules", boolean.class, boolean.class, boolean.class);
+        parse.setAccessible(true); decide.setAccessible(true); legacy.setAccessible(true);
         String pkg = "com.jingdong.app.mall";
         check(pkg.equals(parse.invoke(null, "#PAIRv1|" + pkg + "|开屏广告|跳过")));
         for (String s : new String[] {
@@ -23,6 +24,10 @@ public class SkipServicePairTest {
         check(!(Boolean) decide.invoke(null, 2, 1, true, true));
         check(!(Boolean) decide.invoke(null, 1, 1, false, true));
         check(!(Boolean) decide.invoke(null, 1, 1, true, false));
+        check(!(Boolean) legacy.invoke(null, false, false, false));
+        check((Boolean) legacy.invoke(null, true, false, false));
+        check((Boolean) legacy.invoke(null, false, true, false));
+        check((Boolean) legacy.invoke(null, false, false, true));
         System.out.println("pair parser and decision cases passed");
     }
     private static void check(boolean ok) { if (!ok) throw new AssertionError(); }

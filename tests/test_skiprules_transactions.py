@@ -27,7 +27,9 @@ class Transactions(unittest.TestCase):
 
     def snapshot(self):
         return {str(p.relative_to(self.data)): p.read_bytes()
-                for p in self.data.rglob('*') if p.is_file()}
+                for p in self.data.rglob('*') if p.is_file()
+                and p.name not in ('skipapk.install_error', 'skipapk.sync_error',
+                                   'skipapk.errors.log')}
 
     def test_concurrent_add(self):
         def add(i):
@@ -152,6 +154,107 @@ class Transactions(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('fail:disable', result.stdout)
         self.assertEqual(version.read_text(), '8\n')
+
+    def test_install_signature_mismatch_preserves_old_app_and_success_upgrades(self):
+        apk_script = self.root / 'scripts/skipapk.sh'
+        shutil.copy(SCRIPT.parent / 'skipapk.sh', apk_script)
+        bundled = self.root / 'bin/skip/ksu-skip.apk'
+        bundled.parent.mkdir(parents=True)
+        bundled.write_bytes(b'apk')
+        self.data.mkdir()
+        version = self.data / 'skipapk.ver'
+        version.write_text('8\n')
+        bindir = self.root / 'mock-bin'
+        bindir.mkdir()
+        log = self.root / 'pm.log'
+        pm = bindir / 'pm'
+        pm.write_text('#!/bin/sh\n'
+                      'echo "$*" >> "$PM_LOG"\n'
+                      'case "$1" in\n'
+                      '  list) echo package:io.ksuadblock.skip;;\n'
+                      '  install) if [ "$PM_FAIL" = 1 ]; then '
+                      'echo Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]; exit 1; '
+                      'else echo Success; fi;;\n'
+                      '  uninstall) echo unexpected-uninstall; exit 1;;\n'
+                      'esac\n')
+        pm.chmod(0o755)
+        env = dict(self.env, PATH=str(bindir) + os.pathsep + self.env['PATH'],
+                   PM_LOG=str(log), PM_FAIL='1')
+        result = subprocess.run(['sh', str(apk_script), 'install'], env=env,
+                                text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('fail:signature-incompatible', result.stdout)
+        self.assertEqual(version.read_text(), '8\n')
+        self.assertNotIn('uninstall', log.read_text())
+        self.assertTrue((self.data / 'skipapk.install_error').exists())
+        self.assertIn('signature-incompatible', (self.data / 'skipapk.errors.log').read_text())
+        env['PM_FAIL'] = '0'
+        result = subprocess.run(['sh', str(apk_script), 'install'], env=env,
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('installed', result.stdout)
+        self.assertEqual(version.read_text(), '10\n')
+        self.assertNotIn('uninstall', log.read_text())
+        self.assertFalse((self.data / 'skipapk.install_error').exists())
+
+    def test_boot_install_failure_preserves_external_rules_and_reports_status(self):
+        apk_script = self.root / 'scripts/skipapk.sh'
+        shutil.copy(SCRIPT.parent / 'skipapk.sh', apk_script)
+        bundled = self.root / 'bin/skip/ksu-skip.apk'
+        bundled.parent.mkdir(parents=True)
+        bundled.write_bytes(b'apk')
+        self.data.mkdir()
+        (self.data / 'skipapk.ver').write_text('8\n')
+        (self.data / 'skip_rules.txt').write_text('new|rule\n')
+        ext = self.root / 'external'
+        ext.mkdir()
+        (ext / 'skip_rules.txt').write_text('old|rule\n')
+        bindir = self.root / 'mock-bin'
+        bindir.mkdir()
+        pm = bindir / 'pm'
+        pm.write_text('#!/bin/sh\necho "$*" >> "$PM_LOG"\n'
+                      'case "$1" in list) echo package:io.ksuadblock.skip;; '
+                      'install) echo Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]; exit 1;; '
+                      'uninstall) exit 1;; esac\n')
+        pm.chmod(0o755)
+        env = dict(self.env, PATH=str(bindir) + os.pathsep + self.env['PATH'],
+                   ADB_EXT=str(ext), PM_LOG=str(self.root / 'pm.log'))
+        service = (SCRIPT.parent.parent / 'service.sh').read_text()
+        block = service.split('# 无障碍 APK 的升级挪到开机后做', 1)[1].split(
+            '# ---- 常驻守护：统一入口 ----', 1)[0]
+        block = block[block.index('(\n'):].replace('sleep 25', ':').replace(
+            ') </dev/null >/dev/null 2>&1 &', ')')
+        result = subprocess.run(['sh', '-c', 'MODDIR="$1"; DATA="$2"\n' + block,
+                                 'test', str(self.root), str(self.data)],
+                                env=env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((ext / 'skip_rules.txt').read_text(), 'old|rule\n')
+        self.assertNotIn('uninstall', (self.root / 'pm.log').read_text())
+        result = subprocess.run(['sh', str(apk_script), 'status'], env=env,
+                                text=True, capture_output=True)
+        self.assertIn('install_error=1', result.stdout)
+        self.assertIn('sync_error=0', result.stdout)
+
+    def test_sync_error_status_clears_after_success(self):
+        apk_script = self.root / 'scripts/skipapk.sh'
+        shutil.copy(SCRIPT.parent / 'skipapk.sh', apk_script)
+        self.data.mkdir()
+        ext = self.root / 'external'
+        ext.write_text('not a directory')
+        env = dict(self.env, ADB_EXT=str(ext))
+        result = subprocess.run(['sh', str(apk_script), 'sync'], env=env,
+                                text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue((self.data / 'skipapk.sync_error').exists())
+        self.assertIn('sync:', (self.data / 'skipapk.errors.log').read_text())
+        result = subprocess.run(['sh', str(apk_script), 'status'], env=env,
+                                text=True, capture_output=True)
+        self.assertIn('sync_error=1', result.stdout)
+        ext.unlink()
+        result = subprocess.run(['sh', str(apk_script), 'sync'], env=env,
+                                text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.data / 'skipapk.sync_error').exists())
 
 
 if __name__ == '__main__':

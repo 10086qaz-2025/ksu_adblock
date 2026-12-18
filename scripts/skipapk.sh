@@ -12,7 +12,7 @@ PKG=io.ksuadblock.skip
 APK=$MODDIR/bin/skip/ksu-skip.apk
 # 包内 APK 的版本号。每次替换 APK 必须 +1，install 靠它判断要不要重装。
 # 1.1 = 2（加了「只在切前台 8 秒内动手」的时间窗）
-APKVER=9
+APKVER=10
 RULES=$DATA/skip_rules.txt
 # 走真实挂载点：/sdcard 与 /storage/emulated/0 是 FUSE 视图，
 # root 在个别 ROM 上写 FUSE 会失败或权限异常；/data/media/0 是底层真实路径
@@ -103,25 +103,34 @@ sync() {
 
 case "$1" in
   install)
+    _result=$(sh "$SELF" install-run 2>&1); _rc=$?
+    if [ "$_rc" = 0 ]; then
+      rm -f "$DATA/skipapk.install_error"
+    else
+      printf '%s\n' "$_result" | cut -c1-512 > "$DATA/skipapk.install_error"
+      printf '%s install: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$_result" >> "$DATA/skipapk.errors.log"
+    fi
+    printf '%s\n' "$_result"
+    exit "$_rc" ;;
+
+  install-run)
     [ -f "$APK" ] || { echo "noapk"; exit 1; }
     _old=$(cat "$DATA/skipapk.ver" 2>/dev/null); _old=${_old:-0}
     if is_installed && [ "$_old" = "$APKVER" ]; then echo already; exit 0; fi
 
     _r=$(pm install -r -d "$APK" 2>&1)
-    case "$_r" in
-      *Success*) echo "$APKVER" > "$DATA/skipapk.ver" 2>/dev/null; echo installed; exit 0 ;;
-    esac
-    # 签名不一致（换过密钥）时 pm 会报 UPDATE_INCOMPATIBLE，只能先卸再装。
-    # 代价：无障碍授权会掉，用户需要重新开一次 —— 必须明确告诉他，不能静默丢权限。
+    _rc=$?
+    if [ "$_rc" = 0 ]; then
+      case "$_r" in
+        *Success*) echo "$APKVER" > "$DATA/skipapk.ver" 2>/dev/null || { echo 'fail:version-write'; exit 1; }
+                   echo installed; exit 0 ;;
+      esac
+    fi
+    # 签名不一致时保留旧应用及授权；卸载会删除应用数据，必须由用户自行确认处理。
     case "$_r" in
       *INCOMPATIBLE*|*signatures*|*Signature*)
-        pm uninstall "$PKG" >/dev/null 2>&1
-        _r2=$(pm install -r -d "$APK" 2>&1)
-        case "$_r2" in
-          *Success*) echo "$APKVER" > "$DATA/skipapk.ver" 2>/dev/null
-                     echo "reinstalled（签名变了，已重装；无障碍需要重新开启）" ;;
-          *) echo "fail:$_r2"; exit 1 ;;
-        esac ;;
+        echo "fail:signature-incompatible（保留旧组件；请用户确认后手动处理，卸载会丢失应用数据和无障碍授权）:$_r"
+        exit 1 ;;
       *) echo "fail:$_r"; exit 1 ;;
     esac ;;
 
@@ -165,7 +174,16 @@ case "$1" in
       *) echo notenabled ;;
     esac ;;
 
-  sync) sync ;;
+  sync)
+    _result=$(sync 2>&1); _rc=$?
+    if [ "$_rc" = 0 ]; then
+      rm -f "$DATA/skipapk.sync_error"
+    else
+      printf '%s\n' "$_result" | cut -c1-512 > "$DATA/skipapk.sync_error"
+      printf '%s sync: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$_result" >> "$DATA/skipapk.errors.log"
+    fi
+    [ -z "$_result" ] || printf '%s\n' "$_result" >&2
+    exit "$_rc" ;;
 
   detect)
     _d=$(detect)
@@ -175,6 +193,8 @@ case "$1" in
   status)
     is_installed && echo installed=1 || echo installed=0
     is_enabled && echo enabled=1 || echo enabled=0
+    [ -f "$DATA/skipapk.install_error" ] && echo install_error=1 || echo install_error=0
+    [ -f "$DATA/skipapk.sync_error" ] && echo sync_error=1 || echo sync_error=0
     [ -s "$RULES" ] && echo rules=$(grep -c '|' "$RULES" 2>/dev/null) || echo rules=0
     _d=$(detect)
     if [ -n "$_d" ]; then echo conflict=1; else echo conflict=0; fi

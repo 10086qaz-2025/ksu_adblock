@@ -123,8 +123,9 @@ fi
   _old=$(cat "$DATA/skipapk.ver" 2>/dev/null)
   if [ "$_ai" = 0 ] || { [ -n "$_aver" ] && [ "$_old" != "$_aver" ]; }; then
     sleep 25
-    sh "$MODDIR/scripts/skipapk.sh" install >/dev/null 2>&1
-    sh "$MODDIR/scripts/skipapk.sh" sync >/dev/null 2>&1
+    if sh "$MODDIR/scripts/skipapk.sh" install >/dev/null 2>&1; then
+      sh "$MODDIR/scripts/skipapk.sh" sync >/dev/null 2>&1
+    fi
   fi
 ) </dev/null >/dev/null 2>&1 &
 
