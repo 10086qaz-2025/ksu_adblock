@@ -378,7 +378,7 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--radius-lg);font-size:var(--fs-lg);font-weight:700}
 #suspendNote{margin-top:8px;font-size:var(--fs-sm);line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.108
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.109-test
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -2100,7 +2100,28 @@ const SR=`sh ${MOD}/scripts/skiprules.sh`;
 // 让导入真正是一条龙：落盘 → 启用 → 立刻生效（以前导完还要自己去点/切）。
 async function saveRuleSet(lines, src, name, applyNow){
   const body=lines.join('\n')+'\n';
-  const r=(await exec(`printf '%s' '${b64(body)}' | base64 -d | sh ${MOD}/scripts/skiprules.sh add ${src} 'b64:${b64(name)}'`,120000)).trim();
+  const b=b64(body);
+  // 大规则集（如 GKD 订阅，几千条 → 100KB+ base64）不能整条塞进 shell 命令：
+  // 单个参数超过 128KB 会 E2BIG，整个导入静默失败（用户反馈「GKD 规则应用不了」）。
+  // 改成先分块写进临时文件，再一次性 base64 -d 交给 skiprules.sh。
+  const TMP=`${DATA}/.imp.${Date.now()}_${Math.random().toString(36).slice(2)}.b64`;
+  let r='';
+  try{
+    let x=await execR(`umask 077; : > ${TMP}`);
+    if(x.code)throw new Error('临时文件创建失败');
+    const CH=16000;
+    for(let i=0;i<b.length;i+=CH){
+      x=await execR(`printf '%s' '${b.slice(i,i+CH)}' >> ${TMP}`);
+      if(x.code)throw new Error('规则写入失败');
+    }
+    x=await execR(`[ "$(wc -c < ${TMP})" -eq ${b.length} ] && base64 -d ${TMP} > ${TMP}.raw && sh ${MOD}/scripts/skiprules.sh add ${src} 'b64:${b64(name)}' < ${TMP}.raw`,120000);
+    r=(x.out||'').trim();
+    if(x.code)throw new Error(r||'规则解码或保存失败');
+  }catch(e){
+    toast('保存失败：'+((e&&e.message)||'未知错误'),'bad');return;
+  }finally{
+    try{await exec(`rm -f ${TMP} ${TMP}.raw`)}catch(e){}
+  }
   const m=r.match(/added:(r\d+):(\d+)/);
   if(!m){
     if(r.indexOf('empty')>=0)toast('没有可用规则，未保存','warn');
@@ -2385,17 +2406,14 @@ function gkdKeywords(sel){
   const arr=Array.isArray(sel)?sel:[sel];
   arr.forEach(one=>{
     const str=String(one||'');
+    // 只提取可见文字（text/desc）：v3.9.108 起 APK 与 skip.sh 只按可见文字匹配，
+    // 资源 id（vid/id）永远匹配不到，继续提取只会产出 content/close 这类垃圾词。
     // text="..." / text^="..." / text$="..." / text*="..."，引号可以是 " 或 ` 或 '
-    const re=/\[(text|desc|vid|id)\s*[\^$*]?=\s*[\"`']([^\"`']{2,24})[\"`']\s*\]/g;
+    const re=/\[(text|desc)\s*[\^$*]?=\s*[\"`']([^\"`']{2,24})[\"`']\s*\]/g;
     let m;
     while((m=re.exec(str))!==null){
       let v=m[2].trim();
       if(!v)continue;
-      if(m[1]==='id'||m[1]==='vid'){
-        // 资源 id 只取 / : 之后的部分，前面包名前缀没意义
-        const cut=Math.max(v.lastIndexOf('/'),v.lastIndexOf(':'));
-        if(cut>=0)v=v.slice(cut+1);
-      }
       if(v.length<2)continue;
       if(/^[0-9\s.\-_/]+$/.test(v))continue;      // 纯数字/符号，没意义
       if(/^(android|view|framelayout|linearlayout|imageview|textview|viewgroup|relativelayout|imagebutton|button)$/i.test(v))continue;
@@ -2459,7 +2477,9 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
 
   let arr=parseLoose(raw);
   if(arr===null){toast('JSON 格式不对，请检查是否复制完整（GKD 的 json5 也支持）','bad');return}
-  const mode=($('#jtjBox')&&$('#jtjBox').dataset.mode)||'jtj';
+  let mode=($('#jtjBox')&&$('#jtjBox').dataset.mode)||'jtj';
+  // 内容自动识别：GKD 订阅是含 apps/categories 的对象；下拉选错（停在李跳跳）也能导。
+  if(arr&&typeof arr==='object'&&!Array.isArray(arr)&&(Array.isArray(arr.apps)||Array.isArray(arr.categories)||Array.isArray(arr.globalGroups))) mode='gkd';
   const box=$('#jtjOut');box.hidden=false;
 
   // ---------- GKD ----------
@@ -2487,6 +2507,9 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
         apps++;
         (a.groups||[]).forEach(g=>{
           groups++;
+          // 「功能类」是自动化脚本（自动签到/自动确认/自动进入），不是广告弹窗，
+          // 导进来只会乱点，直接跳过
+          if(/^\s*功能类/.test(String(g&&g.name||'')))return;
           const rules=g&&g.rules;
           if(!rules)return;
           const list=Array.isArray(rules)?rules:[rules];
@@ -2494,6 +2517,7 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
             if(!r)return;
             if(typeof r==='string'){gkdKeywords(r).forEach(k=>add(pkg,k));return}
             gkdKeywords(r.matches).forEach(k=>add(pkg,k));
+            if(r.anyMatches)gkdKeywords(r.anyMatches).forEach(k=>add(pkg,k));
           });
         });
       });
@@ -2506,7 +2530,7 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
     }
     box.textContent='GKD 转换结果（'+apps+' 个应用、'+groups+' 个规则组 → '+out.length+' 条关键词）\n'+
       out.slice(0,120).join('\n')+(out.length>120?'\n…（共 '+out.length+' 条，全部已追加到规则框）':'')+
-      '\n\n⚠ 只提取了文字/资源 ID，GKD 的结构判断（层级、childCount、可点击性）全部丢失。\n'+
+      '\n\n⚠ 只提取了可见文字，GKD 的结构判断（层级、childCount、可点击性）全部丢失。\n'+
       '⚠ 同样只在开屏和 App 启动瞬间生效。';
     const nm=await askText('给这条规则起个名字','GKD 规则');
     if(nm===null)return;
@@ -2592,7 +2616,7 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
   // 直接落盘成一条规则（内容不进界面）
   const nm=await askText('给这条规则起个名字',(mode==='gkd'?'GKD':'李跳跳')+' 规则');
   if(nm===null)return;
-  await saveRuleSet(out, CURSRC||mode, nm,true);
+  await saveRuleSet(out, 'jtj', nm,true);
 });
 // ---- 无障碍跳过 APK ----
 const APK=`sh ${MOD}/scripts/skipapk.sh`;

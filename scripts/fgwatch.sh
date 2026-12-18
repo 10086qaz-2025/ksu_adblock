@@ -39,8 +39,10 @@ while true; do
     [ "$PKG" = "$last" ] && continue                 # 同一应用内的页面切换：忽略
     last=$PKG
     # —— 应用排除：排除的应用在前台时暂停拦截，离开后恢复
-    if in_list "$PKG" "$EX"; then [ -f "$DATA/paused" ] || $AB pause >/dev/null 2>&1
-    elif [ -f "$DATA/paused" ]; then $AB resume >/dev/null 2>&1; fi
+    if [ ! -f "$DATA/suspended" ]; then
+      if in_list "$PKG" "$EX"; then [ -f "$DATA/paused" ] || $AB pause >/dev/null 2>&1
+      elif [ -f "$DATA/paused" ]; then $AB resume >/dev/null 2>&1; fi
+    fi
     # —— 开屏跳过：只在「切换进入」所选应用时触发，且同一应用 45 秒内最多一次
     if in_list "$PKG" "$SK"; then
       now=$(date +%s); ts=0; read -r ts < "$DATA/skip_ts.$PKG" 2>/dev/null
