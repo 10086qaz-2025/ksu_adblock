@@ -258,17 +258,18 @@ if [ -f "$MODDIR/scripts/system.sh" ]; then
   if [ "$_sys_valid" = 1 ] && { [ "$_sat" -eq 0 ] || [ "$_saoff" -gt "$_sat" ]; }; then _sys_valid=0; fi
   if [ "$_xsof_valid" = 1 ] && ! awk -v d="$_xd" -v u="$_xu" -v p="$_xp" 'BEGIN{exit !(d+u<=p)}'; then _xsof_valid=0; fi
   if [ "$_miui" = "0" ]; then
-    p "  · 系统广告开关：非 MIUI / HyperOS，本机不适用"
+    p "  $W 未检测到 MIUI 属性；系统广告状态及适用性未知。"
+    warn=$((warn+1))
   elif [ "$_miui" != "1" ] || [ "$_sys_valid" = 0 ]; then
     p "  $W 系统广告状态未知，无法确认是否关闭。"
     warn=$((warn+1))
   elif [ "$_saoff" -ge "$_sat" ]; then
-    p "  $Y 系统广告开关已关闭（$_saoff/$_sat：系统广告总开关 / 主题广告开关 / 主题广告页面）"
+    p "  $Y 已计入的系统广告及统计项目均显示关闭或停用（$_saoff/$_sat；不代表未计入项目的状态）"
     ok=$((ok+1))
   elif [ "$_saoff" -eq 0 ]; then
     p "  · 系统广告开关：未关闭（不需要就保持原样）"
   else
-    p "  $W 系统广告开关只关了 $_saoff/$_sat —— 可再点一次「关闭系统广告」，或重启后再看"
+    p "  $W 系统广告及统计项目部分完成：$_saoff/$_sat 已显示关闭或停用，其余未确认关闭。"
     warn=$((warn+1))
   fi
   # 小米统计组件是单独一项（点「关闭系统广告」会一并停用）
@@ -285,15 +286,30 @@ if [ -f "$MODDIR/scripts/system.sh" ]; then
     p "  $W XSOF 组件有 $_xu 项状态未知，无法确认是否禁用。"
     warn=$((warn+1))
   elif [ "$_xp" -eq 0 ]; then
-    p "  · XSOF 组件：本机没有（非小米 HyperOS，本机不适用）"
+    # system.sh 的零计数不能区分未找到与 dumpsys 查询失败。
+    _brand=$(getprop ro.product.brand 2>/dev/null) || _brand=
+    _manufacturer=$(getprop ro.product.manufacturer 2>/dev/null) || _manufacturer=
+    _hyper=$(getprop ro.mi.os.version.name 2>/dev/null) || _hyper=
+    case "$(printf '%s %s' "$_brand" "$_manufacturer" | tr '[:upper:]' '[:lower:]')" in
+      *xiaomi*|*redmi*|*poco*) _device='品牌属性显示小米系' ;;
+      *) _device='品牌未确认' ;;
+    esac
+    [ -n "$_hyper" ] && _device="$_device，检测到 HyperOS 属性"
+    _sec=$(dumpsys package com.miui.securitycenter 2>/dev/null) && _sec_ok=1 || _sec_ok=0
+    if [ "$_sec_ok" = 1 ] && printf '%s\n' "$_sec" | grep -q 'Package \[com\.miui\.securitycenter\]' && printf '%s\n' "$_sec" | grep -q 'User 0:'; then
+      p "  · XSOF 组件：查询结果中未找到目标组件（$_device；不代表其他组件不存在）"
+    else
+      p "  $W XSOF 组件查询失败或结果不明（$_device），无法判断目标组件是否存在。"
+      warn=$((warn+1))
+    fi
   elif [ "$_xd" -ge "$_xp" ]; then
-    p "  $Y XSOF 采集组件已全部禁用（$_xd/$_xp）"
-    ok=$((ok+1))
+    p "  $W 已识别的 XSOF 涉诈检测组件已停用（$_xd/$_xp），可能影响反诈预警。"
+    warn=$((warn+1))
   elif [ "$_xd" -gt 0 ]; then
-    p "  $W XSOF 采集组件只禁用了 $_xd/$_xp 个 —— 可再点一次「禁用 XSOF」"
+    p "  $W 已识别的 XSOF 涉诈检测组件部分停用（$_xd/$_xp），可能影响反诈预警。"
     warn=$((warn+1))
   else
-    p "  · XSOF 采集组件：未禁用（$_xp 个组件；运行状态未确认）"
+    p "  · 已识别的 XSOF 涉诈检测组件：未停用（$_xp 个；运行状态未确认）"
   fi
 else
   p "  $W 找不到 system.sh，无法检查"

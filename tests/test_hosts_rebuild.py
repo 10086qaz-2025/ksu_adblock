@@ -3,6 +3,7 @@
 import base64
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -28,6 +29,7 @@ class HostsRebuildTest(unittest.TestCase):
         for prefix in ("/data", "/system", "/system_ext", "/sdcard"):
             text = text.replace(prefix, str(self.root / prefix.lstrip('/')))
         self.script.write_text(text)
+        shutil.copyfile(SOURCE.parent / 'whitelist_txn.sh', self.module / 'scripts/whitelist_txn.sh')
         self.env = dict(os.environ, ADB_DATA=str(self.data),
                         ADB_HOSTS=str(self.hosts), ADB_NO_MOUNT="1")
         (self.data / "sources.conf").write_text("example|1|Example|builtin:rules/example.txt\n")

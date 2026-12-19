@@ -90,10 +90,10 @@ class VerifyTruthfulness(unittest.TestCase):
         self.assertNotIn('本机不适用', out)
         system.write_text('#!/bin/sh\nprintf "miui=1\\nsysad_off=2\\nsysad_total=4\\nanalytics=unknown\\nxsof_present=3\\nxsof_disabled=2\\nxsof_unknown=1\\n"\n')
         out = self.run_verify()
-        self.assertIn('只关了 2/4', out)
+        self.assertIn('部分完成：2/4', out)
         self.assertIn('小米统计组件状态未知', out)
         self.assertIn('XSOF 组件有 1 项状态未知', out)
-        self.assertNotIn('XSOF 采集组件已全部禁用', out)
+        self.assertNotIn('XSOF 涉诈检测组件已停用（3/3）', out)
 
     def test_unknown_and_read_only_status(self):
         out = self.run_verify()

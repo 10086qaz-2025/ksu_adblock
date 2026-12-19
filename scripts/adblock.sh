@@ -96,17 +96,56 @@ conf_lock() {
   done
   CONF_LOCKED=1
 }
+build_lock() {
+  _bl=$DATA/build.lock; _i=0
+  while ! mkdir "$_bl" 2>/dev/null; do
+    _i=$((_i+1)); [ "$_i" -ge 120 ] && { echo 'build-lock-timeout: 重建锁被占用或异常退出后遗留，请人工核查' >&2; return 1; }
+    sleep 0.5 2>/dev/null || sleep 1
+  done
+  echo $$ > "$_bl/pid" 2>/dev/null || { rm -f "$_bl/pid"; rmdir "$_bl" 2>/dev/null; return 1; }
+  BUILD_LOCKED=1
+}
+build_unlock() {
+  [ "$BUILD_LOCKED" = 1 ] || return 0
+  [ "$(cat "$DATA/build.lock/pid" 2>/dev/null)" = "$$" ] || return 1
+  rm -f "$DATA/build.lock/pid" && rmdir "$DATA/build.lock" 2>/dev/null || return 1
+  BUILD_LOCKED=0
+}
+wl_pending() { [ -e "$DATA/.whitelist.pending" ] || [ -L "$DATA/.whitelist.pending" ]; }
+wl_init_locked() {
+  wl_pending && { echo '白名单事务未完成，保留现场，请人工核查' >&2; return 1; }
+  [ ! -L "$WL" ] && [ ! -d "$WL" ] && [ ! -L "$DATA/whitelist.init" ] && [ ! -d "$DATA/whitelist.init" ] || return 1
+  { [ ! -e "$WL" ] || [ -f "$WL" ]; } && { [ ! -e "$DATA/whitelist.init" ] || [ -f "$DATA/whitelist.init" ]; } || return 1
+  if [ -s "$WL" ]; then
+    [ -f "$DATA/whitelist.init" ] || : > "$DATA/whitelist.init" || return 1
+  elif [ ! -f "$DATA/whitelist.init" ] && [ -f "$MODDIR/rules/whitelist.default" ]; then
+    _wi_tmp=$(mktemp "$DATA/.whitelist-init.XXXXXXXX") || return 1
+    if ! cp "$MODDIR/rules/whitelist.default" "$_wi_tmp" || ! mv -fT "$_wi_tmp" "$WL"; then rm -f "$_wi_tmp"; return 1; fi
+    : > "$DATA/whitelist.init" || return 1
+  fi
+  if [ ! -e "$WL" ]; then
+    _wi_tmp=$(mktemp "$DATA/.whitelist-init.XXXXXXXX") || return 1
+    if ! mv -fT "$_wi_tmp" "$WL"; then rm -f "$_wi_tmp"; return 1; fi
+  fi
+}
 # 白名单初始化（修正 v3.9.3~v3.9.4 标记法的反作用：升级时会把用户已有白名单整个覆盖成默认）：
 #   - 已有内容 → 用户数据，绝不覆盖，只补建标记
 #   - 空文件 + 无标记 → 旧版遗留的空文件，铺默认值
 #   - 空文件 + 有标记 → 用户主动清空，尊重，不补
-if [ -s "$WL" ]; then
-  [ -f "$DATA/whitelist.init" ] || : > "$DATA/whitelist.init"
-elif [ ! -f "$DATA/whitelist.init" ] && [ -f "$MODDIR/rules/whitelist.default" ]; then
-  cp -f "$MODDIR/rules/whitelist.default" "$WL" 2>/dev/null
-  : > "$DATA/whitelist.init"
+if [ "$1" = whitelist_init ]; then
+  build_lock || exit 1
+  wl_init_locked || { echo '白名单初始化失败，请人工核查' >&2; exit 1; }
+  build_unlock || exit 1
+  exit 0
 fi
-touch "$WL" "$BL"
+if wl_pending; then
+  : # 状态查询仍可用；保存和生成规则会在持锁后拒绝未完成事务。
+elif [ ! -f "$WL" ] || [ -L "$WL" ] || [ ! -f "$DATA/whitelist.init" ] || [ -L "$DATA/whitelist.init" ]; then
+  build_lock || exit 1
+  wl_init_locked || { echo '白名单初始化失败，请人工核查' >&2; exit 1; }
+  build_unlock || exit 1
+fi
+touch "$BL"
 # 强制拦截清单同理：首次安装（或用户删掉后）自动铺默认值，
 # 否则 XSOF 那 4 个和 10007 冲突的域名会被默认白名单放行，监控拦截失效。
 if [ ! -f "$DATA/force_block.txt" ] && [ -f "$MODDIR/rules/force_block.default" ]; then
@@ -297,11 +336,11 @@ norm() {
 
 # 白名单文本 → 规范化后的条目（每行一个：普通域名，或 *.example.com 这种通配），build 和 wl_save 共用
 wlnorm() {
-  tr -d '\r' < "$1" | $AWK '{ gsub(/^[ \t]+/,""); gsub(/[ \t]+$/,"")
+  $AWK '{ gsub(/\r/,""); gsub(/^[ \t]+/,""); gsub(/[ \t]+$/,"")
     if ($0=="" || $0 ~ /^#/) next
     d=tolower($0)
     if (d ~ /^\*\.[a-z0-9_.-]+$/) { print d; next }
-    if (d ~ /^[a-z0-9_.-]+\.[a-z0-9-]+$/) print d }'
+    if (d ~ /^[a-z0-9_.-]+\.[a-z0-9-]+$/) print d }' "$1"
 }
 
 TLSK=; WK=
@@ -483,24 +522,9 @@ mount_now() {
 # 临时文件（$DATA/build.*），互相覆盖 —— 规则翻倍、或缺文件后半途而废。
 # 后来的等前一个结束（最多约 60 秒）。不能凭 PID 或空记录猜测锁已失效：
 # 创建者可能正好被暂停，检查后删除还会误删新持有者的锁。
-build_lock() {
-  _bl=$DATA/build.lock; _i=0
-  while ! mkdir "$_bl" 2>/dev/null; do
-    _i=$((_i+1)); [ "$_i" -ge 120 ] && { echo "build-lock-timeout: 重建锁被占用或异常退出后遗留，请人工核查" >&2; return 1; }
-    sleep 0.5 2>/dev/null || sleep 1
-  done
-  echo $$ > "$_bl/pid" 2>/dev/null || { rm -f "$_bl/pid"; rmdir "$_bl" 2>/dev/null; return 1; }
-  BUILD_LOCKED=1
-}
-build_unlock() {
-  [ "$BUILD_LOCKED" = 1 ] || return 0
-  [ "$(cat "$DATA/build.lock/pid" 2>/dev/null)" = "$$" ] || return 1
-  rm -f "$DATA/build.lock/pid" && rmdir "$DATA/build.lock" 2>/dev/null || return 1
-  BUILD_LOCKED=0
-}
-
 build() {
   build_lock || return 1
+  wl_pending && { echo '白名单事务未完成，拒绝生成规则，请人工核查' >&2; build_unlock; return 1; }
   # 白名单初始化统一在脚本入口做（含「不覆盖用户内容」的保护），这里不再重复补
   # 10007 官方的例外域名作为「独立白名单层」，不写进用户 wl.txt，
   # 这样用户在界面清空白名单不会被强制恢复。是否生效跟着 ling10007 源走。
@@ -668,32 +692,33 @@ build() {
     # 手动层 = 当前 wl.txt 里、不在模块默认白名单中的条目（用户自己加的，或老版本留下的）
     # 默认层 = 模块默认白名单 + 规则源 @@ 例外 + 10007 例外
     # 两层只管普通规则；强制拦截名单见下面第 3 步
-    wlnorm "$WL" | sort -u > $t.wl.all
+    wlnorm "$WL" > "$t.wl.raw" && sort -u "$t.wl.raw" > "$t.wl.all" || { echo '白名单读取或规范化失败，未发布规则' >&2; build_unlock; return 1; }
     # 自动推导层 = 当前白名单 - 默认白名单
     if [ -f "$MODDIR/rules/whitelist.default" ]; then
-      wlnorm "$MODDIR/rules/whitelist.default" | sort -u > $t.wl.def
-      $AWK 'NR==FNR{d[$1]=1;next} !($1 in d)' $t.wl.def $t.wl.all > $t.wl.auto
+      wlnorm "$MODDIR/rules/whitelist.default" > "$t.wl.raw" && sort -u "$t.wl.raw" > "$t.wl.def" &&
+        $AWK 'NR==FNR{d[$1]=1;next} !($1 in d)' "$t.wl.def" "$t.wl.all" > "$t.wl.auto" || { echo '默认白名单处理失败，未发布规则' >&2; build_unlock; return 1; }
     else
-      cp $t.wl.all $t.wl.auto
-      : > $t.wl.def
+      cp "$t.wl.all" "$t.wl.auto" && : > "$t.wl.def" || { build_unlock; return 1; }
     fi
     # v3.9.24 起不再并上 whitelist.user.txt：它是旧版界面「保存白名单」时把文本框全文
     # （含全部默认域名）原样存下来的一份，并不代表用户手动加过什么
-    sort -u $t.wl.auto > $t.wl.manual; rm -f $t.wl.auto
+    sort -u "$t.wl.auto" > "$t.wl.manual" || { build_unlock; return 1; }; rm -f "$t.wl.auto"
     # 用户明确从文本框删除的默认条目不再自动放行；后续新增默认域名仍可兼容老用户。
     if [ -s "$DATA/whitelist.default.disabled" ]; then
-      wlnorm "$DATA/whitelist.default.disabled" | sort -u > "$t.wl.disabled"
+      wlnorm "$DATA/whitelist.default.disabled" > "$t.wl.raw" && sort -u "$t.wl.raw" > "$t.wl.disabled" || { echo '默认白名单状态读取失败，未发布规则' >&2; build_unlock; return 1; }
       if [ -s "$t.wl.disabled" ]; then
-        $AWK 'NR==FNR{d[$1]=1;next} !($1 in d)' "$t.wl.disabled" "$t.wl.def" > "$t.wl.def2" && mv "$t.wl.def2" "$t.wl.def"
+        $AWK 'NR==FNR{d[$1]=1;next} !($1 in d)' "$t.wl.disabled" "$t.wl.def" > "$t.wl.def2" && mv "$t.wl.def2" "$t.wl.def" || { build_unlock; return 1; }
       fi
       rm -f "$t.wl.disabled"
     fi
     # 默认层：默认白名单 + 规则源里的 @@ 例外。
     # 注意：10007 的 except 表**不在这里** —— 它只对 ling10007 源自己生效（见上面拼源处），
     # 否则会变成全局豁免，把其他源的广告域名一起放行。
-    { cat $t.wl.def 2>/dev/null; [ -f "$WL.mid" ] && sort -u "$WL.mid"; } | sort -u > $t.wl.default
+    cat "$t.wl.def" > "$t.wl.raw" || { build_unlock; return 1; }
+    if [ -f "$WL.mid" ]; then sort -u "$WL.mid" >> "$t.wl.raw" || { build_unlock; return 1; }; fi
+    sort -u "$t.wl.raw" > "$t.wl.default" || { build_unlock; return 1; }
     # 全量白名单（手动 + 默认），用于「列出哪些域名被放行」
-    cat $t.wl.manual $t.wl.default | sort -u > $t.wl
+    cat "$t.wl.manual" "$t.wl.default" > "$t.wl.raw" && sort -u "$t.wl.raw" > "$t.wl" || { build_unlock; return 1; }
     rm -f "$WL.mid"
 
     # 1) 先用【默认层】过滤：默认白名单里的域名不拦
@@ -705,9 +730,9 @@ build() {
               next }
             { d=$1; if (d in base) next; if (d in wild) next
               t=d; while (sub(/^[^.]+\./,"",t)) { if (t in wild && index(t,".")>0) next }
-              print }' $t.wl.default $t.dom > $t.fin
+              print }' "$t.wl.default" "$t.dom" > "$t.fin" || { build_unlock; return 1; }
     else
-      cp $t.dom $t.fin
+      cp "$t.dom" "$t.fin" || { build_unlock; return 1; }
     fi
 
     # 2) 再用【手动层】过滤一次：白名单里默认名单之外的条目，同样不拦普通规则
@@ -719,7 +744,7 @@ build() {
               next }
             { d=$1; if (d in base) next; if (d in wild) next
               t=d; while (sub(/^[^.]+\./,"",t)) { if (t in wild && index(t,".")>0) next }
-              print }' $t.wl.manual $t.fin > $t.fin3 && mv $t.fin3 $t.fin
+              print }' "$t.wl.manual" "$t.fin" > "$t.fin3" && mv "$t.fin3" "$t.fin" || { build_unlock; return 1; }
     fi
 
     # 3) 强制拦截最后加：优先级高于默认白名单、10007 例外、以及白名单文本框里原有的条目。
@@ -734,12 +759,16 @@ build() {
       if [ -s $t.fb2 ]; then
         # 先把结果里的强制域名全部剔掉，再加回没被用户明确放行的那些
         $AWK 'NR==FNR{f[$1]=1;next} !($1 in f)' $t.fb2 $t.fin > $t.fin3 && mv $t.fin3 $t.fin
-        if wlnorm "$DATA/whitelist.manual.txt" 2>/dev/null | sort -u > $t.wl.user && [ -s $t.wl.user ]; then
+        : > "$t.wl.user" || { build_unlock; return 1; }
+        if [ -e "$DATA/whitelist.manual.txt" ] || [ -L "$DATA/whitelist.manual.txt" ]; then
+          wlnorm "$DATA/whitelist.manual.txt" > "$t.wl.raw" && sort -u "$t.wl.raw" > "$t.wl.user" || { echo '手动白名单读取失败，未发布规则' >&2; build_unlock; return 1; }
+        fi
+        if [ -s "$t.wl.user" ]; then
           # 和白名单过滤同一套判据：域名本身、它的上级域名、*.上级域名 任一在名单里就算放行
           $AWK 'NR==FNR{ m[$1]=1; if ($1 ~ /^\*\./) m[substr($1,3)]=1; next }
                 { d=$1; if (d in m) next
                   t=d; while (sub(/^[^.]+\./,"",t)) { if (t in m && index(t,".")>0) next }
-                  print }' $t.wl.user $t.fb2 > $t.fb3 && mv $t.fb3 $t.fb2
+                  print }' "$t.wl.user" "$t.fb2" > "$t.fb3" && mv "$t.fb3" "$t.fb2" || { build_unlock; return 1; }
         fi
         rm -f $t.wl.user
         cat $t.fin $t.fb2 | sort -u > $t.fin3 && mv $t.fin3 $t.fin
@@ -1234,42 +1263,51 @@ case "$1" in
     # 强制拦截名单只让位给 whitelist.manual.txt 里记下的条目（见 build 第 3 步）。
     # 只记「新内容里有、旧内容里没有的」：老版本沿袭下来的默认域名、文本框里原有的条目
     # 都不算 —— 以前点一次「保存白名单」，整份名单都会被当成手动加的，把强制拦截压掉
-    _tmp=$DATA/.wl.$$
-    printf '%s' "$2" | base64 -d 2>/dev/null > "$_tmp.raw" || { rm -f "$_tmp.raw"; echo "✗ 内容解码失败，没有保存"; exit 1; }
-    wlnorm "$_tmp.raw" | sort -u > "$_tmp.new"
-    : > "$_tmp.old"; [ -f "$WL" ] && wlnorm "$WL" | sort -u > "$_tmp.old"
-    : > "$_tmp.def"; [ -f "$MODDIR/rules/whitelist.default" ] && wlnorm "$MODDIR/rules/whitelist.default" | sort -u > "$_tmp.def"
-    : > "$_tmp.man"; [ -f "$DATA/whitelist.manual.txt" ] && sort -u "$DATA/whitelist.manual.txt" > "$_tmp.man"
-    cp "$_tmp.old" "$_tmp.known"
-    if [ -s "$_tmp.new" ]; then
-      if [ -s "$_tmp.known" ]; then
-        $AWK 'NR==FNR{k[$1]=1;next} !($1 in k)' "$_tmp.known" "$_tmp.new" >> "$_tmp.man"
-      else
-        cat "$_tmp.new" >> "$_tmp.man"
-      fi
+    _ws=$(umask 077; mktemp -d "$DATA/.whitelist-stage.XXXXXXXX") || exit 1
+    wl_stage_cleanup() {
+      rm -f "$_ws/raw" "$_ws/norm" "$_ws/new" "$_ws/old" "$_ws/default" "$_ws/manual" "$_ws/known" "$_ws/disabled" "$_ws/m2" "$_ws/out"
+      rmdir "$_ws" 2>/dev/null
+    }
+    wl_stage_fail() { echo "白名单准备失败，未提交；临时目录 $_ws" >&2; wl_stage_cleanup; exit 1; }
+    printf '%s' "$2" | base64 -d 2>/dev/null > "$_ws/raw" || wl_stage_fail
+    build_lock || wl_stage_fail
+    wl_pending && { echo '白名单事务未完成，请人工核查' >&2; wl_stage_cleanup; exit 1; }
+    wlnorm "$_ws/raw" > "$_ws/norm" && sort -u "$_ws/norm" > "$_ws/new" || wl_stage_fail
+    : > "$_ws/old" && : > "$_ws/default" && : > "$_ws/manual" || wl_stage_fail
+    if [ -e "$WL" ] || [ -L "$WL" ]; then
+      [ -f "$WL" ] && [ ! -L "$WL" ] && wlnorm "$WL" > "$_ws/norm" && sort -u "$_ws/norm" > "$_ws/old" || wl_stage_fail
     fi
-    cat "$_tmp.raw" > "$WL" || { rm -f "$_tmp".*; echo "✗ 白名单写入失败"; exit 1; }
-    # 保存时记下被用户删掉的默认项；不影响将来新增到模块里的默认保护域名。
-    if [ -s "$_tmp.new" ]; then
-      $AWK 'NR==FNR{k[$1]=1;next} !($1 in k)' "$_tmp.new" "$_tmp.def" > "$_tmp.disabled"
+    if [ -e "$MODDIR/rules/whitelist.default" ] || [ -L "$MODDIR/rules/whitelist.default" ]; then
+      [ -f "$MODDIR/rules/whitelist.default" ] && wlnorm "$MODDIR/rules/whitelist.default" > "$_ws/norm" && sort -u "$_ws/norm" > "$_ws/default" || wl_stage_fail
+    fi
+    if [ -e "$DATA/whitelist.manual.txt" ] || [ -L "$DATA/whitelist.manual.txt" ]; then
+      [ -f "$DATA/whitelist.manual.txt" ] && [ ! -L "$DATA/whitelist.manual.txt" ] && sort -u "$DATA/whitelist.manual.txt" > "$_ws/manual" || wl_stage_fail
+    fi
+    cp "$_ws/old" "$_ws/known" || wl_stage_fail
+    if [ -s "$_ws/new" ]; then
+      if [ -s "$_ws/known" ]; then
+        $AWK 'NR==FNR{k[$1]=1;next} !($1 in k)' "$_ws/known" "$_ws/new" >> "$_ws/manual" || wl_stage_fail
+      else cat "$_ws/new" >> "$_ws/manual" || wl_stage_fail; fi
+      $AWK 'NR==FNR{k[$1]=1;next} !($1 in k)' "$_ws/new" "$_ws/default" > "$_ws/disabled" || wl_stage_fail
+    else cp "$_ws/default" "$_ws/disabled" || wl_stage_fail; fi
+    sort -u "$_ws/manual" > "$_ws/m2" || wl_stage_fail
+    if [ -s "$_ws/new" ]; then
+      $AWK 'NR==FNR{k[$1]=1;next} ($1 in k)' "$_ws/new" "$_ws/m2" > "$_ws/out" || wl_stage_fail
+    else : > "$_ws/out" || wl_stage_fail; fi
+    [ -r "$MODDIR/scripts/whitelist_txn.sh" ] || wl_stage_fail
+    . "$MODDIR/scripts/whitelist_txn.sh" || wl_stage_fail
+    if ! wl_txn_commit "$_ws/raw" "$_ws/disabled" "$_ws/out"; then
+      echo "白名单事务结果未确认；保留现场和输入 $_ws，请人工核查" >&2; exit 1
+    fi
+    wl_stage_cleanup || echo "白名单已提交，但临时目录清理未完成：$_ws" >&2
+    build_unlock || { echo '白名单已提交，但重建锁未释放' >&2; exit 1; }
+    build || { echo '白名单已保存，但规则生成失败' >&2; exit 1; }
+    if [ "${ADB_NO_MOUNT:-0}" = 1 ] || [ -f "$DATA/suspended" ] || [ -f "$DATA/disabled" ]; then
+      echo 'apply-deferred'
     else
-      cp "$_tmp.def" "$_tmp.disabled"
+      _MOUNT_FORCE=1 mount_now || { echo '白名单已保存，但挂载失败' >&2; exit 1; }
+      [ ! -f "$DATA/paused" ] || echo 'apply-deferred'
     fi
-    mv -f "$_tmp.disabled" "$DATA/whitelist.default.disabled" || { rm -f "$_tmp".*; echo "✗ 默认白名单状态写入失败"; exit 1; }
-    # 这是用户的明确选择：之后的初始化不再往里补默认名单（哪怕保存的是空的）
-    : > "$DATA/whitelist.init"
-    # 只留还在白名单里的：用户删掉的条目不再算数
-    sort -u "$_tmp.man" > "$_tmp.m2"
-    if [ -s "$_tmp.new" ]; then
-      $AWK 'NR==FNR{k[$1]=1;next} ($1 in k)' "$_tmp.new" "$_tmp.m2" > "$_tmp.out"
-    else
-      : > "$_tmp.out"
-    fi
-    cat "$_tmp.out" > "$DATA/whitelist.manual.txt"
-    rm -f "$_tmp".*
-    build
-    # 用户关掉了拦截（disabled）时只更新规则文件，不挂载
-    [ -f "$DATA/disabled" ] || _MOUNT_FORCE=1 mount_now
     echo "Rules: $(count_rules)" ;;
   forceblock)
     # forceblock <域名...>：加入强制拦截名单，优先级高于白名单/例外

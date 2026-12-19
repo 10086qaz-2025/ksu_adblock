@@ -143,6 +143,37 @@ case "$1" in
       *) echo "fail:$_r"; exit 1 ;;
     esac ;;
 
+  hide-launcher)
+    _user=$(am get-current-user 2>&1)
+    _rc=$?
+    if [ "$_rc" != 0 ]; then echo 'fail:current-user'; exit 1; fi
+    case "$_user" in ''|*[!0-9]*) echo 'fail:current-user'; exit 1 ;; esac
+    _packages=$(pm list packages --user "$_user" "$PKG" 2>&1)
+    _rc=$?
+    if [ "$_rc" != 0 ]; then echo 'fail:package-query'; exit 1; fi
+    printf '%s\n' "$_packages" | grep -qxF "package:$PKG" || { echo 'fail:not-installed-for-user'; exit 1; }
+    _r=$(pm disable-user --user "$_user" "$PKG/.MainActivity" 2>&1)
+    _rc=$?
+    if [ "$_rc" != 0 ]; then echo "fail:hide-launcher:$_r"; exit 1; fi
+    if printf '%s\n' "$_r" | grep -qxF "Component {$PKG/$PKG.MainActivity} new state: disabled-user" ||
+       printf '%s\n' "$_r" | grep -qxF "Component {$PKG/.MainActivity} new state: disabled-user"; then
+      echo hidden
+    else
+      echo "unknown:hide-launcher:$_r"; exit 1
+    fi ;;
+
+  open-settings)
+    _r=$(am start -a android.settings.ACCESSIBILITY_SETTINGS 2>&1)
+    _rc=$?
+    if [ "$_rc" != 0 ]; then
+      echo "fail:open-settings:$_r"
+      exit 1
+    fi
+    case "$_r" in
+      *Error*|*Exception*|*Permission\ Denial*) echo "fail:open-settings:$_r"; exit 1 ;;
+    esac
+    echo opened ;;
+
   enable)
     is_installed || { echo "notinstalled"; exit 1; }
     _svc=$(service_name)
@@ -236,5 +267,5 @@ case "$1" in
     rm -f "$EXT/skip_off" 2>/dev/null
     echo ok ;;
 
-  *) echo "usage: skipapk.sh install|remove|enable|disable|sync|detect|status|setoff|unsetoff|log" ;;
+  *) echo "usage: skipapk.sh install|remove|hide-launcher|open-settings|enable|disable|sync|detect|status|setoff|unsetoff|log" ;;
 esac

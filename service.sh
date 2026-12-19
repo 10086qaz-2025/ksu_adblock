@@ -133,6 +133,8 @@ fi
       sh "$MODDIR/scripts/skipapk.sh" sync >/dev/null 2>&1
     fi
   fi
+  # 仅隐藏本组件的桌面入口，不禁用无障碍服务；失败时保留错误以便核查。
+  sh "$MODDIR/scripts/skipapk.sh" hide-launcher >> "$DATA/skipapk.hide.log" 2>&1 || :
 ) </dev/null >/dev/null 2>&1 &
 
 # ---- 常驻守护：统一入口 ----

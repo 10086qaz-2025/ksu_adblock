@@ -223,7 +223,7 @@ __XEOF__
 }
 
 xsof_off() {
-  has_pkg com.miui.securitycenter || { echo "本机没有 com.miui.securitycenter（需小米 HyperOS）"; XSOF_NO_PACKAGE=1; return 0; }
+  has_pkg com.miui.securitycenter || { echo "未确认存在小米安全中心，已跳过小米 XSOF 组件；不能据此判断手机品牌"; XSOF_NO_PACKAGE=1; return 0; }
   _sec_dump
   if printf '%s\n' "$_DP" | grep -q 'User [1-9][0-9]*:'; then
     echo "fail=多用户组件原状态无法安全确认"

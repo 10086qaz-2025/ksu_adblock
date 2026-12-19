@@ -6,10 +6,10 @@ _ILOG=$DATA_DIR/install.log
 mkdir -p "$DATA_DIR" 2>/dev/null
 : > "$_ILOG" 2>/dev/null
 ilog() { echo "[$(date '+%F %T')] $*" >> "$_ILOG" 2>/dev/null; }
-ilog "=== 开始安装 v3.9.121 测试版 ==="
+ilog "=== 开始安装 v3.9.122 测试版 ==="
 ilog "MODPATH=$MODPATH KSU=$KSU APATCH=$APATCH MAGISK=$MAGISK_VER"
 ui_print "========================================"
-ui_print " 净网 · 去广告  v3.9.121 测试版"
+ui_print " 净网 · 去广告  v3.9.122 测试版"
 ui_print " 一站式：域名拦截 + 开屏跳过 + 缓存锁定"
 ui_print "        + 系统监控屏蔽 + 组件上传拦截"
 ui_print ""
@@ -50,13 +50,13 @@ fi
 # 默认白名单：只补「从没有过」的情况，绝不覆盖用户已有内容。
 # （v3.9.3~v3.9.4 的标记法有个反作用：升级时会把用户白名单整个换成默认，已修正。
 #   10007 例外不写进这里，build 时作为独立层动态并入，用户界面里的白名单保持干净）
-if [ -s "$DATA_DIR/whitelist.txt" ]; then
-  : > "$DATA_DIR/whitelist.init" 2>/dev/null
-  ui_print "- 保留现有白名单 $(grep -c . "$DATA_DIR/whitelist.txt") 条"
-elif [ ! -f "$DATA_DIR/whitelist.init" ] && [ -f "$MODPATH/rules/whitelist.default" ]; then
-  cp -f "$MODPATH/rules/whitelist.default" "$DATA_DIR/whitelist.txt"
-  : > "$DATA_DIR/whitelist.init"
-  ui_print "- 已写入默认白名单 $(grep -c . "$DATA_DIR/whitelist.txt") 条（含 FCM 推送保护）"
+_wl_init_ok=1
+if ADB_DATA="$DATA_DIR" sh "$MODPATH/scripts/adblock.sh" whitelist_init; then
+  ui_print "- 白名单初始化已检查"
+else
+  _wl_init_ok=0
+  ui_print "! 白名单状态未知或有未完成事务，已保留现场；规则生成可能不可用，请人工核查"
+  ilog "白名单初始化失败或事务未完成；未确认一致性"
 fi
 if [ ! -f "$DATA_DIR/force_block.txt" ] && [ -f "$MODPATH/rules/force_block.default" ]; then
   { grep -vE '^[[:space:]]*#|^[[:space:]]*$' "$MODPATH/rules/force_block.default" > "$DATA_DIR/force_block.txt"; } || \
@@ -106,7 +106,7 @@ if [ "$_has_rules" = "1" ]; then
     # 用户还以为刷写失败（多次反馈「刷模块很慢」）。
     # 改为写一个待重建标记，开机时由 service.sh 在后台跑，安装几秒就结束。
     echo "$_brev" > "$DATA_DIR/rebuild.pending" 2>/dev/null
-    ui_print "- 规则生成逻辑有更新，已排入后台任务（重启后自动完成，安装不再卡住）"
+    ui_print "- 规则生成逻辑有更新，已排入后台任务（重启后尝试生成）"
   else
     ui_print "- 规则生成逻辑未变，无需重建"
   fi
@@ -121,9 +121,9 @@ if [ "$_has_rules" = "1" ]; then
     cp -f "$DATA_DIR/hosts.full" "$MODPATH/system/etc/hosts"
     chmod 644 "$MODPATH/system/etc/hosts" 2>/dev/null
     if [ -f "$DATA_DIR/rebuild.pending" ]; then
-      ui_print "- 已带入现有规则 ${_cnt} 条（重启后会用新逻辑重生成）"
+      ui_print "- 已带入现有规则 ${_cnt} 条（重启后尝试用新逻辑重生成）"
     else
-      ui_print "- 已带入现有规则 ${_cnt} 条，重启后直接生效"
+      ui_print "- 已带入现有规则 ${_cnt} 条；重启后请核查挂载状态"
     fi
   fi
   ui_print "- 升级后如规则未变，无需重新下载"
@@ -131,8 +131,13 @@ else
   ui_print "- 首次安装：生成内置基础规则（离线可用，约 190 条，只需几秒）…"
   # 首装规则少（只有内置 259 条），同步跑完很快，不必延到后台。
   # 真正慢的是「老用户 17 万条 + BUILDREV 变更」那种，已改为开机后台（见上面分支）。
-  ADB_NO_MOUNT=1 sh "$MODPATH/scripts/adblock.sh" rebuild >/dev/null 2>&1 || ilog "rebuild(首装) 失败或超时"
-  ui_print "  · 完成"
+  if ADB_NO_MOUNT=1 sh "$MODPATH/scripts/adblock.sh" rebuild >/dev/null 2>&1; then
+    ui_print "  · 规则文件已生成，实际挂载仍需确认"
+  else
+    _wl_init_ok=0
+    ilog "rebuild(首装) 失败或超时"
+    ui_print "  ! 规则生成未完成，请检查日志；不能视为已生效"
+  fi
   ui_print "- 说明：内置只有基础规则，不含广告大表。"
   ui_print "  请打开 WebUI 点「下载最新规则」联网下载完整规则"
   ui_print "  （约 20 个源，视网络 1~3 分钟，界面会显示进度，请勿退出）"
@@ -143,6 +148,9 @@ if [ "$KSU" = true ] && [ "$APATCH" != true ]; then
 fi
 ui_print "========================================"
 ui_print " 安装完成"
+if [ "$_wl_init_ok" != 1 ]; then
+  ui_print " ! 安装文件已复制，但白名单或规则生成未确认；请先核查再使用"
+fi
 ui_print ""
 ui_print " 下一步（重启后）："
 ui_print "  1. 重启手机（或点模块页的「打开」进 WebUI）"
@@ -173,6 +181,7 @@ fi
 # 备份一份完好的 module.prop：运行期 description 会被重写，写坏时 post-fs-data.sh 用它自愈
 cp -f "$MODPATH/module.prop" "$MODPATH/module.prop.bak" 2>/dev/null || true
 
-ilog "=== 安装结束（成功）==="
+if [ "$_wl_init_ok" = 1 ]; then ilog "=== 安装结束（文件已安装；生效待确认）==="
+else ilog "=== 安装结束（白名单或规则生成未确认）==="; fi
 # 显式成功退出：脚本中间任何一条命令返回非 0 都不该让管理器判定安装失败
 exit 0

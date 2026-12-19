@@ -1,19 +1,29 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const html=fs.readFileSync(require('node:path').join(__dirname,'../webroot/index.html'),'utf8');
-const start=html.indexOf("$('#apkInstall')&&"),end=html.indexOf('// 无障碍开关',start);
-assert(start>=0&&end>start);
-const button={},calls=[],notes=[];let install,sync;
-const ctx=vm.createContext({$:()=>button,APK:'APK',busy:(_b,f)=>f(),apkRefresh:async()=>{},
-  toast:(text,tone)=>notes.push([text,tone]),execR:async cmd=>{
-    calls.push(cmd);return cmd==='APK install'?install:sync;
-  }});
-vm.runInContext(html.slice(start,end),ctx);
+const a=html.indexOf("$('#apkInstall')&&"),b=html.indexOf('// 开关只引导用户进入系统设置',a);
+assert(a>=0&&b>a);
+async function scenario(install,sync,hide){
+  const button={},calls=[],messages=[];let refreshed=0;
+  const c=vm.createContext({$:()=>button,APK:'apk',busy:async (_,fn)=>fn(),
+    execR:async cmd=>{calls.push(cmd);const r=cmd.endsWith(' install')?install:cmd.endsWith(' sync')?sync:hide;if(r instanceof Error)throw r;return r},
+    toast:(text,tone)=>messages.push({text,tone}),apkRefresh:async()=>{refreshed++}});
+  vm.runInContext(html.slice(a,b),c);await button.onclick({currentTarget:button});
+  assert.equal(refreshed,1);return {calls,messages};
+}
 (async()=>{
-  install={code:1,out:'fail:signature-incompatible'};sync={code:0,out:''};
-  await button.onclick({currentTarget:button});
-  assert.deepEqual(calls,['APK install']);assert.match(notes.at(-1)[0],/旧组件已保留/);
-  calls.length=0;notes.length=0;install={code:0,out:'installed'};sync={code:1,out:'sync-fail'};
-  await button.onclick({currentTarget:button});
-  assert.deepEqual(calls,['APK install','APK sync']);assert.match(notes.at(-1)[0],/同步失败/);
-  console.log('组件安装失败与同步状态提示: OK');
+  for(const out of ['installed','already']){
+    const result=await scenario({code:0,out},{code:0},{code:0,out:'hidden'});
+    assert.deepEqual(result.calls,['apk install','apk sync','apk hide-launcher']);
+    assert(!result.messages[0].text.includes('隐藏未确认'));
+  }
+  for(const hide of [{code:1,out:'fail'}, {code:0,out:'unknown'},new Error('lost')]){
+    const result=await scenario({code:0,out:'installed'},{code:0},hide);
+    assert.equal(result.messages[0].text,'组件已安装，桌面图标隐藏未确认');
+  }
+  const badSync=await scenario({code:0,out:'installed'},{code:1},null);
+  assert(!badSync.calls.includes('apk hide-launcher'));
+  assert(badSync.messages[0].text.includes('规则同步失败'));
+  const badInstall=await scenario({code:1,out:'INSTALL_FAILED'},null,null);
+  assert.deepEqual(badInstall.calls,['apk install']);assert(badInstall.messages[0].text.includes('安装失败'));
+  console.log('安装后隐藏桌面入口及错误提示: OK');
 })().catch(e=>{console.error(e);process.exitCode=1});
