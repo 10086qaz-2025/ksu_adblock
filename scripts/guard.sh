@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # 守护管理：开机时由 service.sh 启动；WebUI 保存设置后调用 ensure。
 # 按需启动后台进程（没有用到的功能不运行任何进程），挂掉自动拉起，并执行每日自动更新。
-# 自身每 60 秒醒一次，检查全部使用 shell 内建命令，几乎不耗电。
+# 自身按间隔醒来检查进程，命令行核验使用只读 grep。
 SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
 MODDIR=${SELF%/scripts/*}
 DATA=${ADB_DATA:-/data/adb/ksu_adblock}
@@ -11,19 +11,16 @@ GLOG=$DATA/guard.log
 spawned=0
 
 glog() { echo "$(date '+%m-%d %H:%M:%S') $*" >> "$GLOG"; tail -n 60 "$GLOG" > "$GLOG.t" && cat "$GLOG.t" > "$GLOG"; rm -f "$GLOG.t"; }
-# 进程是否在跑：pid 文件 + 脚本名。纯内建读 /proc，不把僵尸当作存活；
+# 进程是否在跑：pid 文件 + 脚本名。读取 /proc，不把僵尸当作存活；
 # 另外要求这个 pid 确实就是那个脚本 —— 手机重启后 pid 从头分配，上一轮留下的 pid 文件
 # 很容易正好被别的进程占着。只看「活着」会以为守护还在跑，于是不再启动
 #（统计、应用排除、开屏跳过、自动更新、挂载看门狗整轮开机都不工作），升级迁移时还可能对着它发信号。
-# 核实过的「脚本:pid」记在 _VFY 里：守护循环里同一个 pid 只查一次命令行，平时不起额外进程
+# 每次都核实命令行：进程退出后 PID 可能被其他进程复用。
 alive() { # pid 文件 脚本名（如 fgwatch.sh）
   [ -f "$1" ] || return 1; read -r p < "$1" 2>/dev/null; [ -n "$p" ] || return 1
   [ -r "/proc/$p/stat" ] || return 1; read -r st < "/proc/$p/stat" 2>/dev/null; st=${st##*) }; [ "${st%% *}" != Z ] || return 1
-  case "$_VFY" in *"|$2:$p|"*) return 0 ;; esac
   grep -qa -- "/$2" "/proc/$p/cmdline" 2>/dev/null || return 1
-  _VFY="$_VFY|$2:$p|"
 }
-_VFY=
 gd_alive() { alive "$DATA/guard.pid" guard.sh; }
 fg_alive() { alive "$DATA/fgwatch.pid" fgwatch.sh; }
 lr_alive() { alive "$DATA/learn.pid" learn.sh; }

@@ -17,9 +17,9 @@ async function test(){
  await c.applyPreset('lite',button);assert.equal(writes.length,0,'cancel must precede every source write');
  mode='quick';await c.applyPreset('lite',button);assert(writes.length>0);assert(messages.some(([s,t])=>s.includes('更新未完成')&&t==='warn'),'download failure must be reported');
  source='awavenue|0|A|10\nling10007|0|B|10';messages=[];checks=[{code:1,out:'rebuild-failed'}];
- await c.applyPreset('lite',button);assert(messages.some(([s,t])=>s.includes('重建或挂载失败')&&t==='warn'));
+ await c.applyPreset('lite',button);assert(messages.some(([s,t])=>s.includes('重建或挂载未确认')&&t==='warn'));
  messages=[];checks=[{code:0,out:'apply-deferred'}];await c.applyPreset('lite',button);
- assert(messages.some(([s,t])=>s.includes('生效待恢复')&&t==='warn'));
+ assert(messages.some(([s,t])=>s.includes('应用已延后')&&t==='warn'));
  async function rollback(responses){commands=[];messages=[];checks=responses;await button.onclick({currentTarget:button});}
  await rollback([{code:1,out:'没有可恢复的备份'}]);assert.equal(commands.length,1);assert.equal(messages[0][1],'warn');
  await rollback([{code:1,out:'拦截处于禁用状态'}]);assert.equal(commands.length,1);assert.equal(messages[0][1],'warn');

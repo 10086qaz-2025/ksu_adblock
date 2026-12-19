@@ -441,7 +441,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 .ruleitem .sw{width:44px;height:26px}
 .ruleitem .sw i::before{width:20px;height:20px}
 .ruleitem .sw input:checked+i::before{transform:translateX(18px)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.133 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.134 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -1141,7 +1141,7 @@ const adb={
   status:()=>exec(`${SH} status`),sources:async()=>{const r=await execR(`${SH} sources`);if(r.code)throw new Error('读取规则源失败');return r.out},
   sourceSet:async(i,v)=>{invalidateSourceState();try{const r=await execR(`${SH} source_set ${i} ${v}`);if(r.code)throw new Error('规则源设置失败：'+(r.out||'请重试'));return r.out}finally{invalidateSourceState()}},rebuild:()=>exec(`${SH} rebuild`),mount:()=>exec(`${SH} mount`),
   enable:async()=>{const r=await execR(`${SH} enable`);if(r.code)throw new Error(r.out||'启用未完成，请检查状态');return r.out},
-  disable:async()=>{const r=await execR(`${SH} disable`);if(r.code)throw new Error(r.out||'关闭未完成，请检查状态');return r.out},auto:v=>exec(`${SH} auto ${v}`),
+  disable:async()=>{const r=await execR(`${SH} disable`);if(r.code)throw new Error(r.out||'关闭未完成，请检查状态');return r.out},auto:async v=>{const r=await execR(`${SH} auto ${v}`);if(r.code)throw new Error(r.out||'自动更新设置未完成');return r.out},
   update:(mode,id)=>exec(`(nohup sh -c '${SH} update ${mode||''}; r=$?; echo UPDATE_EXIT=$r' > ${DATA}/update-ui-${id}.log 2>&1 </dev/null &)`),
   updateLog:id=>exec(`cat ${DATA}/update-ui-${id}.log 2>/dev/null`),check:d=>exec(`${SH} check ${d}`),brand:async()=>{const r=await execR(`${SH} brand`);if(r.code)throw new Error('品牌检测失败');return r.out},fetch:i=>exec(`${SH} fetch ${i}`,120000),
   get:async n=>{if(n==='wl'){const r=await execR(`cat ${DATA}/whitelist.txt`);if(r.code)throw new Error('读取名单失败');return r.out}
@@ -1174,8 +1174,8 @@ async function refresh(){
   HOMEK=k;
   // 缓存到本地：下次打开先显示这些数字，再后台刷新
   try{localStorage.setItem('ksu_home_cache',JSON.stringify(k))}catch(e){}
-  countUp($('#rules'),k.rules);$('#tEn').checked=k.enabled==='1';$('#tEn').disabled=!['0','1'].includes(k.enabled);
-  if(F.auto&&$('#tAuto')){$('#tAuto').checked=k.auto==='1';$('#tAuto').disabled=!['0','1'].includes(k.auto)}
+  countUp($('#rules'),k.rules);$('#tEn').checked=k.enabled==='1';$('#tEn').disabled=!!$('#tEn').dataset.toggleLock||!['0','1'].includes(k.enabled);
+  if(F.auto&&$('#tAuto')){$('#tAuto').checked=k.auto==='1';$('#tAuto').disabled=!!$('#tAuto').dataset.toggleLock||!['0','1'].includes(k.auto)}
   $('#upd').textContent='上次更新：'+(k.updated==='never'||!k.updated?'从未':k.updated);
   const {active,stale,paused,disabledMounted,label}=homeStatusDisplay(k);
   $('#pill').textContent=label;
@@ -1447,9 +1447,11 @@ async function applyPreset(k,btn){const p=PRESETS[k];
     if(missing.length===0){
       let r;try{r=await execR(`${SH} rebuild`,120000)}catch(e){toast('规则源已保存，重建结果未知，请检查后再操作','warn');return}
       try{await refresh();await loadSources()}catch(e){}
-      if(r.code){toast('规则源已保存，但重建或挂载失败，请检查状态','warn');return}
-      if(r.out.includes('apply-deferred')){toast('规则源已保存；当前暂停或关闭，生效待恢复','warn');return}
-      toast('已切换到「'+p.name+'」（规则已就绪）');return
+      const out=r.out||'';
+      if(r.code||out.includes('✗')){toast('规则源已保存，但重建或挂载未确认，请检查状态','warn');return}
+      if(out.includes('apply-deferred')){toast('规则源已保存；应用已延后，恢复后请核查规则','warn');return}
+      if(!/^Rules:\s*\d+\s*$/m.test(out)){toast('规则源已保存，但重建结果未确认，请检查状态','warn');return}
+      toast('已切换到「'+p.name+'」（规则已生成，实际应用请核查）','warn');return
     }
     await runUpdate(btn,mode)})}
 async function applyBrand(btn){
@@ -1467,11 +1469,13 @@ async function applyBrand(btn){
     toast('无法确认品牌源状态，未修改；请稍后重试','warn');return;
   }
   const on=matches[0][1]==='1';
-  const apply=async(command)=>{
+  const apply=async(command,proof)=>{
     try{
       const r=await execR(command,120000);
-      if(r.code)throw new Error(r.out||'命令失败');
-      return r.out;
+      const out=r.out||'';
+      if(r.code||out.includes('✗'))throw new Error('命令未确认成功');
+      if(!out.includes('apply-deferred')&&!proof.test(out))throw new Error('规则生成结果未确认');
+      return out;
     }catch(e){
       toast('品牌源开关已保存，但规则未确认生效：'+((e&&e.message)||e)+'。请检查规则来源后重新生成；缺少规则时先下载最新规则。','warn');
       return null;
@@ -1479,19 +1483,19 @@ async function applyBrand(btn){
   };
   if(on){
     await adb.sourceSet(id,0);
-    const out=await apply(`${SH} rebuild`);
-    await refresh();await loadSources();
-    if(out!==null)toast(out.includes('apply-deferred')?'开关已关闭，当前暂停或禁用，恢复后需确认规则生效':'已关闭'+(SRC[id]||'品牌规则'),out.includes('apply-deferred')?'warn':'ok');
+    const out=await apply(`${SH} rebuild`,/^Rules:\s*\d+\s*$/m);
+    try{await refresh();await loadSources()}catch(e){}
+    if(out!==null)toast(out.includes('apply-deferred')?'品牌源开关已关闭；应用已延后，恢复后需核查':'品牌源开关已关闭，规则已生成；实际应用请核查','warn');
     return;
   }
   {
     await adb.sourceSet(id,1);
     // 只动这一个源：已下载过就直接生效，没下载过也只下这一个，不再问全量/快速
-    const out=await apply(`${SH} fetch ${id}`);
-    await refresh();await loadSources();
+    const out=await apply(`${SH} fetch ${id}`,/^当前规则数：\s*\d+\s*$/m);
+    try{await refresh();await loadSources()}catch(e){}
     if(out!==null){
       const line=out.split('\n').filter(x=>x.indexOf('当前规则数')===0).pop();
-      toast(out.includes('apply-deferred')?'开关已启用，当前暂停或禁用，恢复后需确认规则生效':'已启用'+(SRC[id]||'品牌规则')+'（'+(line||'完成')+'）',out.includes('apply-deferred')?'warn':'ok');
+      toast(out.includes('apply-deferred')?'品牌源开关已启用；应用已延后，恢复后需核查':'品牌源开关已启用，规则已生成（'+line+'）；实际应用请核查','warn');
     }
     else{
       // 记住这次未完成下载的品牌源，供首页「一键修复」重试；不改变源开关。
@@ -1556,36 +1560,48 @@ $('#src').addEventListener('change',async e=>{const i=e.target;if(!i.dataset||!i
     if(_needDl){
       const rr=await execR(`${SH} fetch ${i.dataset.id}`,120000),out=(rr.out||'').trim();
       await loadSources();await refresh();
-      toast(rr.code||out.includes('✗')?'开关已保存，但下载或应用未完成，请检查状态':out.includes('apply-deferred')?'规则已生成；当前暂停或禁用，生效待确认':'规则已生成；实际挂载和联网状态仍需确认','warn');
+      toast(rr.code||out.includes('✗')?'开关已保存，但下载或应用未确认，请检查状态':out.includes('apply-deferred')?'开关已保存；应用已延后，恢复后请核查规则':!/^当前规则数：\s*\d+\s*$/m.test(out)?'开关已保存，但下载或规则生成未确认，请检查状态':'规则已生成；实际挂载和联网状态仍需确认','warn');
     }else{
       const rr=await execR(`${SH} rebuild`,120000);
-      if(__toastSeq===_seq)toast(rr.code?'开关已保存，但规则生成或应用未完成，请检查状态':rr.out.includes('apply-deferred')?'开关已保存；当前暂停或禁用，生效待确认':'开关已保存并生成规则；实际挂载和联网状态仍需确认','warn');
+      const out=rr.out||'';
+      if(__toastSeq===_seq)toast(rr.code||out.includes('✗')?'开关已保存，但规则生成或应用未确认，请检查状态':out.includes('apply-deferred')?'开关已保存；应用已延后，恢复后请核查规则':!/^Rules:\s*\d+\s*$/m.test(out)?'开关已保存，但规则生成未确认，请检查状态':'开关已保存并生成规则；实际挂载和联网状态仍需确认','warn');
     }
   }catch(x){toast(sourceSaved?'开关已保存，但后续结果未知，请检查状态':'规则源设置结果未知，请刷新核查','warn')}
   finally{pillOff()}
   try{await refresh();await loadSources()}catch(x){}});
 $('#tEn').addEventListener('change',async e=>{const t=e.target;
+  if(t.dataset.toggleLock)return;
   const on=t.checked;
-  if(!await ask(on?'启用广告拦截？\n\n会尝试应用当前规则；如挂载归属不明将停止并提示。':'关闭广告拦截？\n\n为保护其他模块，无法确认挂载归属时不会自动卸载，关闭可能失败。')){t.checked=!on;return}
-  t.disabled=true;
+  t.dataset.toggleLock='1';t.disabled=true;
+  if(!await ask(on?'启用广告拦截？\n\n会尝试应用当前规则；如挂载归属不明将停止并提示。':'关闭广告拦截？\n\n为保护其他模块，无法确认挂载归属时不会自动卸载，关闭可能失败。')){t.checked=!on;delete t.dataset.toggleLock;t.disabled=false;return}
   // enable/disable 内部都要 build 全量规则（17 万条），几秒到几十秒；
   // 以前这段时间界面毫无反应（用户反馈「点了开关没提醒」）
   pillOn(on?'正在启用拦截并生成规则…':'正在检查并关闭拦截…');
   await paint();
-  const _s2=__toastSeq;
   try{
     const r=(await (on?adb.enable():adb.disable())).trim();
-    if(r.includes('apply-deferred'))toast('开关已保存，当前暂停，恢复后请确认规则生效','warn');
-    else if(on&&r.includes('fail')){toast('启用未确认，请检查状态','bad');t.checked=false}
-    else if(__toastSeq===_s2)toast(on?'已启用拦截':'已关闭拦截',on?'ok':'warn');
-  }catch(x){toast('操作失败：'+(x.message||x),'bad');t.checked=!on}
-  finally{pillOff()}
-  t.disabled=false;try{await refresh()}catch(x){}});
+    try{
+      await refresh();
+      if(HOMEK.enabled!==(on?'1':'0')||r.includes('fail'))throw new Error('状态不一致');
+      delete t.dataset.toggleLock;t.disabled=false;
+      toast(r.includes('apply-deferred')?'开关已保存，当前暂停，恢复后请确认规则生效':'开关状态已确认；实际挂载和拦截状态请核查','warn');
+    }catch(x){t.disabled=true;toast('操作后状态未确认，请稍后重新打开页面核查','warn')}
+  }catch(x){t.disabled=true;toast('操作结果未知，可能已执行；请稍后重新打开页面核查','warn')}
+  finally{pillOff()}});
 if(F.auto&&$('#tAuto'))$('#tAuto').addEventListener('change',async e=>{
+  if(e.target.dataset.toggleLock)return;
   const t=e.target, on=t.checked;
-  if(!await ask((on?'开启':'关闭')+'每日自动更新？\n\n'+(on?'每天联网重新下载一次规则（约 1~3 分钟，后台进行）。':'关闭后规则不再自动更新，需要手动点「下载最新规则」。'))){t.checked=!on;return}
-  try{await adb.auto(on?1:0);toast(on?'已开启每日自动更新':'已关闭自动更新','ok')}
-  catch(x){t.checked=!on;toast('操作失败','bad')}});
+  t.dataset.toggleLock='1';t.disabled=true;
+  if(!await ask((on?'开启':'关闭')+'每日自动更新？\n\n'+(on?'每天联网重新下载一次规则（约 1~3 分钟，后台进行）。':'关闭后规则不再自动更新，需要手动点「下载最新规则」。'))){t.checked=!on;delete t.dataset.toggleLock;t.disabled=false;return}
+  try{
+    await adb.auto(on?1:0);
+    try{
+      await refresh();
+      if(HOMEK.auto!==(on?'1':'0'))throw new Error('状态不一致');
+      delete t.dataset.toggleLock;t.disabled=false;
+      toast(on?'已确认开启每日自动更新':'已确认关闭自动更新','ok');
+    }catch(x){t.disabled=true;toast('操作后状态未确认，请稍后重新打开页面核查','warn')}
+  }catch(x){t.disabled=true;toast('操作结果未知，可能已执行；请稍后重新打开页面核查','warn')}});
 // 临时暂停：银行/游戏反作弊检测到 hosts 挂载打不开时，一键暂停并自动恢复
 async function suspendStatus(){
   const r=await execR(`${SH} suspend-status`,20000),k=kv(r.out);
@@ -2161,10 +2177,23 @@ $('#tAutoLearn').addEventListener('change',async e=>{
   catch(x){t.checked=!on;toast('操作失败','bad')}});
 async function runScan(){
   const log=$('#mlog');log.hidden=false;log.textContent='正在开始…';
-  await exec(`: > ${DATA}/learn.log; (${LS} scanall > ${DATA}/learn.log 2>&1 </dev/null &)`);
-  for(let i=0;i<360;i++){await sleep(1500);const t=await exec(`cat ${DATA}/learn.log`);
-    if(t!==log.textContent){log.textContent=t;log.scrollTop=log.scrollHeight}if(t.includes('DONE'))break}
-  await loadCands();await monStatus();await refresh();toast('扫描完成');
+  let completed=false;
+  try{
+    await exec(`: > ${DATA}/learn.log; (${LS} scanall > ${DATA}/learn.log 2>&1 </dev/null &)`);
+    for(let i=0;i<360;i++){await sleep(1500);const t=await exec(`cat ${DATA}/learn.log`);
+      if(t!==log.textContent){log.textContent=t;log.scrollTop=log.scrollHeight}
+      if(/^DONE\s*$/m.test(t)){completed=true;break}}
+  }catch(e){
+    log.textContent+='\n扫描结果未知；任务可能仍在运行，请检查状态后再操作。';
+    toast('扫描结果未知，任务可能仍在运行','warn');return;
+  }
+  if(!completed){
+    log.textContent+='\n未收到完成标记；任务可能仍在运行，请检查状态后再操作。';
+    toast('扫描结果未知，未收到完成标记','warn');return;
+  }
+  try{await loadCands();await monStatus();await refresh()}
+  catch(e){toast('日志出现完成标记，但状态读取失败，请检查','warn');return}
+  toast('日志出现完成标记；本次结果及实际拦截仍需核查','warn');
 }
 $('#sMon').onclick=e=>busy(e.currentTarget,async()=>{
   if(!APP_SETS_READY){toast('应用列表仍在加载，请稍后重试','warn');return}
@@ -3044,9 +3073,6 @@ async function loadSplash(){
   SPL_SHOW=8;
   paintSplash();
 }
-document.addEventListener('click',e=>{
-  if(e.target&&e.target.id==='splMore'){SPL_SHOW+=16;paintSplash()}
-});
 $('#splist').addEventListener('click',async e=>{
   if(e.target&&e.target.id==='splMore'){SPL_SHOW+=16;paintSplash();return}
   const b=e.target;if(!b.dataset||!b.dataset.p||b.dataset.st==='未安装')return;

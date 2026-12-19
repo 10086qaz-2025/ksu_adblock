@@ -32,7 +32,12 @@ if [ -f "$DATA/rebuild.pending" ]; then
   _cnt0=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _cnt0=${_cnt0:-0}
   if [ "$_cnt0" -lt 10 ]; then
     # 副本是空的：这一步同步做，因为挂载要等它。已下载过源的话十几秒内完成。
-    if ( ADB_NO_MOUNT=1 sh "$MODDIR/scripts/adblock.sh" rebuild ) >/dev/null 2>&1; then _REBUILD_OK=1; fi
+    if ( ADB_NO_MOUNT=1 sh "$MODDIR/scripts/adblock.sh" rebuild ) >/dev/null 2>&1; then
+      _REBUILD_OK=1
+    else
+      # 本次已失败，不在下面的空副本兜底中立即重复同步重建。
+      _REBUILD_FAILED=1
+    fi
     _cnt1=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _cnt1=${_cnt1:-0}
   else
     # 重建完成后才尝试挂载，避免先挂旧 inode 导致新规则无法安全替换。
@@ -69,7 +74,7 @@ if [ "${_SKIP_MOUNT:-0}" != 1 ]; then
     # 用户看到的就是「每次更新模块规则都变 0，必须一键修复」。
     _mt=$(grep -c '^0\.0\.0\.0' "$MODDIR/system/etc/hosts" 2>/dev/null); _mt=${_mt:-0}
     _hf=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _hf=${_hf:-0}
-    if [ "$_mt" -lt 10 ] && [ "$_hf" -lt 10 ]; then
+    if [ "$_mt" -lt 10 ] && [ "$_hf" -lt 10 ] && [ "${_REBUILD_FAILED:-0}" != 1 ]; then
       if ( ADB_NO_MOUNT=1 sh "$MODDIR/scripts/adblock.sh" rebuild ) >/dev/null 2>&1; then _REBUILD_OK=1; fi
       _hf=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _hf=${_hf:-0}
       _cnt1=$_hf

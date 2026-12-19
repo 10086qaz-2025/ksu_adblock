@@ -4,7 +4,7 @@ const a=html.indexOf('async function refresh(){'),b=html.indexOf('  // 顺便检
 let response={code:1,out:''},saved=0;const nodes={};
 const c=vm.createContext({SH:'adblock',HOMEK:{rules:'old'},F:{auto:true,warn:'warning'},
   execR:async()=>response,kv:s=>Object.fromEntries(s.split('\n').filter(x=>x.includes('=')).map(x=>x.split('='))),
-  localStorage:{setItem(){saved++}},$:s=>nodes[s]||(nodes[s]={style:{}}),countUp(){},
+  localStorage:{setItem(){saved++}},$:s=>nodes[s]||(nodes[s]={style:{},dataset:{}}),countUp(){},
   homeStatusDisplay:()=>({active:false,stale:false,paused:false,disabledMounted:false,label:'状态待确认'})});
 vm.runInContext(html.slice(a,b)+'\n}',c);
 (async()=>{
@@ -12,5 +12,9 @@ vm.runInContext(html.slice(a,b)+'\n}',c);
   response={code:0,out:'enabled=1\nrules=100\n'};await assert.rejects(c.refresh(),/不完整/);assert.equal(saved,0);
   response={code:0,out:'enabled=1\nrules=100\nlive=90\nmounted=1\npaused=0\nsuspended=0\n'};
   await c.refresh();assert.equal(saved,1);
+  response.out+='auto=1\n';nodes['#tEn'].dataset.toggleLock='1';nodes['#tAuto'].dataset.toggleLock='1';
+  await c.refresh();assert.equal(nodes['#tEn'].disabled,true);assert.equal(nodes['#tAuto'].disabled,true);
+  delete nodes['#tEn'].dataset.toggleLock;delete nodes['#tAuto'].dataset.toggleLock;
+  await c.refresh();assert.equal(nodes['#tEn'].disabled,false);assert.equal(nodes['#tAuto'].disabled,false);
   console.log('home refresh validation: OK');
 })().catch(e=>{console.error(e);process.exitCode=1});
