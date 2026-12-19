@@ -9,10 +9,11 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 async function test(){
   let rejectList=false,releaseStatus;
   const calls=[],dom={
-    '#srcSwitch':{},'#srcHint':{},'#ruleSourceStatus':{},'#ruleList':{innerHTML:''}
+    '#srcSwitch':{},'#srcHint':{},'#ruleSourceStatus':{},'#ruleList':{innerHTML:''},
+    '#ruleFold':{open:true,addEventListener(){}}
   };
   const context=vm.createContext({
-    $:s=>dom[s],esc:s=>String(s),SR:'skiprules',window:{},
+    $:s=>dom[s],esc:s=>String(s),SR:'skiprules',window:{},curTab:'apps',document:{hidden:false},
     execR:async cmd=>{
       calls.push(cmd);
       if(cmd==='skiprules list'){
@@ -51,6 +52,8 @@ async function test(){
   rejectList=true;context.window.__tabHooks.apps();await tick();await tick();
   assert(dom['#srcHint'].textContent.includes('读取失败'));
   assert(dom['#ruleList'].innerHTML.includes('data-rid="r1"'),'失败保留旧内容');
+  for(let i=0;i<5;i++)await tick();
+  releaseStatus();await context.window.__appsJobsRunning;
   rejectList=false;context.window.__tabHooks.apps();
   for(let i=0;i<5;i++)await tick();
   assert.equal(calls.slice(before).filter(x=>x==='skiprules list').length,2);
@@ -63,23 +66,25 @@ async function test(){
   assert(start>=0&&end>start);
   const pending=new Promise(()=>{}),bootCalls=[];
   const boot=vm.createContext({
-    window:{},curTab:'home',HOMEK:{},F:{init:async()=>{}},
+    window:{},document:{hidden:false},curTab:'home',HOMEK:{},F:{init:async()=>{}},
     pillOn(){},pillOff(){},paint:async()=>{},refresh:()=>{bootCalls.push('refresh');return pending},
     loadStats:async()=>{},$:(s)=>s==='#skel'?null:{},
     loadSkipRules:async()=>{bootCalls.push('rules');if(bootCalls.filter(x=>x==='rules').length===1)throw Error('reject')},
     apkRefresh:async()=>bootCalls.push('apk'),loadApps(){},sleep:async()=>{},
     monStatus:async()=>{},loadCands:async()=>{},skipStatus:async()=>{},splashStatus:async()=>{},
     observeStatus:async()=>{},loadObserve:async()=>{},sysStatus:async()=>{},impStatus:async()=>{},
-    plStatus:async()=>{},fwStatus:async()=>{},loadPlExc:async()=>{},loadPathlock:async()=>{},setTimeout
+    plStatus:async()=>{},fwStatus:async()=>{},loadPlExc:async()=>{},loadPathlock:async()=>{},suspendStatus:async()=>{},
+    setTimeout:(fn,ms)=>{if(ms===0)queueMicrotask(fn);return 1}
   });
   vm.runInContext(html.slice(start,end),boot);
   for(let i=0;i<3;i++)await tick();
   assert(bootCalls.includes('refresh'));
   assert.equal(typeof boot.window.__tabHooks.apps,'function','首页 refresh 未返回时已注册');
-  boot.window.__tabHooks.apps();for(let i=0;i<3;i++)await tick();
-  assert(bootCalls.includes('apk'));
+  boot.curTab='apps';boot.window.__tabHooks.apps();for(let i=0;i<3;i++)await tick();
+  assert(bootCalls.includes('apk'),'规则任务失败不应阻止其他状态加载');
   boot.window.__tabHooks.apps();for(let i=0;i<3;i++)await tick();
   assert.equal(bootCalls.filter(x=>x==='rules').length,2,'首页挂起时失败可回页重试');
+  assert(bootCalls.includes('apk'),'规则重试成功后继续加载');
   console.log('规则优先加载、失败重试与只读调度: OK');
 }
 test().catch(e=>{console.error(e);process.exitCode=1});

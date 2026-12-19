@@ -63,7 +63,7 @@ fi
 p ""
 p "【1】hosts 拦截"
 if [ -f /system/etc/hosts ] && [ -r /system/etc/hosts ]; then
-  n=$(grep -c '^0\.0\.0\.0' /system/etc/hosts 2>/dev/null); n=${n:-0}
+  n=$_live
   mark=$(head -n1 /system/etc/hosts 2>/dev/null)
   # 判断「挂没挂上」看首行标记 + 规则数，不按 1000 条的硬阈值：
   # 首次安装只有基础规则（259 条）也是真的挂上了，报红叉会把新用户吓到
@@ -93,13 +93,40 @@ fi
 p ""
 p "【2】hosts 规则内容抽样（非实际 DNS/广告拦截测试）"
 if [ -f /system/etc/hosts ] && [ -r /system/etc/hosts ]; then
-  _mark=$(head -n1 /system/etc/hosts 2>/dev/null)
+  _mark=$mark
   case "$_mark" in
     '# ksu_adblock') p "  · 当前文件带本模块标记；标记和内容不能证明解析器采用该文件。" ;;
     *) p "  $W 当前文件没有本模块标记，以下仅是文件内容，不代表本模块生效。"; warn=$((warn+1)) ;;
   esac
+  # 一次读取 hosts，保留名单顺序、重复项及精确整行匹配；不创建共享临时文件。
+  # awk 失败时回退逐项 grep，不能把检查失败误报为规则不存在。
+  _force=/dev/null
+  [ -r "$DATA/force_block.txt" ] && _force=$DATA/force_block.txt
+  _hits=$($AWK -v force="$_force" '
+    BEGIN {
+      n=split("doubleclick.net googleads.g.doubleclick.net c2.gdt.qq.com fraud-detection.engine.miui.com eps.caict.ac.cn obus-dctech-cn.heytapmobi.com", a, " ")
+      while ((rc = (getline line < force)) > 0)
+        if (line ~ /^[a-z0-9.-]+\.[a-z0-9-]+$/) a[++n]=line
+      if (rc < 0) exit 2
+      close(force)
+      a[++n]="api.installer.xiaomi.com"; a[++n]="app-installer-cn.heytapmobi.com"
+      for (i=1; i<=n; i++) wanted["0.0.0.0 " a[i]]=1
+    }
+    $0 in wanted { found[$0]=1 }
+    END { if (rc >= 0) for (i=1; i<=n; i++) print (found["0.0.0.0 " a[i]] ? "1 " : "0 ") a[i] }
+  ' /system/etc/hosts 2>/dev/null) && _batch=1 || _batch=0
+  _has_rule() {
+    if [ "$_batch" = 1 ]; then
+      case "
+$_hits
+" in *"
+1 $1
+"*) return 0 ;; *) return 1 ;; esac
+    fi
+    grep -qxF "0.0.0.0 $1" /system/etc/hosts 2>/dev/null
+  }
   for d in doubleclick.net googleads.g.doubleclick.net c2.gdt.qq.com fraud-detection.engine.miui.com eps.caict.ac.cn obus-dctech-cn.heytapmobi.com; do
-    if grep -qxF "0.0.0.0 $d" /system/etc/hosts 2>/dev/null; then
+    if _has_rule "$d"; then
       p "  · 规则存在：$d"
     else
       p "  · 未找到精确规则：$d"
@@ -108,7 +135,7 @@ if [ -f /system/etc/hosts ] && [ -r /system/etc/hosts ]; then
   if [ -s "$DATA/force_block.txt" ]; then
     p "  · 强制名单仅作内容核对，白名单及规则生成结果可能影响实际内容："
     for d in $(grep -E '^[a-z0-9.-]+\.[a-z0-9-]+$' "$DATA/force_block.txt" 2>/dev/null); do
-      if grep -qxF "0.0.0.0 $d" /system/etc/hosts 2>/dev/null; then
+      if _has_rule "$d"; then
         p "    规则存在：$d"
       else
         p "    未找到精确规则：$d"
@@ -116,7 +143,7 @@ if [ -f /system/etc/hosts ] && [ -r /system/etc/hosts ]; then
     done
   fi
   for d in api.installer.xiaomi.com app-installer-cn.heytapmobi.com; do
-    if grep -qxF "0.0.0.0 $d" /system/etc/hosts 2>/dev/null; then
+    if _has_rule "$d"; then
       p "  $W 当前文件含安装校验域名规则：$d；可能影响安装，请检查配置。"
       warn=$((warn+1))
     else
@@ -339,6 +366,7 @@ fi
 p ""
 p "=========================================="
 p " 结果：正常 $ok 项 · 警告 $warn 项 · 异常 $bad 项"
+p "  统计的是带标记结果，不是功能数量；未开启的可选功能未自动算异常。"
 if [ "$bad" -eq 0 ]; then
   p " $W 未发现标记为异常的项目；警告和未实测项目不能视为功能已生效"
 else

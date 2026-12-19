@@ -847,6 +847,17 @@ build() {
 
 cnt() { n=$(grep -c "$1" "$2" 2>/dev/null); echo ${n:-0}; }
 count_rules() { cnt '^0\.0\.0\.0 ' "$HOSTS"; }
+hosts_match_status() {
+  if [ ! -r /system/etc/hosts ] || [ ! -s "$DATA/hosts.full" ] || [ ! -r "$DATA/hosts.full" ]; then
+    echo hosts_match=unknown; return
+  fi
+  cmp -s /system/etc/hosts "$DATA/hosts.full" 2>/dev/null
+  case "$?" in
+    0) echo hosts_match=1 ;;
+    1) echo hosts_match=0 ;;
+    *) echo hosts_match=unknown ;;
+  esac
+}
 rollback_unsuspend() {
   touch "$DATA/paused" 2>/dev/null
   [ "${_SKIP_LEGACY:-0}" != 1 ] || sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1
@@ -945,7 +956,7 @@ case "$1" in
     echo live=$(cnt '^0\.0\.0\.0 ' /etc/hosts)
     if head -n1 /system/etc/hosts 2>/dev/null | grep -q '^# ksu_adblock'; then echo active=1; else echo active=0; fi
     if grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then echo mounted=1; else echo mounted=0; fi
-    if [ -s "$DATA/hosts.full" ] && cmp -s /system/etc/hosts "$DATA/hosts.full"; then echo hosts_match=1; else echo hosts_match=0; fi
+    hosts_match_status
     echo cap=$(cat $DATA/cap 2>/dev/null || echo 200000)
     echo updated=$(cat $DATA/last_update 2>/dev/null || echo never)
     [ -f $DATA/auto_update ] && echo auto=1 || echo auto=0
@@ -1359,7 +1370,7 @@ case "$1" in
     echo live=$(cnt '^0\.0\.0\.0 ' /etc/hosts)
     if head -n1 /system/etc/hosts 2>/dev/null | grep -q '^# ksu_adblock'; then echo active=1; else echo active=0; fi
     if grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then echo mounted=1; else echo mounted=0; fi
-    if [ -s "$DATA/hosts.full" ] && cmp -s /system/etc/hosts "$DATA/hosts.full"; then echo hosts_match=1; else echo hosts_match=0; fi
+    hosts_match_status
     echo cap=$(cat $DATA/cap 2>/dev/null || echo 200000)
     echo updated=$(cat $DATA/last_update 2>/dev/null || echo never)
     [ -f $DATA/auto_update ] && echo auto=1 || echo auto=0

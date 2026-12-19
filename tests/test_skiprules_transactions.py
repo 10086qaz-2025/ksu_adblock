@@ -54,6 +54,22 @@ class Transactions(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines(), ['r1|旧规则|jtj|1|0'])
 
+    def test_list_order_metadata_is_data_and_counts(self):
+        rules = self.data / 'ruleset'
+        rules.mkdir(parents=True)
+        marker = self.root / 'executed'
+        (rules / 'r2.meta').write_text(f'$(touch {marker})|gkd|0|date\n')
+        (rules / 'r2.txt').write_text('#PAIRv1|pkg|广告|跳过\nplain\npkg|跳过')
+        (rules / 'r10.meta').write_text('中文 名称|jtj|1|date')
+        (rules / 'r10.txt').write_text('no separator\n')
+        (rules / 'r1.meta').write_text('empty|jtj|1|date\n')
+        result = self.run_cmd('list')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            'r1|empty|jtj|1|0', 'r10|中文 名称|jtj|1|0',
+            f'r2|$(touch {marker})|gkd|0|2'])
+        self.assertFalse(marker.exists())
+
     def test_versioned_pair_survives_merge_and_can_be_disabled(self):
         pair = '#PAIRv1|com.jingdong.app.mall|开屏广告|跳过\n'
         result = self.run_cmd('add', 'jtj', 'pair', input=pair)

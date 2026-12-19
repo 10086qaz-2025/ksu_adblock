@@ -79,6 +79,17 @@ class BrandUpgradeTest(unittest.TestCase):
         self.install()
         self.assertEqual((self.data / 'firewall.conf').read_text(), 'default-rule\n')
 
+    def test_install_messages_do_not_promise_mount_or_pause(self):
+        env = dict(os.environ, ADB_DATA=str(self.data), MODPATH=str(self.mod),
+                   KSU='true', APATCH='', MAGISK_VER='')
+        result = subprocess.run(['sh', '-c', 'ui_print() { echo "$*"; }; set_perm() { :; }; '
+                                 'set_perm_recursive() { :; }; . "$MODPATH/customize.sh"'],
+                                env=env, check=True, capture_output=True, text=True)
+        self.assertIn('归属不明的现有挂载可能阻止生效', result.stdout)
+        self.assertIn('自检不能证明实际广告拦截', result.stdout)
+        self.assertIn('未知挂载可能阻止操作', result.stdout)
+        self.assertNotIn('确认 9 项全绿', result.stdout)
+
     def test_firewall_config_created_during_install_is_not_overwritten(self):
         bindir = self.root / 'bin'
         bindir.mkdir()

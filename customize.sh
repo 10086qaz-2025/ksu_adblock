@@ -6,10 +6,10 @@ _ILOG=$DATA_DIR/install.log
 mkdir -p "$DATA_DIR" 2>/dev/null
 : > "$_ILOG" 2>/dev/null
 ilog() { echo "[$(date '+%F %T')] $*" >> "$_ILOG" 2>/dev/null; }
-ilog "=== 开始安装 v3.9.131 测试版 ==="
+ilog "=== 开始安装 v3.9.132 测试版 ==="
 ilog "MODPATH=$MODPATH KSU=$KSU APATCH=$APATCH MAGISK=$MAGISK_VER"
 ui_print "========================================"
-ui_print " 净网 · 去广告  v3.9.131 测试版"
+ui_print " 净网 · 去广告  v3.9.132 测试版"
 ui_print " 一站式：域名拦截 + 开屏跳过 + 缓存锁定"
 ui_print "        + 系统监控屏蔽 + 组件上传拦截"
 ui_print ""
@@ -167,7 +167,7 @@ else
 fi
 if [ "$KSU" = true ] && [ "$APATCH" != true ]; then
   ui_print "- 提示：KernelSU 未启用「元模块」时不自动挂载模块文件；"
-  ui_print "  本模块开机后会自动把 hosts 挂载生效，无需安装元模块"
+  ui_print "  本模块会尝试挂载 hosts；归属不明的现有挂载可能阻止生效"
 fi
 ui_print "========================================"
 ui_print " 安装完成"
@@ -177,12 +177,11 @@ fi
 ui_print ""
 ui_print " 下一步（重启后）："
 ui_print "  1. 重启手机（或点模块页的「打开」进 WebUI）"
-ui_print "  2. WebUI 首页点「下载最新规则」拉完整规则"
-ui_print "     等日志出现 DONE（约 1~3 分钟，别退出）"
-ui_print "  3. 点「一键自检」确认 9 项全绿"
+ui_print "  2. 按需下载规则，已有规则和配置会尽量保留"
+ui_print "  3. 点「一键自检」核查结果与警告；自检不能证明实际广告拦截"
 ui_print ""
 ui_print " 常用功能："
-ui_print "  · 临时暂停：银行/游戏检测挂载时用，到点自动恢复"
+ui_print "  · 临时暂停：尝试暂停并按时恢复；未知挂载可能阻止操作"
 ui_print "  · 应用监控：翻安装包找广告域名，可批量拦截"
   ui_print "  · 开屏跳过/缓存锁定：拦不住的开屏广告用这两层兜底"
 ui_print "  · 无障碍跳过（可选）：想覆盖更久，去「应用」页手动开启，会先问一次"

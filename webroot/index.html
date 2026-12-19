@@ -67,10 +67,10 @@ html[data-skin="aurora"]{--tab-bg:linear-gradient(140deg,rgba(40,44,62,.92),rgba
   --m3-on-primary-container:#16171A; --m3-tonal:#ECEEF2; --m3-on-tonal:#1B1C20;
   --m3-green:#0A8F5B; --m3-error-container:#F9DEDC; --m3-on-error-container:#410E0B;
   --m3-warn-container:#FFF3DF; --m3-on-warn-container:#4A2F00;
-  --m3-card-border:rgba(23,27,34,.05);
+  --m3-card-border:rgba(255,255,255,.82);
   --m3-card-shadow:0 1px 1px rgba(23,27,34,.02),0 6px 16px -8px rgba(23,27,34,.10),0 18px 44px -20px rgba(23,27,34,.14);
-  --card-bg:linear-gradient(155deg,#FFFFFF 0%,#FAFAFB 100%); --card-bd:var(--m3-card-border);
-  --card-sh:var(--m3-card-shadow),inset 0 1px 0 rgba(255,255,255,.9);
+  --card-bg:linear-gradient(145deg,rgba(255,255,255,.88),rgba(247,248,250,.72)); --card-bd:var(--m3-card-border);
+  --card-sh:var(--m3-card-shadow),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(90,96,108,.08);
 }
 @media(prefers-color-scheme:dark){
 :root,html[data-skin="neutral"]{
@@ -87,10 +87,10 @@ html[data-skin="aurora"]{--tab-bg:linear-gradient(140deg,rgba(40,44,62,.92),rgba
   --m3-on-primary-container:#F5F6F8; --m3-tonal:#282A31; --m3-on-tonal:#F5F6F8;
   --m3-green:#9ED5AF; --m3-error-container:#8C1D18; --m3-on-error-container:#F9DEDC;
   --m3-warn-container:#3E2E14; --m3-on-warn-container:#F3C27A;
-  --m3-card-border:rgba(255,255,255,.06);
+  --m3-card-border:rgba(255,255,255,.13);
   --m3-card-shadow:0 1px 1px rgba(0,0,0,.35),0 8px 20px -8px rgba(0,0,0,.55),0 22px 50px -22px rgba(0,0,0,.65);
-  --card-bg:linear-gradient(155deg,#25262C 0%,#1C1D22 100%); --card-bd:var(--m3-card-border);
-  --card-sh:var(--m3-card-shadow),inset 0 1px 0 rgba(255,255,255,.09);
+  --card-bg:linear-gradient(145deg,rgba(55,57,64,.82),rgba(28,29,34,.88)); --card-bd:var(--m3-card-border);
+  --card-sh:var(--m3-card-shadow),inset 0 1px 0 rgba(255,255,255,.16),inset 0 -1px 0 rgba(255,255,255,.025);
 }
 }
 /* ---------- aurora（原配色，保留不动）· 深色 ---------- */
@@ -146,20 +146,18 @@ padding:calc(16px + env(safe-area-inset-top)) 14px calc(48px + env(safe-area-ins
 /* 背景放在独立的固定图层上（不用 background-attachment:fixed，滚动时不重绘） */
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;transform:translateZ(0);
 background:var(--bg1);opacity:1}
-/* 静态光斑与细纹理，无实时模糊；默认和显式中性主题一致。 */
+/* 静态柔光，无实时模糊；默认和显式中性主题一致。 */
 html:is(:not([data-skin]),[data-skin="neutral"]) body::before{
 background:
-  repeating-linear-gradient(115deg,rgba(40,43,50,.018) 0,rgba(40,43,50,.018) 1px,transparent 1px,transparent 7px),
-  radial-gradient(86% 46% at 14% -8%,rgba(255,255,255,.75),transparent 62%),
-  radial-gradient(64% 44% at 96% 8%,rgba(211,219,231,.55),transparent 66%),
-  radial-gradient(90% 52% at 48% 106%,rgba(223,227,235,.5),transparent 64%),
+  radial-gradient(86% 50% at 14% 0%,rgba(255,255,255,.95),transparent 70%),
+  radial-gradient(70% 48% at 96% 18%,rgba(201,205,212,.55),transparent 70%),
+  radial-gradient(90% 55% at 10% 92%,rgba(255,255,255,.65),transparent 70%),
   linear-gradient(160deg,var(--bg1) 0%,var(--bg2) 50%,var(--bg3) 100%);opacity:1}
 @media(prefers-color-scheme:dark){html:is(:not([data-skin]),[data-skin="neutral"]) body::before{
 background:
-  repeating-linear-gradient(115deg,rgba(255,255,255,.018) 0,rgba(255,255,255,.018) 1px,transparent 1px,transparent 7px),
-  radial-gradient(88% 48% at 12% -10%,rgba(148,163,188,.16),transparent 62%),
-  radial-gradient(70% 44% at 96% 12%,rgba(120,132,154,.11),transparent 64%),
-  radial-gradient(96% 56% at 52% 108%,rgba(160,170,186,.08),transparent 66%),
+  radial-gradient(88% 50% at 12% 0%,rgba(190,192,198,.20),transparent 70%),
+  radial-gradient(72% 48% at 96% 22%,rgba(148,150,158,.14),transparent 70%),
+  radial-gradient(96% 55% at 10% 95%,rgba(138,140,148,.11),transparent 70%),
   linear-gradient(160deg,var(--bg1) 0%,var(--bg2) 48%,var(--bg3) 100%);opacity:1}}
 html[data-skin="aurora"] body::before{
 background:radial-gradient(55vmax 55vmax at 8% -8%,var(--b1),transparent 62%),radial-gradient(50vmax 50vmax at 105% 22%,var(--b2),transparent 60%),
@@ -402,26 +400,26 @@ html:is(:not([data-skin]),[data-skin="neutral"]) #bImp{
   box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 2px 7px rgba(0,0,0,.16)
 }
 html:is(:not([data-skin]),[data-skin="neutral"]) button.sec{
-  background:var(--glass2);border-color:var(--edge);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 1px 3px rgba(0,0,0,.06)
+  background:linear-gradient(155deg,rgba(255,255,255,.92),rgba(226,228,233,.75));border-color:rgba(90,96,108,.20);box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 2px 6px rgba(0,0,0,.08)
 }
 html:is(:not([data-skin]),[data-skin="neutral"]) button.sec.on{
   background:var(--ac);border-color:var(--ac);color:var(--on-ac)
 }
 html:is(:not([data-skin]),[data-skin="neutral"]){
-  --tab-bg:linear-gradient(140deg,rgba(255,255,255,.96),rgba(245,245,247,.97));
+  --tab-bg:linear-gradient(140deg,rgba(255,255,255,.94),rgba(232,233,237,.92));
   --tab-bd:rgba(0,0,0,.14);
   --tab-ind:linear-gradient(180deg,#E8E8EB,#DEDEE2);
   --tab-ind-bd:rgba(0,0,0,.12);
 }
 @media(prefers-color-scheme:dark){
   html:is(:not([data-skin]),[data-skin="neutral"]){
-    --tab-bg:linear-gradient(140deg,rgba(38,38,42,.97),rgba(26,26,30,.98));
+    --tab-bg:linear-gradient(140deg,rgba(56,56,61,.95),rgba(27,27,31,.96));
     --tab-bd:rgba(255,255,255,.16);
     --tab-ind:linear-gradient(180deg,#414147,#35353B);
     --tab-ind-bd:rgba(255,255,255,.16);
   }
   html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:checked+i::before{background:#202124}
-  html:is(:not([data-skin]),[data-skin="neutral"]) button.sec{box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 1px 4px rgba(0,0,0,.24)}
+  html:is(:not([data-skin]),[data-skin="neutral"]) button.sec:not(.on){background:linear-gradient(155deg,rgba(89,90,97,.70),rgba(47,48,54,.90));border-color:rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 2px 6px rgba(0,0,0,.24)}
 }
 html:is(:not([data-skin]),[data-skin="neutral"]) #busybar::before{border-top-color:#F4F5F7}
 html:is(:not([data-skin]),[data-skin="neutral"]) :is(button,summary,input,textarea):focus-visible{
@@ -443,7 +441,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 .ruleitem .sw{width:44px;height:26px}
 .ruleitem .sw i::before{width:20px;height:20px}
 .ruleitem .sw input:checked+i::before{transform:translateX(18px)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.131 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.132 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -459,8 +457,8 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 <div class="card">
   <div class="row"><div><div class="big" id="rules">–</div><div class="mut">规则域名数</div></div><span class="pill off" id="pill">…</span></div>
   <div id="skel" class="mut" style="padding:2px 0 4px">正在读取模块状态…（首次打开较慢，之后会用缓存秒开）</div>
-  <div class="row"><span>启用拦截</span><label class="sw"><input type="checkbox" id="tEn"><i></i></label></div>
-  <div class="row"><span>每日自动更新</span><label class="sw"><input type="checkbox" id="tAuto"><i></i></label></div>
+  <div class="row"><span>启用拦截</span><label class="sw"><input type="checkbox" id="tEn" disabled><i></i></label></div>
+  <div class="row"><span>每日自动更新</span><label class="sw"><input type="checkbox" id="tAuto" disabled><i></i></label></div>
   <div class="mut" id="upd" style="margin-top:6px">上次更新：–</div>
 <div class="mut" style="margin:8px 0 4px;line-height:1.6"><b>第一次用：</b>点「下载最新规则」，等日志出现 DONE，再点「一键自检」确认生效。</div>
   <div class="warn" id="warn"></div>
@@ -1162,23 +1160,32 @@ const adb={
 // 后台 refresh() 完成后覆盖。避免「每次打开都要重新加载读取」的空白等待。
 let HOMEK={};
 try{const c=localStorage.getItem('ksu_home_cache');if(c)HOMEK=JSON.parse(c)||{}}catch(e){}
+function homeStatusDisplay(k){
+  const live=Number(k.live||0),paused=k.paused==='1'||k.suspended==='1';
+  const active=k.enabled==='1'&&!paused&&live>0&&k.hosts_match==='1'&&k.mounted==='1';
+  const stale=k.enabled==='1'&&!paused&&k.mounted==='1'&&live>0&&k.hosts_match==='0';
+  const disabledMounted=k.enabled==='0'&&k.mounted==='1'&&live>0;
+  const label=k.enabled==='0'?(disabledMounted?'关闭状态待确认':'已关闭'):k.enabled!=='1'?'状态待确认':paused?'暂停状态待确认':active?'已挂载·规则一致':stale?'已挂载·规则不一致':'状态待确认';
+  return {active,stale,paused,disabledMounted,label};
+}
 async function refresh(){
-  const k=kv(await exec(`${SH} home`,30000));
+  const r=await execR(`${SH} home`,30000),k=kv(r.out||'');
+  if(r.code||!/^\d+$/.test(k.rules||'')||!/^\d+$/.test(k.live||'')||!['0','1'].includes(k.enabled)||!['0','1'].includes(k.mounted)||!['0','1'].includes(k.paused)||!['0','1'].includes(k.suspended))throw new Error('状态读取不完整');
   HOMEK=k;
   // 缓存到本地：下次打开先显示这些数字，再后台刷新
   try{localStorage.setItem('ksu_home_cache',JSON.stringify(k))}catch(e){}
   countUp($('#rules'),k.rules);$('#tEn').checked=k.enabled==='1';$('#tEn').disabled=!['0','1'].includes(k.enabled);
-  if(F.auto&&$('#tAuto'))$('#tAuto').checked=k.auto==='1';
+  if(F.auto&&$('#tAuto')){$('#tAuto').checked=k.auto==='1';$('#tAuto').disabled=!['0','1'].includes(k.auto)}
   $('#upd').textContent='上次更新：'+(k.updated==='never'||!k.updated?'从未':k.updated);
-  const live=Number(k.live||0);
-  const active=(k.enabled==='1'&&live>0&&k.hosts_match==='1'&&k.mounted==='1');
-  const paused=k.paused==='1';
-  const stale=k.enabled==='1'&&!paused&&k.mounted==='1'&&live>0&&k.hosts_match==='0';
-  $('#pill').textContent=k.enabled==='0'?'已关闭':k.enabled!=='1'?'状态待确认':paused?'暂停状态待确认':active?'已挂载·规则一致':stale?'已挂载·规则不一致':'状态待确认';
+  const {active,stale,paused,disabledMounted,label}=homeStatusDisplay(k);
+  $('#pill').textContent=label;
   $('#pill').className='pill '+(active?'on':'off');
   const w=$('#warn');
   w.hidden=false;
-  if(paused){
+  if(disabledMounted){
+    w.textContent='关闭标记已设置，但系统 hosts 仍有挂载和规则；是否仍在拦截需核查。';
+    w.style.display='block';
+  }else if(paused){
     // 排除的应用在前台：fgwatch 临时关掉了拦截，切回其他应用自动恢复——不是故障
     w.textContent='暂停标记已设置；实际挂载与拦截状态尚需确认。';
     w.style.display='block';
@@ -1779,7 +1786,10 @@ $('#bRepair').onclick=e=>busy(e.currentTarget,async()=>{
   if(rr.code||fixed===undefined||failed===undefined)summary='修复未完成或结果无法确认，可能已部分改变。';
   else if(Number(failed)>0)summary='修复未全部完成：已处理 '+fixed+' 项，失败 '+failed+' 项。';
   else summary=Number(fixed)>0?'已处理 '+fixed+' 项，请核查实际状态。':'未发现可确认的修复项。';
-  result.textContent=summary+'\n'+(t.trim()||'没有返回详细输出，请查看自检。');
+  const explain=t.includes('修复失败：挂载归属未知')
+    ? '本次修复没有执行：系统里的 hosts 可能仍被旧文件或其他模块占用，当前无法安全确认来源。为避免影响其他模块，没有强行移除它。可以重启后再次自检；如果仍不一致，请反馈下方详细输出。'
+    : (t.trim()||'没有返回详细输出，请查看自检。');
+  result.textContent=summary+'\n'+explain;
   toast(summary,rr.code||failed===undefined||Number(failed)>0?'warn':'ok');
   try{await refresh()}catch(e){}
 });
@@ -2437,8 +2447,9 @@ async function saveRuleSet(lines, src, name, applyNow){
   if(applied)toast('已导入并启用「'+name+'」：'+m[2]+' 个关键词','ok');
   else toast('规则已保存，但重新启用失败；请检查规则状态','warn');
 }
-let RULESET=[], CURSRC='';
+let RULESET=[], CURSRC='', rulesLoadVersion=0;
 async function rulesLoad(){
+  const version=++rulesLoadVersion;
   try{
     const list=await execR(`${SR} list`,20000);
     if(list.code)throw new Error('list');
@@ -2451,9 +2462,10 @@ async function rulesLoad(){
     if(source.code)throw new Error('source');
     const src=String(source.out||'').trim();
     if(!['','jtj','gkd'].includes(src))throw new Error('source format');
+    if(version!==rulesLoadVersion)return;
     RULESET=rows;CURSRC=src;rulesRender();
   }catch(x){
-    const hint=$('#srcHint');if(hint)hint.textContent='规则列表读取失败，请重新进入应用页重试。';
+    if(version===rulesLoadVersion){const hint=$('#srcHint');if(hint)hint.textContent='规则列表读取失败，请重新进入应用页重试。';}
     throw x;
   }
 }
@@ -2475,6 +2487,9 @@ function rulesRender(){
   if(hint&&CURSRC==='gkd')hint.textContent+=' 注意：历史规则可能不完整，建议停用或删除后切换来源。';
   const box=$('#ruleList');
   if(!box)return;
+  // 收起时不创建大量不可见节点；展开时用最新数据构建。
+  const fold=$('#ruleFold');
+  if(fold&&!fold.open){box.innerHTML='';return}
   // 无规则时列表留空：文案由上面的 #srcHint 统一说，避免同一屏出现两句「还没有规则」
   if(!RULESET.length){box.innerHTML='';return}
   // 历史 GKD 规则保留关闭/删除入口，不能再新增或重新开启；不自动删除用户数据。
@@ -2498,6 +2513,8 @@ function rulesRender(){
     '</div>';
   }).join('');
 }
+const ruleFold=$('#ruleFold');
+if(ruleFold)ruleFold.addEventListener('toggle',()=>{if(ruleFold.open)rulesRender()});
 bindFold('#fdToggle','#fdBody',()=>{loadApps().catch(()=>{})});
 // 最近记录第二个按钮（在兜底那行）
 $('#bKLog2')&&($('#bKLog2').onclick=e=>busy(e.currentTarget,async()=>{
@@ -3401,30 +3418,26 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
   const APP_JOBS={
     rules:()=>loadSkipRules(),apk:()=>apkRefresh(),skipControl:()=>skipControlStatus(),mon:()=>monStatus().then(()=>loadCands()),skip:()=>skipStatus(),
     splash:()=>splashStatus(),observe:()=>observeStatus().then(()=>loadObserve()),
-    sys:()=>sysStatus(),imp:()=>impStatus(),pl:()=>plStatus(),fw:()=>fwStatus(),exc:()=>loadPlExc()};
+    sys:()=>sysStatus(),imp:()=>impStatus(),pl:()=>plStatus(),fw:()=>fwStatus(),exc:()=>loadPlExc(),pathlock:()=>loadPathlock()};
   const AJ_DONE={},AJ_RUN={};
   const runJob=k=>{
-    if(AJ_DONE[k])return Promise.resolve();
+    if(AJ_DONE[k])return Promise.resolve(true);
     if(AJ_RUN[k])return AJ_RUN[k];
     let task;
-    try{task=APP_JOBS[k]()}catch(e){return Promise.resolve()}
-    return AJ_RUN[k]=Promise.resolve(task).then(()=>{AJ_DONE[k]=1},()=>{}).then(()=>{delete AJ_RUN[k]});
+    try{task=APP_JOBS[k]()}catch(e){return Promise.resolve(false)}
+    return AJ_RUN[k]=Promise.resolve(task).then(()=>{AJ_DONE[k]=1;return true},()=>false).then(ok=>{delete AJ_RUN[k];return ok});
   };
   window.__tabHooks=window.__tabHooks||{};
-  let plistLoaded=false;
   window.__tabHooks.apps=()=>{
-    runJob('rules');
     // 各个应用选择列表展开时再加载，避免包名扫描阻塞跳过规则卡片。
-    (async()=>{
+    if(!window.__appsJobsRunning)window.__appsJobsRunning=(async()=>{
       const keys=Object.keys(APP_JOBS);
-      for(let i=0;i<keys.length;i+=3){
-        keys.slice(i,i+3).forEach(runJob);
-        await sleep(200);
+      for(const key of keys){
+        if(curTab!=='apps'||document.hidden)break;
+        await runJob(key);
+        await sleep(50);
       }
-    })();
-    if(plistLoaded)return;
-    plistLoaded=true;
-    (async()=>{try{await loadPathlock()}catch(e){plistLoaded=false}})();
+    })().finally(()=>{window.__appsJobsRunning=null});
   };
   // sessionStorage 的恢复发生在注册之前，只补当前应用页一次。
   if(curTab==='apps'){try{window.__tabHooks.apps()}catch(e){}}
@@ -3434,11 +3447,6 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
   let _bootPill=false;
   if(!_hasCache){
     pillOn('正在读取模块状态…'); _bootPill=true;
-  }else{
-    // 有缓存：界面已有数据，用顶部细进度条表示"后台正在同步真实状态"，
-    // 不遮挡内容、数据到了立刻消失（用户要求：提示要有，但要真的是在加载）
-    try{$('#busybar').textContent='正在同步模块状态…';pillOn('正在同步模块状态…')}catch(e){}
-    _bootPill=true;
   }
   await paint();
   // 首屏只跑一条 refresh()（它本身就包含 status），先把规则数/开关/状态胶囊填出来。
@@ -3446,7 +3454,8 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
   // 管理器执行界面的命令是逐条串行的，以前 6 组并发其实也是排队，首屏要等它们跑完才像“加载好”。
   // 无论后面哪一步抛异常，浮条都必须关掉（用户反馈：数据都出来了，
   // 底下还挂着一条灰色"正在读取模块状态…"）
-  try{
+  // 先完成标签页钩子注册，再发起可能同步阻塞的管理器调用。
+  const bootWork=new Promise(resolve=>setTimeout(resolve,0)).then(async()=>{try{
   // 如果有缓存，先立刻渲染（用户打开瞬间就能看到上次的数字），再后台刷新
   if(HOMEK.rules!==undefined){
     // 只用缓存画一帧，不在这里再发一次 refresh（下面会 await 一次，发两遍是白等两条命令）
@@ -3474,9 +3483,8 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
   const sk=$('#skel');if(sk)sk.remove();
   if(_hasCache){
     // 有缓存：界面已经完整了，命令延后再跑，别在用户刚打开时抢线程。
-    // 浮条等这两步真的完成后再关（现在它是「正在同步」的诚实指示）
     setTimeout(async()=>{
-      try{await refresh()}catch(e){}
+      try{await refresh()}catch(e){const w=$('#warn');if(w){w.hidden=false;w.style.display='block';w.textContent='最新状态读取失败；上次数字仅供参考，请稍后重试。'}}
       if(_bootPill){_bootPill=false;pillOff()}
     },800);
     setTimeout(()=>{loadStats().catch(()=>{})},1600);
@@ -3484,7 +3492,7 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
     setTimeout(()=>{if(_bootPill){_bootPill=false;pillOff()}},12000);
   }else{
     // 首次安装没有缓存：只能等一次
-    try{await refresh()}catch(e){}
+    try{await refresh()}catch(e){const w=$('#warn');if(w){w.hidden=false;w.style.display='block';w.textContent='模块状态读取失败，无法确认拦截开关；请稍后重新打开或查看自检。'}}
     try{await loadStats()}catch(e){}
   }
   }finally{
@@ -3493,11 +3501,11 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
     // 若在这里关掉，提示会一闪即逝（用户正是抱怨"提示没了又不知道在不在加载"）
     if(!_hasCache && _bootPill){_bootPill=false;pillOff()}
     const sk2=$('#skel');if(sk2)sk2.remove();
-  }
+  }});
   // 其余交给浏览器空闲：用户先看到首页，数字随后补上
   // 后台任务分散执行：每条命令都会阻塞 JS 线程，扎堆跑就是"点了没反应"
   let _dq=0;
-  const defer=fn=>setTimeout(()=>{try{fn()}catch(e){}},(++_dq)*450);
+  const defer=fn=>bootWork.then(()=>setTimeout(()=>{try{fn()}catch(e){}},(++_dq)*450));
   // 规则来源摘要：等切到「规则」页再拉（启动时省一条命令）
   defer(suspendStatus);
   // 「规则组合」按钮的高亮：以前只跟着 loadSources() 走，而它只在「规则」页调用，

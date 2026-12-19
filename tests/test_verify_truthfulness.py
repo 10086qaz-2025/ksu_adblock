@@ -65,6 +65,23 @@ class VerifyTruthfulness(unittest.TestCase):
         self.assertIn('不证明实际拦截', out)
         self.assertIn('不保证实际解析或安装', out)
 
+    def test_batched_exact_rules_and_awk_failure_fallback(self):
+        self.hosts.write_text('# ksu_adblock\n0.0.0.0 doubleclick.net\n'
+                              '0.0.0.0 foo.test extra\n0.0.0.0 api.installer.xiaomi.com\n'
+                              '0.0.0.0 exact.test\n')
+        (self.data / 'force_block.txt').write_text('exact.test\nfoo.test\nexact.test\nINVALID.test\n')
+        out = self.run_verify()
+        self.assertEqual(out.count('规则存在：exact.test'), 2)
+        self.assertIn('未找到精确规则：foo.test', out)
+        self.assertNotIn('INVALID.test', out)
+        self.assertIn('当前文件含安装校验域名规则：api.installer.xiaomi.com', out)
+        awk = self.bin / 'awk'
+        awk.write_text('#!/bin/sh\nexit 1\n')
+        awk.chmod(0o755)
+        fallback = self.run_verify()
+        # 两次执行可能跨秒，只比较抽样部分和汇总（不比较页首时间）。
+        self.assertEqual(out[out.index('【2】'):], fallback[fallback.index('【2】'):])
+
     def test_probe_preserves_existing_and_cleanup(self):
         original = self.data / '.verify_chattr'
         original.write_text('user data')

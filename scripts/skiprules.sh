@@ -169,8 +169,11 @@ case "$1" in
     for _m in "$RS"/*.meta; do
       [ -f "$_m" ] || continue
       _id=${_m##*/}; _id=${_id%.meta}
-      printf '%s|%s|%s|%s|%s\n' "$_id" "$(meta_get "$_id" 1)" "$(meta_get "$_id" 2)" \
-        "$(meta_get "$_id" 3)" "$(count_of "$_id")"
+      # Read metadata as data, never source/eval it. A single read also avoids
+      # three cat processes and cannot mix fields from different replacements.
+      _n= _s= _e= _a=
+      { IFS='|' read -r _n _s _e _a < "$_m" || :; } 2>/dev/null
+      printf '%s|%s|%s|%s|%s\n' "$_id" "$_n" "$_s" "$_e" "$(count_of "$_id")"
     done ;;
 
   add)      # add <jtj|gkd> <名称> [订阅URL]   ← 无 URL 时从 stdin 读规则正文
