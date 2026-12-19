@@ -36,7 +36,7 @@ sh() {
 }
 case "$1" in
 ''' + branches + '\nesac\n'
-            env = dict(os.environ, DATA=temp, MODDIR=temp,
+            env = dict(os.environ, DATA=temp, MODDIR=temp, _SKIP_LEGACY='1',
                        ADB_EXT=str(root / 'ext'), MOUNTS=str(mounts),
                        BUILD_RESULT=str(build), MOUNT_RESULT=str(mount),
                        APK_RESULT=str(apk), UMOUNT_RESULT=str(unmount))
@@ -83,10 +83,11 @@ case "$1" in
 
     def test_success(self):
         for action in ('enable', 'disable'):
-            result, disabled, _ = self.run_switch(action, disabled=True, mounted=False)
+            result, disabled, calls = self.run_switch(action, disabled=True, mounted=False)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(disabled, action == 'disable')
             self.assertEqual(result.stdout.strip(), 'ok')
+            self.assertIn('unsetoff' if action == 'enable' else 'setoff', calls)
 
 
 if __name__ == '__main__':

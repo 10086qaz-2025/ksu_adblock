@@ -416,7 +416,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
     background:var(--glass2);color:var(--tx)
   }
 }
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.124 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.125 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -574,6 +574,10 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 
 
 <div class="card" id="skipCard"><h2>开屏广告跳过</h2>
+  <div class="mut">开启独立控制后，首页开关和临时暂停只管域名；开屏跳过总开关只管自动点击，不影响 hosts。旧配置需先确认一次。</div>
+  <div id="skipControlStatus" class="mut" aria-live="polite">开屏跳过总开关：读取中…</div>
+  <div class="btns"><button class="sec" data-nc="1" id="skipEnable">开启开屏跳过</button><button class="sec" data-nc="1" id="skipDisable">关闭开屏跳过</button></div>
+  <div class="mut">李跳跳提供规则来源，由无障碍组件按规则点击；规则已启用只表示规则配置开启，不代表服务已生效。系统无障碍授权需自行管理。</div>
   <div class="mut" id="kstat" style="margin-bottom:8px">加载中…</div>
 
   <!-- 固定来源；旧配置可显式切换，不删除历史规则。 -->
@@ -622,9 +626,9 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
   <pre id="klog" hidden></pre>
 
   <!-- 兜底收进一个折叠（无障碍单独成卡，见下方 #apkCard） -->
-  <details class="note" style="margin-top:12px"><summary>ⓘ 手势兜底（默认关，只在规则没生效时用）</summary>
+  <details class="note" style="margin-top:12px"><summary>ⓘ 手势兜底（可选，默认关）</summary>
     <div class="mut" style="line-height:1.7">
-      靠系统手势点屏幕，只覆盖切前台后 8 秒，默认关闭，只在没网或上面规则没生效时用。<br>
+      这是另一个可选的辅助方案，不是使用李跳跳规则或无障碍的必要条件。靠系统手势点屏幕，只覆盖切前台后 8 秒，默认关闭。<br>
       这与无障碍组件或其他自动跳过应用属于同类方案（<b>谁来点这个「跳过」</b>）：
       同一时刻建议只启用一个，避免同一个按钮被重复点击。这里选择的应用仅控制手势兜底；无障碍组件按其启用的规则运行，需在规则中单独停用。
       <div class="btns"><button class="sec sm" data-nc="1" id="fdToggle">兜底应用</button>
@@ -2257,6 +2261,31 @@ $('#bPwReset').onclick=e=>busy(e.currentTarget,async()=>{try{const r=await execR
 startPoll(30);
 
 // ---- 开屏广告自动跳过 ----
+const SKIP_CONTROL=`sh ${MOD}/scripts/skip_control.sh`;
+async function skipControlStatus(){
+  const el=$('#skipControlStatus');
+  try{
+    const r=await execR(`${SKIP_CONTROL} status`);
+    const lines=String(r.out||'').trim().split(/\r?\n/);
+    const states=lines.filter(x=>x.startsWith('state='));
+    const modes=lines.filter(x=>x.startsWith('mode='));
+    if(r.code||states.length!==1||modes.length!==1||!/^state=(on|off|unknown)$/.test(states[0])||!/^mode=(independent|legacy)$/.test(modes[0]))throw new Error('status');
+    const state=states[0].slice(6),mode=modes[0].slice(5);
+    el.textContent='开屏跳过总开关：'+({on:'已开启',off:'已关闭',unknown:'状态未知'}[state])+(mode==='legacy'?'；检测到遗留状态，不会自动修改，请确认后操作。':'（独立控制）');
+    return state;
+  }catch(e){el.textContent='开屏跳过总开关：状态未知，请检查后重试。';return 'unknown'}
+}
+async function changeSkipControl(action){
+  const enable=action==='enable';
+  if(!await ask((enable?'开启':'关闭')+'开屏跳过总开关？\n\n'+(enable?'将启用无障碍/手势点击功能；可能删除本模块的空暂停标记。':'将停用无障碍/手势点击功能。')+'不更改系统无障碍授权与规则，hosts 不受影响。具体服务是否运行仍需检查。'))return;
+  let failed=false;
+  try{const r=await execR(`${SKIP_CONTROL} ${action}`);failed=!!r.code}catch(e){failed=true}
+  const state=await skipControlStatus();
+  if(failed||state!==(enable?'on':'off'))toast('操作失败或状态未确认，可能已部分改变；已重新读取状态，请检查','warn');
+  else toast('开屏跳过总开关已'+(enable?'开启':'关闭')+'；服务实际状态请检查','ok');
+}
+$('#skipEnable').onclick=e=>busy(e.currentTarget,()=>changeSkipControl('enable'));
+$('#skipDisable').onclick=e=>busy(e.currentTarget,()=>changeSkipControl('disable'));
 async function skipStatus(){
   const k=kv(await exec(`${KS} status`));
   // 把「跳过一直是 0」的真实原因直接说清楚，别让用户猜
@@ -2398,7 +2427,7 @@ function rulesRender(){
     '</div>';
   }).join('');
 }
-bindFold('#fdToggle','#fdBody',()=>{try{pSkip.init()}catch(e){}});
+bindFold('#fdToggle','#fdBody',()=>{loadApps().catch(()=>{})});
 // 最近记录第二个按钮（在兜底那行）
 $('#bKLog2')&&($('#bKLog2').onclick=e=>busy(e.currentTarget,async()=>{
   const t=(await exec(`${KS} log`)).trim();
@@ -2946,7 +2975,7 @@ $('#bProbe').onclick=e=>busy(e.currentTarget,async()=>{
   toast(ok?'已记住测试出的线路，下次更新会优先使用':'本次没有可用线路，请检查网络或 VPN',ok?'ok':'warn');
 });
 bindFold('#exToggle','#exBody',()=>{loadApps()});
-bindFold('#mToggle','#mBody',()=>{renderCands()});
+bindFold('#mToggle','#mBody',()=>{renderCands();loadApps().catch(()=>{})});
 
 
 
@@ -3284,7 +3313,7 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
   try{await F.init()}catch(e){return}
   // 应用页不应等待首页的绘制、状态或统计请求。
   const APP_JOBS={
-    rules:()=>loadSkipRules(),apk:()=>apkRefresh(),mon:()=>monStatus().then(()=>loadCands()),skip:()=>skipStatus(),
+    rules:()=>loadSkipRules(),apk:()=>apkRefresh(),skipControl:()=>skipControlStatus(),mon:()=>monStatus().then(()=>loadCands()),skip:()=>skipStatus(),
     splash:()=>splashStatus(),observe:()=>observeStatus().then(()=>loadObserve()),
     sys:()=>sysStatus(),imp:()=>impStatus(),pl:()=>plStatus(),fw:()=>fwStatus(),exc:()=>loadPlExc()};
   const AJ_DONE={},AJ_RUN={};
@@ -3298,7 +3327,7 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
   let plistLoaded=false;
   window.__tabHooks.apps=()=>{
     runJob('rules');
-    loadApps();
+    // 各个应用选择列表展开时再加载，避免包名扫描阻塞跳过规则卡片。
     (async()=>{
       const keys=Object.keys(APP_JOBS);
       for(let i=0;i<keys.length;i+=3){

@@ -83,12 +83,15 @@ fi
 # 把运行状态写回 module.prop，管理器模块页能直接看到「已生效 · 规则 N 条」
 sh $MODDIR/scripts/adblock.sh status-desc >/dev/null 2>&1
 
-# 开机时同步无障碍 APK 的停手标记：若上次停在「关闭拦截」或「临时暂停」，
-# APK 也要停手（skip_off 是 APK 侧读的，重启后不会自己消失，这里对齐真实状态）。
-if [ -f "$DATA/disabled" ] || [ -f "$DATA/suspended" ]; then
-  sh $MODDIR/scripts/skipapk.sh setoff >/dev/null 2>&1
+# 未迁移的安装继续沿用历史联动；损坏的标记不触碰组件状态。
+if [ -L "$DATA/skip_independent" ] || [ -e "$DATA/skip_independent" ]; then
+  if [ -L "$DATA/skip_independent" ] || [ ! -f "$DATA/skip_independent" ] || [ -s "$DATA/skip_independent" ]; then
+    echo '跳过组件模式状态未知：独立模式标记无效，未同步暂停状态' >&2
+  fi
+elif [ -f "$DATA/disabled" ] || [ -f "$DATA/suspended" ]; then
+  sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1
 else
-  sh $MODDIR/scripts/skipapk.sh unsetoff >/dev/null 2>&1
+  sh "$MODDIR/scripts/skipapk.sh" unsetoff >/dev/null 2>&1
 fi
 
 # ---- 一次性开机动作（都跑完就退出，不常驻）----

@@ -27,7 +27,7 @@ class ResumeConflicts(unittest.TestCase):
         script = script.replace('/proc/$_fp/cmdline', str(self.root / 'fgwatch-cmdline'))
         script = script.replace('/data/', str(self.root / 'android-data') + '/')
         (self.mod / 'scripts/adblock.sh').write_text(script)
-        (self.mod / 'scripts/skipapk.sh').write_text('#!/bin/sh\nexit "${SKIP_FAIL:-0}"\n')
+        (self.mod / 'scripts/skipapk.sh').write_text('#!/bin/sh\necho "$1" >> "$ADB_DATA/skip-calls"\nexit "${SKIP_FAIL:-0}"\n')
         self.bin = self.root / 'bin'
         self.bin.mkdir()
         for name, body in {
@@ -68,6 +68,7 @@ class ResumeConflicts(unittest.TestCase):
         self.assertTrue((self.data / 'suspend.until').exists())
         self.assertEqual(self.run_ab('unsuspend').returncode, 0)
         self.assertFalse((self.data / 'suspended').exists())
+        self.assertIn('unsetoff', (self.data / 'skip-calls').read_text())
 
     def test_unknown_foreground_does_not_guess(self):
         self.suspended()

@@ -849,10 +849,24 @@ cnt() { n=$(grep -c "$1" "$2" 2>/dev/null); echo ${n:-0}; }
 count_rules() { cnt '^0\.0\.0\.0 ' "$HOSTS"; }
 rollback_unsuspend() {
   touch "$DATA/paused" 2>/dev/null
-  sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1
+  [ "${_SKIP_LEGACY:-0}" != 1 ] || sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1
   # 不能在未确认归属时卸载其他模块的 hosts；保留标记并明确报告状态不确定。
   echo '已尝试保留暂停标记；挂载状态不确定，请检查后重试' >&2
 }
+
+# 旧安装保留联动；只有明确、有效的独立模式标记才停止联动。
+case "$1" in
+  enable|disable|suspend|unsuspend|rollback)
+    _SKIP_LEGACY=1
+    if [ -L "$DATA/skip_independent" ] || [ -e "$DATA/skip_independent" ]; then
+      if [ ! -L "$DATA/skip_independent" ] && [ -f "$DATA/skip_independent" ] && [ ! -s "$DATA/skip_independent" ]; then
+        _SKIP_LEGACY=0
+      else
+        echo '跳过组件模式状态未知：独立模式标记无效，未修改状态' >&2
+        exit 1
+      fi
+    fi ;;
+esac
 
 case "$1" in
   rollback)
@@ -956,10 +970,11 @@ case "$1" in
     echo $(( $(date +%s) + _secs )) > "$DATA/suspend.until" 2>/dev/null || { echo '暂停失败：无法保存恢复时间' >&2; exit 1; }
     touch "$DATA/paused" || { echo '暂停失败：无法保存暂停状态' >&2; exit 1; }
     flush_dns
-    # 暂停期间让无障碍 APK 也停手（写 skip_off 标记，APK 读它决定是否点击）
-    _skip_ext=${ADB_EXT:-/data/media/0/Android/data/io.ksuadblock.skip/files}
-    if ! sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1 || [ ! -f "$_skip_ext/skip_off" ] || [ -L "$_skip_ext/skip_off" ]; then
-      echo '暂停未完成：无法确认跳过组件的暂停标记；暂停状态可能已改变' >&2; exit 1
+    if [ "$_SKIP_LEGACY" = 1 ]; then
+      _skip_ext=${ADB_EXT:-/data/media/0/Android/data/io.ksuadblock.skip/files}
+      if ! sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1 || [ ! -f "$_skip_ext/skip_off" ] || [ -L "$_skip_ext/skip_off" ]; then
+        echo '暂停未完成：无法确认跳过组件的暂停标记；暂停状态可能已改变' >&2; exit 1
+      fi
     fi
     mount_clear || { echo '暂停未完成：挂载状态已改变' >&2; exit 1; }
     echo "suspended=$_min"
@@ -985,7 +1000,7 @@ case "$1" in
       # resume 失败时保留 suspended，供用户或守护进程重试。
       ADB_UNSUSPENDING=1 _MOUNT_FORCE=1 sh "$SELF" resume || { echo '恢复失败：规则未能生效' >&2; rollback_unsuspend; exit 1; }
     fi
-    if [ ! -f "$DATA/disabled" ]; then
+    if [ "$_SKIP_LEGACY" = 1 ] && [ ! -f "$DATA/disabled" ]; then
       _skip_ext=${ADB_EXT:-/data/media/0/Android/data/io.ksuadblock.skip/files}
       if ! sh "$MODDIR/scripts/skipapk.sh" unsetoff >/dev/null 2>&1 || [ -e "$_skip_ext/skip_off" ]; then
         echo '恢复失败：跳过组件未确认恢复' >&2
@@ -1043,12 +1058,14 @@ case "$1" in
       fi
       echo '启用失败：规则生成失败' >&2; exit 1
     fi
-    # 临时暂停时不重新挂载，也不能擅自恢复无障碍点击。
+    # 临时暂停时不重新挂载。
     if [ -f "$DATA/suspended" ]; then echo 'apply-deferred'; exit 0; fi
     mount_now || { echo '启用部分成功：规则已生成，但挂载失败' >&2; exit 1; }
-    _skip_ext=${ADB_EXT:-/data/media/0/Android/data/io.ksuadblock.skip/files}
-    if ! sh "$MODDIR/scripts/skipapk.sh" unsetoff >/dev/null 2>&1 || [ -e "$_skip_ext/skip_off" ]; then
-      echo '启用部分成功：无法恢复跳过组件' >&2; exit 1
+    if [ "$_SKIP_LEGACY" = 1 ]; then
+      _skip_ext=${ADB_EXT:-/data/media/0/Android/data/io.ksuadblock.skip/files}
+      if ! sh "$MODDIR/scripts/skipapk.sh" unsetoff >/dev/null 2>&1 || [ -e "$_skip_ext/skip_off" ]; then
+        echo '启用部分成功：无法恢复跳过组件' >&2; exit 1
+      fi
     fi
     if [ -f "$DATA/paused" ] || [ "${ADB_NO_MOUNT:-0}" = 1 ]; then echo 'apply-deferred'; else echo ok; fi ;;
   disable)
@@ -1058,10 +1075,11 @@ case "$1" in
     build || { echo '关闭部分成功：规则生成失败' >&2; _disable_failed=1; }
     mount_clear || { echo '关闭部分成功：挂载状态已改变' >&2; _disable_failed=1; }
     flush_dns
-    # 关闭拦截时让无障碍 APK 也停手
-    _skip_ext=${ADB_EXT:-/data/media/0/Android/data/io.ksuadblock.skip/files}
-    if ! sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1 || [ ! -f "$_skip_ext/skip_off" ]; then
-      echo '关闭部分成功：无法停用跳过组件' >&2; _disable_failed=1
+    if [ "$_SKIP_LEGACY" = 1 ]; then
+      _skip_ext=${ADB_EXT:-/data/media/0/Android/data/io.ksuadblock.skip/files}
+      if ! sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1 || [ ! -f "$_skip_ext/skip_off" ]; then
+        echo '关闭部分成功：无法停用跳过组件' >&2; _disable_failed=1
+      fi
     fi
     [ "$_disable_failed" = 0 ] || exit 1
     echo ok ;;

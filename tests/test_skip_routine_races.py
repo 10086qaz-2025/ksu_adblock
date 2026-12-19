@@ -39,7 +39,7 @@ cp "$FIXTURE" "$2"
 case "$MODE" in
   deselect) printf 'com.other.app\\n' > "$ADB_DATA/skip_apps.txt" ;;
   switch) printf 'com.other.app\\n' > "$ADB_DATA/foreground.pkg" ;;
-  disabled|suspended|paused) : > "$ADB_DATA/$MODE" ;;
+  disabled|suspended|paused|skip_feature.off) : > "$ADB_DATA/$MODE" ;;
   concurrent) sleep 1 ;;
 esac
 ''')
@@ -82,6 +82,53 @@ esac
         result = self.run_routine('paused')
         self.assertEqual(result.returncode, 0)
         self.assertEqual(self.calls(), 'input\nstat\n')
+
+    def test_independent_mode_ignores_hosts_markers(self):
+        (self.data / 'skip_independent').touch()
+        for mode in ('disabled', 'suspended'):
+            with self.subTest(mode=mode):
+                (self.root / 'calls').unlink(missing_ok=True)
+                self.assertEqual(self.run_routine(mode).returncode, 0)
+                self.assertEqual(self.calls(), 'input\nstat\n')
+
+    def test_independent_off_cancels_touch_during_dump(self):
+        (self.data / 'skip_independent').touch()
+        self.assertEqual(self.run_routine('skip_feature.off').returncode, 0)
+        self.assertEqual(self.calls(), '')
+
+    def test_independent_off_blocks_before_dump(self):
+        (self.data / 'skip_independent').touch()
+        (self.data / 'skip_feature.off').touch()
+        self.assertEqual(self.run_routine('normal').returncode, 0)
+        self.assertEqual(self.calls(), '')
+        self.assertFalse((self.root / 'paths').exists())
+
+    def test_interrupted_migration_off_before_independent_blocks(self):
+        (self.data / 'skip_feature.off').touch()
+        self.assertEqual(self.run_routine('normal').returncode, 0)
+        self.assertEqual(self.calls(), '')
+
+    def test_malformed_markers_fail_closed(self):
+        for marker in ('skip_feature.off', 'skip_independent'):
+            for kind in ('directory', 'dangling', 'nonempty', 'symlink'):
+                with self.subTest(marker=marker, kind=kind):
+                    p = self.data / marker
+                    if kind == 'directory':
+                        p.mkdir()
+                    elif kind == 'dangling':
+                        p.symlink_to(self.root / 'missing')
+                    elif kind == 'nonempty':
+                        p.write_text('unexpected')
+                    else:
+                        target = self.root / 'target'
+                        target.touch()
+                        p.symlink_to(target)
+                    self.assertEqual(self.run_routine('normal').returncode, 0)
+                    self.assertEqual(self.calls(), '')
+                    if p.is_dir() and not p.is_symlink():
+                        p.rmdir()
+                    else:
+                        p.unlink()
 
     def test_failed_input_does_not_record_success(self):
         result = self.run_routine('fail')

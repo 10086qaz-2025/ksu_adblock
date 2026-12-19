@@ -19,8 +19,15 @@ nap() { sleep "$1" 2>/dev/null || sleep 1; }
 # 事件快照可能滞后；即使全部检查通过，检查到触摸也不是原子操作。
 still_allowed() {
   grep -qxF "$1" "$APPS" 2>/dev/null || return 1
-  # 应用排除使用 paused，但只暂停 hosts，不应关闭该应用独立启用的手势兜底。
-  [ ! -f "$DATA/disabled" ] && [ ! -f "$DATA/suspended" ] || return 1
+  # off 的任何形式都停止；迁移中断或异常标记不得被当作允许点击。
+  # 开关与触摸之间不是原子操作；并发切换不能撤销已发出的触摸。
+  [ ! -e "$DATA/skip_feature.off" ] && [ ! -L "$DATA/skip_feature.off" ] || return 1
+  if [ -e "$DATA/skip_independent" ] || [ -L "$DATA/skip_independent" ]; then
+    [ ! -L "$DATA/skip_independent" ] && [ -f "$DATA/skip_independent" ] && [ ! -s "$DATA/skip_independent" ] || return 1
+  else
+    # 两个新标记均不存在才兼容旧策略，升级不会恢复点击。
+    [ ! -f "$DATA/disabled" ] && [ ! -f "$DATA/suspended" ] || return 1
+  fi
   _fgpid=; read -r _fgpid < "$DATA/fgwatch.pid" 2>/dev/null || return 1
   case "$_fgpid" in ''|*[!0-9]*) return 1 ;; esac
   pid_alive "$_fgpid" && grep -qa /fgwatch.sh "/proc/$_fgpid/cmdline" 2>/dev/null || return 1

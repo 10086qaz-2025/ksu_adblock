@@ -23,7 +23,7 @@ async function test(){
       throw Error('unexpected '+cmd);
     },
     skipStatus:()=>{calls.push('skip status');return new Promise(r=>{releaseStatus=r})},
-    apkRefresh:async()=>{calls.push('apk status')},
+    apkRefresh:async()=>{calls.push('apk status')},skipControlStatus:async()=>{calls.push('skip control')},
     loadSkipRules:()=>vm.runInContext('rulesLoad()',context),
     loadApps:()=>calls.push('apps'),sleep:async()=>{},
     monStatus:async()=>{},loadCands:async()=>{},splashStatus:async()=>{},
@@ -35,7 +35,7 @@ async function test(){
   vm.runInContext('(function(){'+schedule+'})()',context);
   context.window.__tabHooks.apps();
   for(let i=0;i<5;i++)await tick();
-  assert(calls.indexOf('skiprules list')<calls.indexOf('apps'));
+  assert(!calls.includes('apps'),'进入应用页不应抢先扫描全部应用');
   assert(calls.indexOf('skiprules list')<calls.indexOf('skip status'));
   assert(dom['#ruleList'].innerHTML.includes('482 个关键词'),'慢状态未返回也能显示列表');
   assert(calls.includes('apk status'),'APK 状态不应等待慢速兜底状态');
