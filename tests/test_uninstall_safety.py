@@ -84,6 +84,15 @@ class UninstallSafetyTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(record.read_text(), '')
 
+    def test_enabled_splash_is_quiesced_even_before_first_record(self):
+        (self.data / 'splash.enable').touch()
+        self.stub('splash', 'echo called >> "$ADB_DATA/splash-called"; exit 1')
+        result = self.run_uninstall()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.data / 'splash.enable').exists())
+        self.assertTrue((self.data / 'splash-called').exists())
+        self.assertIn('splash 恢复失败', (self.data / 'uninstall.log').read_text())
+
     def test_missing_script_and_generic_pending_are_failures(self):
         (self.scripts / 'firewall.sh').unlink()
         (self.data / 'firewall.enable').touch()

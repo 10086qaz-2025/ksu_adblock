@@ -1,8 +1,8 @@
 #!/system/bin/sh
 # 一键反馈包：把排查需要的状态和日志打包成一个文本文件，用户可以直接复制/分享给作者。
 # 设计原则：
-#   · 只收集「排查用的状态 + 日志尾部」，不收集任何个人内容（不抓 App 数据、不抓浏览记录）
-#   · 自动脱敏：白名单/黑名单里的域名打码成前两位，避免泄露用户自建的规则
+#   · 收集排查用的状态，不附日志、自检原文或名单内容
+#   · 规则来源仅保留顺序编号、开关及条数，不暴露网址、主机或用户自定义名称
 #   · 输出纯文本（不压缩），手机上直接用「分享」发给作者最省事
 SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
 MODDIR=${SELF%/scripts/*}
@@ -22,8 +22,6 @@ esac
 case "$OUT" in /*) ;; *) OUT=/sdcard/Download/$OUT ;; esac
 
 _sz() { [ -f "$1" ] && du -k "$1" 2>/dev/null | cut -f1 || echo 0; }
-_mask() { sed -E 's/^(.{2}).*(\.[^.]+)$/\1***\2/' 2>/dev/null; }
-
 {
   echo "=================== 净网 · 去广告 反馈报告 ==================="
   echo "生成时间：$(date '+%F %T %Z')"
@@ -44,7 +42,6 @@ _mask() { sed -E 's/^(.{2}).*(\.[^.]+)$/\1***\2/' 2>/dev/null; }
   echo "【规则状态】"
   echo "  应有规则 = $(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null || echo 0)"
   echo "  生效规则 = $(grep -c '^0\.0\.0\.0' /system/etc/hosts 2>/dev/null || echo 0)"
-  echo "  hosts 首行 = $(head -n1 /system/etc/hosts 2>/dev/null)"
   echo "  挂载状态 = $(grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null && echo 已挂载 || echo 未挂载)"
   echo
   echo "【开关与状态】"
@@ -54,19 +51,25 @@ _mask() { sed -E 's/^(.{2}).*(\.[^.]+)$/\1***\2/' 2>/dev/null; }
   done
   echo "  暂停截止 = $(cat "$DATA/suspend.until" 2>/dev/null || echo 无)"
   echo
-  echo "【规则来源】（数字=已下载条数，0=未下载）"
-  sh "$MODDIR/scripts/adblock.sh" sources 2>/dev/null | sed 's/^/  /'
+  echo "【规则来源】（序号|开关|条数；隐藏网址和名称）"
+  _src_index=0
+  sh "$MODDIR/scripts/adblock.sh" sources 2>/dev/null | while IFS='|' read -r _id _enabled _name _count _url; do
+    case "$_id" in ''|*[!A-Za-z0-9_-]*) continue ;; esac
+    case "$_enabled" in 0|1) ;; *) continue ;; esac
+    case "$_count" in ''|*[!0-9]*) continue ;; esac
+    _src_index=$((_src_index+1))
+    printf '  来源%s|%s|%s\n' "$_src_index" "$_enabled" "$_count"
+  done
   echo
   echo "【已下载的规则文件】"
-  ls -l "$DATA/lists"/*.txt 2>/dev/null | awk '{printf "  %s %sKB\n",$NF,int($5/1024)}'
+  _files=0; for _file in "$DATA/lists"/*.txt; do [ -f "$_file" ] && _files=$((_files+1)); done
+  echo "  规则文件数 = $_files（文件名已隐藏）"
   echo
   echo "【白名单/黑名单】（域名已打码，只看条数是否合理）"
   _wl=$(grep -vcE '^[[:space:]]*(#|$)' "$DATA/whitelist.txt" 2>/dev/null | head -1); echo "  白名单 = ${_wl:-0} 条"
   echo "  手动放行 = $(grep -c . "$DATA/whitelist.manual.txt" 2>/dev/null || echo 0) 条"
   _bl=$(grep -vcE '^[[:space:]]*(#|$)' "$DATA/blacklist.txt" 2>/dev/null | head -1); echo "  黑名单 = ${_bl:-0} 条"
   _cs=$(grep -c '^custom_' "$DATA/sources.conf" 2>/dev/null | head -1); echo "  自定义源 = ${_cs:-0} 个"
-  echo "  其中打码示例："
-  grep -vE '^[[:space:]]*(#|$)' "$DATA/whitelist.txt" 2>/dev/null | head -3 | _mask | sed 's/^/    /'
   echo
   echo "【后台进程】"
   for n in guard fgwatch learn stats observe; do
@@ -94,35 +97,27 @@ if [ -f "$DATA/update.log" ]; then
   echo "  日志时间 = $(date -r "$DATA/update.log" '+%F %T' 2>/dev/null || echo 未知)"
   _fail=$(grep -c '✗' "$DATA/update.log" 2>/dev/null | head -1)
   echo "  失败源数 = ${_fail:-0}"
-  grep '✗' "$DATA/update.log" 2>/dev/null | head -8 | sed 's/^/    /'
 else
   echo "  没有更新日志（从未点过「下载最新规则」）"
 fi
 echo
-echo "【自定义源明细】（名称|开关|条数|链接主机）"
-if [ -s "$DATA/custom_sources.txt" ]; then
-  _i=0
-  while IFS= read -r _ln || [ -n "$_ln" ]; do
-    [ -n "$_ln" ] || continue
-    _i=$((_i+1)); [ "$_i" -le 20 ] || break
-    _nm=${_ln%%|*}; _url=${_ln#*|}
-    _h=${_url#*://}; _h=${_h%%/*}
-    _st=未下载
-    if grep -q "^custom_" "$DATA/sources.conf" 2>/dev/null; then _st=已配置; fi
-    echo "    ${_nm}|${_st}|${_h}"
-  done < "$DATA/custom_sources.txt"
-else
-  echo "  （没有自定义源）"
-fi
-echo
-echo "【错误线索】（这些才是真正能定位失败的）"
-for f in "$DATA/appwatch.err" "$DATA/observe.err" "$DATA/chattr.warn" "$DATA/safety.log"; do
-  [ -s "$f" ] && { echo "  --- $(basename $f) ---"; tail -n 8 "$f" | sed 's/^/    /'; }
-done
+echo "【能力探测】"
 # 关键能力探测：很多「功能不生效」最后都归到这几条
 echo "  nsenter  = $(command -v nsenter >/dev/null 2>&1 && echo 有 || echo 无)"
 echo "  uiautomator = $(command -v uiautomator >/dev/null 2>&1 && echo 有 || echo 无)"
-echo "  chattr   = $(chattr +i "$DATA/.probe" 2>/dev/null && { chattr -i "$DATA/.probe" 2>/dev/null; rm -f "$DATA/.probe"; echo 可用; } || { rm -f "$DATA/.probe"; echo 不可用; })"
+_probe_dir=$(umask 077; mktemp -d "$DATA/.report-probe.XXXXXXXX" 2>/dev/null)
+_probe_result=不可用
+if [ -n "$_probe_dir" ] && [ -d "$_probe_dir" ]; then
+  if (umask 077; : > "$_probe_dir/probe") 2>/dev/null; then
+    if chattr +i "$_probe_dir/probe" 2>/dev/null; then
+      _probe_result=可用
+      chattr -i "$_probe_dir/probe" 2>/dev/null || _probe_result=清理失败
+    fi
+    rm -f "$_probe_dir/probe" 2>/dev/null || _probe_result=清理失败
+  fi
+  rmdir "$_probe_dir" 2>/dev/null || _probe_result=清理失败
+fi
+echo "  chattr   = $_probe_result"
 echo "  SELinux  = $(getenforce 2>/dev/null || echo 未知)"
 echo "  Root     = $(id -u 2>/dev/null)"
 echo "  系统 hosts inode = $(stat -c '%i %s' /system/etc/hosts 2>/dev/null)"
@@ -138,15 +133,7 @@ for _p in com.miui.analytics com.miui.guardprovider com.miui.securitycenter; do
   echo "  包 $_p : pm-path=$_a list=$_b disabled-list=$_d"
 done
 echo
-echo "=================== 最近日志 ==================="
-  for lf in guard.log skip.log daemon.log update.log; do
-    echo
-    echo "--- $lf（最后 25 行）---"
-    if [ -s "$DATA/$lf" ]; then tail -n 25 "$DATA/$lf"; else echo "(无)"; fi
-  done
-  echo
-  echo "--- 自检输出 ---"
-  sh "$MODDIR/scripts/verify.sh" 2>&1 | tail -n 60
+echo "日志和自检原文未包含：可能含自定义链接或其他敏感内容。"
   echo
   echo "=================== 报告结束 ==================="
 } > "$OUT" 2>&1

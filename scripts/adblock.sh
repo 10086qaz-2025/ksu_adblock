@@ -56,6 +56,19 @@ case "$_conf_boot" in ''|*[!A-Fa-f0-9-]*) _conf_boot=unknown ;; esac
 CONF_LOCK=$DATA/sources.lock.$_conf_boot
 CONF_LOCKED=0
 BUILD_LOCKED=0
+STATE_LOCK=$DATA/state.lock.$_conf_boot
+STATE_LOCKED=0
+state_lock() {
+  [ "${ADB_STATE_LOCK_HELD:-0}" = 1 ] && return 0
+  _state_wait=0
+  until mkdir "$STATE_LOCK" 2>/dev/null; do
+    _state_wait=$((_state_wait + 1))
+    [ "$_state_wait" -lt 10 ] || { echo '状态锁被占用，未修改暂停状态，请重试' >&2; return 1; }
+    sleep 1
+  done
+  STATE_LOCKED=1
+  ADB_STATE_LOCK_HELD=1; export ADB_STATE_LOCK_HELD
+}
 conf_unlock() {
   if [ "$CONF_LOCKED" = 1 ]; then
     rmdir "$CONF_LOCK" 2>/dev/null
@@ -63,12 +76,14 @@ conf_unlock() {
   fi
 }
 cleanup_locks() {
+  [ "$STATE_LOCKED" != 1 ] || rmdir "$STATE_LOCK" 2>/dev/null
   conf_unlock
   [ "$BUILD_LOCKED" != 1 ] || build_unlock
   [ -z "$UPDATE_LOCK" ] || update_unlock
 }
 trap 'cleanup_locks' EXIT
 trap 'exit 1' HUP INT TERM
+case "$1" in pause|resume|suspend|unsuspend) state_lock || exit 1 ;; esac
 conf_lock() {
   _wait=0
   until mkdir "$CONF_LOCK" 2>/dev/null; do
@@ -331,9 +346,23 @@ good_first() {
 
 write_hosts() {
   [ -s "$1" ] || { echo "hosts 输入不存在或为空: $1" >&2; return 1; }
-  cat "$1" > "$HOSTS" || return 1
-  chmod 644 "$HOSTS"; chcon u:object_r:system_file:s0 "$HOSTS" 2>/dev/null
+  [ ! -d "$HOSTS" ] && [ ! -L "$HOSTS" ] || { echo 'hosts 目标不是普通文件，未写入' >&2; return 1; }
+  # 不原地截断：旧 inode 可能仍被本模块或其他模块 bind 引用。
+  _hosts_tmp=$HOSTS.tmp.$$
+  [ ! -e "$_hosts_tmp" ] && [ ! -L "$_hosts_tmp" ] || return 1
+  (umask 077; set -C; cat "$1" > "$_hosts_tmp") 2>/dev/null || return 1
+  chmod 644 "$_hosts_tmp" || { rm -f "$_hosts_tmp"; return 1; }
+  chcon u:object_r:system_file:s0 "$_hosts_tmp" 2>/dev/null
+  mv -f "$_hosts_tmp" "$HOSTS" || { rm -f "$_hosts_tmp"; return 1; }
+  [ -f "$HOSTS" ] && [ ! -L "$HOSTS" ] || { echo 'hosts 目标状态发生变化' >&2; return 1; }
   return 0
+}
+write_clean_hosts() {
+  _clean=$DATA/hosts.clean; _clean_tmp=$DATA/hosts.clean.tmp.$$
+  [ ! -d "$_clean" ] && [ ! -L "$_clean" ] && [ ! -e "$_clean_tmp" ] && [ ! -L "$_clean_tmp" ] || return 1
+  (umask 077; set -C; printf '127.0.0.1 localhost\n::1 localhost ip6-localhost\n' > "$_clean_tmp") || return 1
+  chmod 644 "$_clean_tmp" && mv -f "$_clean_tmp" "$_clean" || { rm -f "$_clean_tmp"; return 1; }
+  [ -f "$_clean" ] && [ ! -L "$_clean" ]
 }
 
 flush_dns() {
@@ -348,16 +377,32 @@ flush_dns() {
   return 0
 }
 
-# 挂载 hosts：开机时由 service.sh 做；更新规则后也调一次，避免「点了更新但要重启才生效」
+# 不根据内容、路径或 overlay 的 source 名猜测归属。挂载表不可读或格式
+# 不完整也视为未知。此检查与 mount 并非原子操作，不能约束其他 root 模块。
+mount_clear() {
+  [ ! -L /system/etc ] && [ ! -L /system/etc/hosts ] || {
+    echo 'hosts 路径包含符号链接，挂载归属未知' >&2; return 1;
+  }
+  [ -r /proc/self/mountinfo ] || { echo '挂载信息不可读，操作未执行' >&2; return 1; }
+  $AWK '
+    NF < 10 || $1 !~ /^[0-9]+$/ || $2 !~ /^[0-9]+$/ || $3 !~ /^[0-9]+:[0-9]+$/ { bad=1; next }
+    { sep=0; for(i=7;i<=NF;i++) if($i=="-"){sep=i;break}
+      if(!sep || sep+3>NF) bad=1
+      if($5=="/") root=1
+      if($5=="/system/etc" || $5=="/system/etc/hosts") conflict=1
+    }
+    END { if(bad || !root) exit 2; if(conflict) exit 1 }' /proc/self/mountinfo
+  _mc=$?
+  [ "$_mc" = 0 ] && return 0
+  echo 'hosts 或 /system/etc 挂载归属未知，未修改挂载；请检查或重启' >&2
+  return 1
+}
+
+# 挂载 hosts：仅在目标没有任何现有挂载时创建 bind。
 mount_now() {
-  # 禁用状态：只保证不再挂新规则，同时把可能残留的挂载卸掉（见 disable 分支的说明）
   if [ -f "$DATA/disabled" ]; then
-    _n=0
-    while grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null && [ "$_n" -lt 5 ]; do
-      umount /system/etc/hosts 2>/dev/null || umount -l /system/etc/hosts 2>/dev/null || break
-      _n=$((_n+1))
-    done
-    return 0
+    mount_clear
+    return $?
   fi
   # 安装脚本里重新生成规则时（ADB_NO_MOUNT=1）只更新文件、不动挂载：重启后开机脚本会按新规则挂上。
   # 安装过程中卸了挂不回去，手机会在重启前处于「没有拦截」的状态，不值得冒险
@@ -371,51 +416,14 @@ mount_now() {
     [ "$_n1" -lt 10 ] && [ "$_n2" -ge 10 ] && _src=$DATA/hosts.full
   fi
   [ -s "$_src" ] || return 1
-  # 已挂着且内容与目标完全一致：不用重挂，但必须清 DNS 缓存，
-  # 否则 App 还在用旧解析结果（帖子反馈的「更新规则后要重启 App 才生效」就是这个）。
-  # 注意：直接比对文件内容，不再只看规则条数——升级前后两套规则条数可能一样，
-  # 内容不一样；旧判据会把「挂着旧文件」误判成已生效，怎么重建都不更新
-  if [ "${_MOUNT_FORCE:-0}" != "1" ] && grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then
-    if cmp -s /system/etc/hosts "$_src" 2>/dev/null; then
-      # overlay 模式下挂载的是 upper 层副本：若源文件内容更新（回滚/重建），
-      # 必须同步进去，否则界面显示成功但实际还是旧规则
-      _ov=$DATA/ov
-      if [ -f "$_ov/upper/hosts" ] && [ -s "$_src" ]; then
-        cmp -s "$_src" "$_ov/upper/hosts" 2>/dev/null || {
-          cat "$_src" > "$_ov/upper/hosts" 2>/dev/null
-          chmod 644 "$_ov/upper/hosts" 2>/dev/null
-          chcon u:object_r:system_file:s0 "$_ov/upper/hosts" 2>/dev/null
-        }
-      fi
-      flush_dns
-      return 0
-    fi
-    # 重挂前备份当前生效内容（仅留作诊断对照）
-    cp -f /system/etc/hosts "$DATA/hosts.preforce" 2>/dev/null
-    umount /system/etc/hosts 2>/dev/null
-  elif [ "${_MOUNT_FORCE:-0}" = "1" ]; then
-    # 强制重挂：把现有挂载层（KSU magic mount / 旧 bind）逐层卸干净再挂。
-    # 之前强制模式只是跳过检查直接再 bind，一层层叠上去，越叠越多
-    cp -f /system/etc/hosts "$DATA/hosts.preforce" 2>/dev/null
-    _n=0
-    while grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null && [ "$_n" -lt 5 ]; do
-      umount /system/etc/hosts 2>/dev/null || break
-      _n=$((_n+1))
-    done
+  # 表无法解析时即使内容相同也不能判断环境。
+  if ! mount_clear; then
+    return 1
   fi
-  if mount -o bind "$_src" /system/etc/hosts 2>/dev/null ||
-     mount --bind "$_src" /system/etc/hosts 2>/dev/null; then
+  if mount -o bind "$_src" /system/etc/hosts 2>/dev/null; then
     flush_dns; return 0
   fi
-  # bind 失败（多见于只读挂载点或被别的模块占用）：退回 overlay 双层
-  _ov=$DATA/ov
-  mkdir -p "$_ov/upper" "$_ov/work" 2>/dev/null
-  cat "$_src" > "$_ov/upper/hosts" 2>/dev/null && chmod 644 "$_ov/upper/hosts" 2>/dev/null
-  chcon u:object_r:system_file:s0 "$_ov/upper/hosts" 2>/dev/null
-  mount -t overlay -o "lowerdir=/system/etc,upperdir=$_ov/upper,workdir=$_ov/work" \
-    ksu_hosts /system/etc 2>/dev/null && { flush_dns; return 0; }
-  # 全部失败：什么都不改（旧版把备份写回规则文件，会把刚生成的规则毁掉）。
-  # /system/etc/hosts 退回系统原样（localhost 几行，不影响上网），下次开机或重试再挂
+  # 不退回目录 overlay：它可能遮盖其他模块在 /system/etc 下的挂载。
   return 1
 }
 
@@ -699,8 +707,7 @@ build() {
       for (i = 1; i <= n; i++) crit[a[i]] = 1
     }
     !($2 in crit)' $t.hosts > $t.hosts.clean2 2>/dev/null && mv $t.hosts.clean2 $t.hosts
-  printf '127.0.0.1 localhost\n::1 localhost ip6-localhost\n' > $DATA/hosts.clean
-  chmod 644 $DATA/hosts.clean
+  write_clean_hosts || { echo '无法生成干净 hosts' >&2; build_unlock; return 1; }
   # ⚠ disabled 状态：上面整段规则生成被跳过，$t.hosts 只有 3 行模板。
   # 这时绝不能把它当成「新规则」覆盖 hosts.full —— 会把十几万条规则冲成 3 行，
   # 用户再打开拦截就变成 0 条（v3.9.84 实机复现：关一次拦截，规则全没）。
@@ -756,6 +763,12 @@ build() {
 
 cnt() { n=$(grep -c "$1" "$2" 2>/dev/null); echo ${n:-0}; }
 count_rules() { cnt '^0\.0\.0\.0 ' "$HOSTS"; }
+rollback_unsuspend() {
+  touch "$DATA/paused" 2>/dev/null
+  sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1
+  # 不能在未确认归属时卸载其他模块的 hosts；保留标记并明确报告状态不确定。
+  echo '已尝试保留暂停标记；挂载状态不确定，请检查后重试' >&2
+}
 
 case "$1" in
   rollback)
@@ -765,6 +778,7 @@ case "$1" in
       exit 0
     fi
     [ -f "$DATA/disabled" ] && { echo "拦截处于禁用状态，先启用再回滚"; exit 0; }
+    mount_clear || { echo '恢复失败：挂载归属未知，备份未修改' >&2; exit 1; }
     build_lock || { echo "恢复失败：规则正在生成"; exit 1; }
     cp -f "$DATA/hosts.prev" "$DATA/hosts.rollback.tmp" 2>/dev/null &&
       mv -f "$DATA/hosts.rollback.tmp" "$DATA/hosts.full" 2>/dev/null || { echo "恢复失败"; exit 1; }
@@ -774,15 +788,17 @@ case "$1" in
       mount_now || { echo "规则已回滚，但挂载失败"; exit 1; }
     fi
     echo "已恢复到 $(cat $DATA/hosts.prev.time 2>/dev/null || echo '上次更新前') 的规则（$(cnt '^0\.0\.0\.0 ' "$DATA/hosts.full") 条）"
+    if [ -f "$DATA/paused" ] || [ -f "$DATA/suspended" ]; then echo 'apply-deferred'; fi
     echo "注意：重新生成或更新规则会重新使用当前规则源，可能覆盖本次回滚。" ;;
   pause)
+    mount_clear || { echo '暂停未确认：挂载归属未知' >&2; exit 1; }
     # 暂停拦截（应用排除用）：就地写干净 hosts，**不动挂载**。
     # 必须保持轻量：fgwatch 在每次应用切换时都会调一次，如果这里 umount/重挂，
     # 切一次应用就是一轮挂载风暴（慢、还可能和系统解析器抢文件）。
     # 要让「检测挂载」的 App 也看不到改动，用 suspend（下面那个），它才真卸载。
     [ -f "$DATA/paused" ] && { echo ok; exit 0; }
     touch $DATA/paused
-    [ -s "$DATA/hosts.clean" ] || printf '127.0.0.1 localhost\n::1 localhost ip6-localhost\n' > "$DATA/hosts.clean"
+    [ -s "$DATA/hosts.clean" ] || write_clean_hosts || { rm -f "$DATA/paused"; echo 'pause-clean-failed'; exit 1; }
     if ! write_hosts "$DATA/hosts.clean"; then
       rm -f "$DATA/paused"; echo "pause-failed"; exit 1
     fi
@@ -794,12 +810,16 @@ case "$1" in
     flush_dns
     echo ok ;;
   resume)
+    mount_clear || { echo '恢复未确认：挂载归属未知' >&2; exit 1; }
     # 恢复拦截。两种暂停来源，代价必须区分开：
     #   · 应用排除（fgwatch 每次切 App 都调）：挂载一直都在，只需把 hosts 内容写回完整规则，
     #     mount_now 发现内容和目标一致就直接返回，几乎零成本；
     #   · 临时暂停 suspend：挂载被真卸掉了，必须重挂。
     # 以前这里无条件 _MOUNT_FORCE 重挂，等于每次切出被排除的 App 都卸载重挂一遍（挂载风暴）
-    if [ ! -f "$DATA/paused" ] && [ "$(grep -c '^0\.0\.0\.0' /system/etc/hosts 2>/dev/null)" -gt 10 ]; then
+    if [ -f "$DATA/suspended" ] && [ "${ADB_UNSUSPENDING:-0}" != 1 ]; then
+      echo 'resume-deferred: 临时暂停仍在进行' >&2; exit 1
+    fi
+    if [ ! -f "$DATA/paused" ] && [ -s "$DATA/hosts.full" ] && cmp -s /system/etc/hosts "$DATA/hosts.full"; then
       echo ok; exit 0
     fi
     _mounted=0
@@ -827,6 +847,7 @@ case "$1" in
     echo live=$(cnt '^0\.0\.0\.0 ' /etc/hosts)
     if head -n1 /system/etc/hosts 2>/dev/null | grep -q '^# ksu_adblock'; then echo active=1; else echo active=0; fi
     if grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then echo mounted=1; else echo mounted=0; fi
+    if [ -s "$DATA/hosts.full" ] && cmp -s /system/etc/hosts "$DATA/hosts.full"; then echo hosts_match=1; else echo hosts_match=0; fi
     echo cap=$(cat $DATA/cap 2>/dev/null || echo 200000)
     echo updated=$(cat $DATA/last_update 2>/dev/null || echo never)
     [ -f $DATA/auto_update ] && echo auto=1 || echo auto=0
@@ -838,51 +859,67 @@ case "$1" in
     if command -v nsenter >/dev/null 2>&1 || { [ -n "$BB" ] && $BB nsenter --help >/dev/null 2>&1; }; then echo nsenter=1; else echo nsenter=0; fi
     ;;
   suspend)  # suspend [分钟]：临时卸载拦截，到期自动恢复（给检测挂载的 App 用）
+    mount_clear || { echo '暂停失败：无法安全卸载未知挂载，状态未修改' >&2; exit 1; }
     # 支持小数（0.1 分钟 = 6 秒），界面允许用户填 0.1 这种值。
     # 以前 case 只认纯数字，0.1 会被判成非法 → 静默改成 15 分钟。
     _min=${2:-15}
     case "$_min" in ''|*[!0-9.]*) _min=15 ;; esac
     # 用 awk 做小数比较与秒数换算（不用 bc，手机不一定有）
-    _secs=$($AWK -v m="$_min" 'BEGIN{v=m+0; if(v<0.0167)v=0.0167; if(v>720)v=720; printf "%d", v*60}')
+    _secs=$($AWK -v m="$_min" 'BEGIN{v=m+0; if(v<0.0167)v=0.0167; if(v>10080)v=10080; printf "%d", v*60}')
     case "$_secs" in ''|*[!0-9]*) _secs=900 ;; esac
     _min=$($AWK -v s="$_secs" 'BEGIN{printf "%.6g", s/60}')
-    touch "$DATA/suspended"
-    echo $(( $(date +%s) + _secs )) > "$DATA/suspend.until" 2>/dev/null
-    # suspend 才真正卸载挂载：这样银行/游戏反作弊看到的 /proc/mounts 是干净的
-    touch "$DATA/paused"
-    _n=0
-    while grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null && [ "$_n" -lt 5 ]; do
-      umount /system/etc/hosts 2>/dev/null || umount -l /system/etc/hosts 2>/dev/null || break
-      _n=$((_n+1))
-    done
+    touch "$DATA/suspended" || { echo '暂停失败：无法保存状态' >&2; exit 1; }
+    echo $(( $(date +%s) + _secs )) > "$DATA/suspend.until" 2>/dev/null || { echo '暂停失败：无法保存恢复时间' >&2; exit 1; }
+    touch "$DATA/paused" || { echo '暂停失败：无法保存暂停状态' >&2; exit 1; }
     flush_dns
-    # 回读真实结果：还在挂载说明实际没暂停成功，不能只报「已暂停」
-    if grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then
-      echo "suspended=$_min"
-      echo "warn=挂载没能卸掉（可能被其他模块占用），拦截实际仍生效"
-    else
-      echo "suspended=$_min"
-    fi
     # 暂停期间让无障碍 APK 也停手（写 skip_off 标记，APK 读它决定是否点击）
-    sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1
+    sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1 || { echo '暂停未完成：无法停用跳过组件' >&2; exit 1; }
+    mount_clear || { echo '暂停未完成：挂载状态已改变' >&2; exit 1; }
+    echo "suspended=$_min"
     # 立即刷新 KSU 模块页描述（以前不刷，用户看到「已生效」以为没暂停成功）
     sh "$SELF" status-desc >/dev/null 2>&1 ;;
   unsuspend)  # 立即恢复
-    rm -f "$DATA/suspended" "$DATA/suspend.until"
-    rm -f "$DATA/paused"
-    # 恢复后让无障碍 APK 恢复点击（删 skip_off）
-    sh "$MODDIR/scripts/skipapk.sh" unsetoff >/dev/null 2>&1
-    # suspend 卸了挂载，这里必须重新挂上（resume 内部会 _MOUNT_FORCE 重挂）
-    _MOUNT_FORCE=1 sh "$SELF" resume >/dev/null 2>&1
+    # 排除列表非空时，必须有仍在运行的监听器提供前台观察；不能猜测。
+    _excluded=0
+    if [ -s "$DATA/excluded_apps.txt" ] && [ ! -f "$DATA/disabled" ]; then
+      _fp=; _pkg=
+      [ ! -f "$DATA/fgwatch.pid" ] || read -r _fp < "$DATA/fgwatch.pid"
+      [ ! -f "$DATA/foreground.pkg" ] || read -r _pkg < "$DATA/foreground.pkg"
+      if [ -z "$_fp" ] || ! kill -0 "$_fp" 2>/dev/null || ! grep -qa /fgwatch.sh "/proc/$_fp/cmdline" 2>/dev/null || [ -z "$_pkg" ]; then
+        echo '恢复未完成：前台应用状态未知，请切换一次应用后重试' >&2; exit 1
+      fi
+      grep -qxF "$_pkg" "$DATA/excluded_apps.txt" && _excluded=1
+    fi
+    if [ "$_excluded" = 1 ]; then
+      touch "$DATA/paused" || { echo '恢复失败：无法保留应用排除状态' >&2; exit 1; }
+      [ -s "$DATA/hosts.clean" ] || write_clean_hosts || { echo '恢复失败：无法生成干净 hosts' >&2; exit 1; }
+      write_hosts "$DATA/hosts.clean" && _MOUNT_FORCE=1 mount_now || { echo '恢复失败：无法应用排除状态' >&2; rollback_unsuspend; exit 1; }
+    else
+      # resume 失败时保留 suspended，供用户或守护进程重试。
+      ADB_UNSUSPENDING=1 _MOUNT_FORCE=1 sh "$SELF" resume || { echo '恢复失败：规则未能生效' >&2; rollback_unsuspend; exit 1; }
+    fi
+    if [ ! -f "$DATA/disabled" ]; then
+      _skip_ext=${ADB_EXT:-/data/media/0/Android/data/io.ksuadblock.skip/files}
+      if ! sh "$MODDIR/scripts/skipapk.sh" unsetoff >/dev/null 2>&1 || [ -e "$_skip_ext/skip_off" ]; then
+        echo '恢复失败：跳过组件未确认恢复' >&2
+        rollback_unsuspend; exit 1
+      fi
+    fi
+    if [ -n "$_pkg" ] && [ "$(cat "$DATA/foreground.pkg" 2>/dev/null)" != "$_pkg" ]; then
+      echo '恢复失败：前台状态在恢复期间改变' >&2
+      rollback_unsuspend; exit 1
+    fi
+    rm -f "$DATA/suspended" "$DATA/suspend.until" || { echo '恢复失败：无法清除暂停状态' >&2; exit 1; }
     sh "$SELF" status-desc >/dev/null 2>&1
+    [ "$_excluded" = 1 ] && echo 'excluded=1'
     echo ok ;;
   suspend-status)
     if [ -f "$DATA/suspended" ]; then
       _u=$(cat "$DATA/suspend.until" 2>/dev/null); _now=$(date +%s)
-      _left=0; case "${_u:-x}" in ''|*[!0-9]*) _left=0 ;; *) _left=$(( _u - _now )) ;; esac
+      _left=0; _valid=1; case "${_u:-x}" in ''|*[!0-9]*) _valid=0 ;; *) _left=$(( _u - _now )) ;; esac
       [ "$_left" -lt 0 ] && _left=0
-      echo suspended=1; echo left=$_left
-    else echo suspended=0; echo left=0; fi ;;
+      echo suspended=1; echo left=$_left; echo valid=$_valid
+    else echo suspended=0; echo left=0; echo valid=1; fi ;;
   appwatch)
     # 兼容旧调用：现在统一交给 guard 管理（fgwatch 事件驱动，不再轮询）
     sh $MODDIR/scripts/guard.sh ensure >/dev/null 2>&1
@@ -928,23 +965,11 @@ case "$1" in
     fi
     if [ -f "$DATA/paused" ] || [ "${ADB_NO_MOUNT:-0}" = 1 ]; then echo 'apply-deferred'; else echo ok; fi ;;
   disable)
-    # 关闭拦截必须真的把挂载卸掉：
-    # ① 只把 hosts 写成 3 行、挂载还留着的话，/proc/mounts 里那条 bind 一直在，
-    #    部分 App（银行、游戏反作弊、环境检测类）看到就是「系统被改」，会直接拒绝启动或报「检测到挂载」；
-    # ② 环境检测类 App 要么彻底卸载模块，要么先「关闭拦截」——后者必须真的干净
+    mount_clear || { echo '关闭失败：无法安全卸载未知挂载，状态未修改' >&2; exit 1; }
     _disable_failed=0
     touch "$DATA/disabled" || { echo '关闭失败：无法写入禁用标记' >&2; _disable_failed=1; }
     build || { echo '关闭部分成功：规则生成失败' >&2; _disable_failed=1; }
-    _n=0
-    while grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null && [ "$_n" -lt 5 ]; do
-      umount /system/etc/hosts 2>/dev/null || umount -l /system/etc/hosts 2>/dev/null || { _disable_failed=1; break; }
-      _n=$((_n+1))
-    done
-    if ! [ -r /proc/mounts ] || grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then
-      echo '关闭部分成功：无法确认 hosts 已卸载' >&2; _disable_failed=1
-    fi
-    # overlay 模式留下的 upper 层副本也一并清掉
-    rm -rf "$DATA/ov" 2>/dev/null
+    mount_clear || { echo '关闭部分成功：挂载状态已改变' >&2; _disable_failed=1; }
     flush_dns
     # 关闭拦截时让无障碍 APK 也停手
     _skip_ext=${ADB_EXT:-/data/media/0/Android/data/io.ksuadblock.skip/files}
@@ -1208,6 +1233,7 @@ case "$1" in
     echo live=$(cnt '^0\.0\.0\.0 ' /etc/hosts)
     if head -n1 /system/etc/hosts 2>/dev/null | grep -q '^# ksu_adblock'; then echo active=1; else echo active=0; fi
     if grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then echo mounted=1; else echo mounted=0; fi
+    if [ -s "$DATA/hosts.full" ] && cmp -s /system/etc/hosts "$DATA/hosts.full"; then echo hosts_match=1; else echo hosts_match=0; fi
     echo cap=$(cat $DATA/cap 2>/dev/null || echo 200000)
     echo updated=$(cat $DATA/last_update 2>/dev/null || echo never)
     [ -f $DATA/auto_update ] && echo auto=1 || echo auto=0
@@ -1257,11 +1283,10 @@ case "$1" in
     if [ -f "$DATA/disabled" ]; then
       _s=已关闭·拦截未启用
     elif [ "$_s" = "已关闭" ]; then
-      if [ "$_s" != "已暂停·排除应用前台" ] && head -n1 /system/etc/hosts 2>/dev/null | grep -q '^# ksu_adblock' && \
-         [ "$(grep -c '^0\.0\.0\.0' /system/etc/hosts 2>/dev/null)" -gt 10 ]; then
-        _s=已生效
+      if [ -s "$DATA/hosts.full" ] && cmp -s /system/etc/hosts "$DATA/hosts.full"; then
+        _s=规则内容一致
       else
-        _s=待挂载
+        _s=状态待确认
       fi
     fi
     _d="净网 · 去广告｜$_s · 规则 $_r 条｜更新 $_u｜点「打开」进 WebUI 自检与更新"
@@ -1286,6 +1311,7 @@ case "$1" in
     fi
     echo "desc=$_d" ;;
   repair)  # 一键修复：只处理「能验证结果」的确定故障（不联网、不删用户数据）
+    mount_clear || { echo '修复失败：挂载归属未知，未修改配置或挂载' >&2; exit 1; }
     # 原则：每一项都必须「先发现问题 → 修 → 再验证」，验证通过才算修好。
     # 以前 guard ensure 只要退出码是 0 就计入修复，导致自检明明全绿、
     # 一键修复还是报「已修复 1 项」（用户反馈两功能互相矛盾）。

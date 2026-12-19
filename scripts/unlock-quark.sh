@@ -1,60 +1,61 @@
 #!/system/bin/sh
-# 夸克网盘 / 浏览器下载失效的恢复脚本（本地广告路径锁定误伤）
-#
-# 什么时候用：刷过本模块、开过「本地广告路径锁定 / 全部锁」后，
-#   夸克网盘下载不了、存图异常、文件写不进去。
-#
-# 怎么用（任选其一，都要 root）：
-#   A. 模块 WebUI → 应用页 → 本地广告路径锁定 → 点「全部解锁」
-#   B. root 终端执行：
-#        sh /data/adb/modules/ksu_adblock/scripts/unlock-quark.sh
-#      （模块被禁用/卸载导致脚本不在了，就把本文件拷到 /sdcard/ 再 sh 它）
-#   C. 直接卸载模块 + 重启（uninstall.sh 会解锁，但别只「禁用」，禁用不解锁）
-#
-# 原理：夸克被锁的是 chattr +i / chmod 000，锁在文件系统上，与模块开关无关。
-#   本脚本只处理 com.quark.browser 相关路径，不动其他 App。
+# 仅恢复可确认归属的夸克登记项；不扫描规则、应用目录或猜测权限。
+SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
+MODDIR=${SELF%/scripts/*}
+DATA=${ADB_DATA:-/data/adb/ksu_adblock}
+PKG=com.quark.browser
+FAILED=0
 
-targets() {
-  # 从模块自带清单里取全部夸克路径（三种前缀 + 媒体区）
-  for f in /data/adb/modules/ksu_adblock/rules/pathlock.txt \
-           /data/adb/ksu_adblock/pathlock_done.txt \
-           /data/adb/ksu_adblock/pathlock_user.txt; do
-    [ -f "$f" ] && grep 'com\.quark\.browser' "$f" 2>/dev/null
-  done
-  # 再直接扫一遍夸克的实际数据目录，把里面被设成不可变/000 的目录也解掉
-  for base in /data/data/com.quark.browser \
-              /data/user/0/com.quark.browser \
-              /data/user_de/0/com.quark.browser \
-              /data/media/0/Android/data/com.quark.browser; do
-    [ -d "$base" ] || continue
-    find "$base" -maxdepth 6 \( -type d -o -type f \) -print 2>/dev/null
-  done
-}
+# pathlock 的登记只有路径，没有对象身份或原权限；新旧记录无法区分。
+# 其 unlock 会按模式猜测 chmod，因此不能安全地代为调用。
+if [ -f "$DATA/pathlock_done.txt" ] &&
+   grep -qE '^/data/(data/com\.quark\.browser/|user/[0-9]+/com\.quark\.browser/|user_de/[0-9]+/com\.quark\.browser/|media/[0-9]+/Android/data/com\.quark\.browser/)' "$DATA/pathlock_done.txt"; then
+  echo 'pathlock 登记缺少对象身份和原权限，保留记录，请人工核查。' >&2
+  FAILED=1
+fi
+if [ -e "$DATA/pathlock.pending" ]; then
+  echo 'pathlock 存在未完成事务，保留记录，请人工核查。' >&2
+  FAILED=1
+fi
 
-n=0
-targets | sort -u | while IFS= read -r p; do
-  [ -e "$p" ] || continue
-  case "$p" in /data/*) ;; *) continue ;; esac
-  m=$(stat -c %a "$p" 2>/dev/null)
-  imm=0
-  la=$(lsattr -d "$p" 2>/dev/null || toybox lsattr -d "$p" 2>/dev/null)
-  case "${la%% *}" in *i*) imm=1 ;; esac
-  # 只处理被本模块锁过的状态：带 immutable，或权限 000/400
-  # 注意 chmod 000 后 stat 可能返回 "0"，必须一起认，否则弱锁解不开
-  case "$m" in 0|00|000|400|0400) weak=1 ;; *) weak=0 ;; esac
-  if [ "$imm" = 0 ] && [ "$weak" = 0 ]; then continue; fi
-  chattr -i "$p" 2>/dev/null || toybox chattr -i "$p" 2>/dev/null
-  if [ -d "$p" ]; then
-    [ "$weak" = 1 ] && chmod 755 "$p" 2>/dev/null
+# splash 新格式含类型和设备号:inode。旧格式不能自动恢复，即使它仍带 immutable。
+# 锁外筛选仅用于发现候选；unlock-owned 在锁内重新核验唯一性与归属。
+if [ -f "$DATA/splash_locked.list" ]; then
+  if [ ! -r "$DATA/splash_locked.list" ]; then
+    echo '无法读取 splash 登记，请人工核查。' >&2
+    FAILED=1
   else
-    [ "$weak" = 1 ] && chmod 644 "$p" 2>/dev/null
+    records=$(awk -v p="$PKG" '$1 == p { print }' "$DATA/splash_locked.list") || exit 1
+    if [ -n "$records" ]; then
+      while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        set -f
+        set -- $line
+        set +f
+        if [ "$#" -ne 4 ] || { [ "$3" != S ] && [ "$3" != W ]; } ||
+           ! printf '%s\n' "$4" | grep -qE '^[0-9]+:[0-9]+$'; then
+          echo 'splash 旧版或无效登记，保留记录，请人工核查。' >&2
+          FAILED=1
+          continue
+        fi
+        count=$(awk -v p="$PKG" -v r="$2" '$1 == p && $2 == r {n++} END {print n+0}' "$DATA/splash_locked.list") || exit 1
+        if [ "$count" != 1 ]; then
+          echo 'splash 重复登记，保留记录，请人工核查。' >&2
+          FAILED=1
+          continue
+        fi
+        if [ ! -f "$MODDIR/scripts/splash.sh" ] || ! sh "$MODDIR/scripts/splash.sh" unlock-owned "$PKG" "$2"; then
+          echo 'splash 解锁失败，保留登记，请检查锁冲突或对象身份。' >&2
+          FAILED=1
+        fi
+      done <<EOF
+$records
+EOF
+    fi
   fi
-  n=$((n+1))
-done
-
-echo "已处理夸克相关的锁定路径。"
-echo "如果仍下载不了："
-echo "  1) 重启一次手机（清掉夸克进程持有的旧句柄）"
-echo "  2) 系统设置 → 应用 → 夸克 → 清除缓存（不要清数据，会丢登录）"
-echo "  3) 确认模块 WebUI 里「本地广告路径锁定」是未开启状态"
-echo "  4) 装 v3.0.1+ 并把 com.quark.browser 留在「排除的 App」里"
+fi
+if [ "$FAILED" -ne 0 ]; then
+  echo '恢复未完成；未自动处理归属不明的记录。' >&2
+  exit 1
+fi
+echo '已处理可确认归属的夸克登记；未扫描其他文件。'

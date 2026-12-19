@@ -67,14 +67,11 @@ case "$1" in
     while true; do power_load; harvest; nap_i "${P_STATS:-60}"; done ;;
   harvest) harvest && echo ok ;;
   status)
-    # 慢的根源是 iptables -w -S：要抢 xtables 锁，手机上几百毫秒到 2 秒，
-    # 而界面每次刷新都要问一次。守护在跑说明后端本来就可用，直接报 1 即可；
-    # 只有守护没跑时才真的去探测一次（这时用户本来也在等）。
-    if running; then echo running=1; echo ipt=1
-    else
-      echo running=0
-      if ipt -S OUTPUT >/dev/null; then echo ipt=1; else echo ipt=0; fi
-    fi
+    # 守护存活不等于规则或权限有效。非等待模式探测失败可能只是锁忙，不能断言不可用。
+    if running; then echo running=1; else echo running=0; fi
+    if ! command -v iptables >/dev/null 2>&1; then echo ipt=0
+    elif iptables -S OUTPUT >/dev/null 2>&1; then echo ipt=1
+    else echo ipt=unknown; fi
     echo total=$(num "$S/total")
     td=$(date +%F)
     # 一次 awk 同时取今日拦截和今日跳过，不再跑两遍（两遍各自读文件 + fork）

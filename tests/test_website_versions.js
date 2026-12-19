@@ -17,5 +17,5 @@ for(let i=0;i<links.length;i+=2){
 }
 assert(html.includes('https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/'),'主下载保持原 CDN 方式');
 assert.match(html,/<a class="btn primary" href="https:\/\/cdn\.jsdelivr\.net\/gh\/10086qaz-2025\/ksu_adblock@main\/docs\/ksu_adblock-v3\.9\.108\.zip">下载安装包<\/a>/,'首页主按钮应保持正式版及原文字');
-assert.match(html,/<a class="btn ghost" href="https:\/\/cdn\.jsdelivr\.net\/gh\/10086qaz-2025\/ksu_adblock@main\/docs\/ksu_adblock-v3\.9\.115-test\.zip">下载测试版<\/a>/,'测试版应与正式版分开');
+assert.match(html,/<a class="btn ghost" href="https:\/\/cdn\.jsdelivr\.net\/gh\/10086qaz-2025\/ksu_adblock@main\/docs\/ksu_adblock-v3\.9\.116-test\.zip">下载测试版<\/a>/,'测试版应与正式版分开');
 console.log('官网五版、原下载路径及校验: OK');

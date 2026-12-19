@@ -9,9 +9,11 @@ log() { echo "$*"; echo "$*" >> "$LOG" 2>/dev/null || echo "无法写入卸载�
 failed=0
 firewall_was_enabled=0
 [ -e "$DATA/firewall.enable" ] && firewall_was_enabled=1
+splash_was_enabled=0
+[ -e "$DATA/splash.enable" ] && splash_was_enabled=1
 log '卸载恢复开始；本地记录保存在此目录。'
 # 先停止周期任务，避免恢复后重新加锁。
-if ! rm -f "$DATA/firewall.enable" "$DATA/pathlock.enable" "$DATA/observe.enable"; then
+if ! rm -f "$DATA/firewall.enable" "$DATA/pathlock.enable" "$DATA/splash.enable" "$DATA/observe.enable"; then
   log '停止守护标记失败；保留数据，请人工检查。'
   failed=1
 fi
@@ -34,7 +36,7 @@ else
 fi
 run_restore pathlock "$MODDIR/scripts/pathlock.sh" unlock
 
-if [ -s "$DATA/splash_locked.list" ]; then
+if [ "$splash_was_enabled" = 1 ] || [ -s "$DATA/splash_locked.list" ]; then
   # 新版接口只处理登记路径，失败会保留记录；调用后仍须检查残留。
   run_restore splash "$MODDIR/scripts/splash.sh" unlockall
   if [ -s "$DATA/splash_locked.list" ]; then

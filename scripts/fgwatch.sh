@@ -15,6 +15,20 @@ other_running() {
 }
 if other_running; then exit 0; fi
 echo $$ > "$PIDF"
+# A restarted watcher has no trustworthy observation until a new event arrives.
+rm -f "$DATA/foreground.pkg"
+_boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+case "$_boot" in ''|*[!A-Fa-f0-9-]*) _boot=unknown ;; esac
+STATE_LOCK=$DATA/state.lock.$_boot
+state_lock() {
+  _wait=0
+  until mkdir "$STATE_LOCK" 2>/dev/null; do
+    _wait=$((_wait + 1))
+    [ "$_wait" -lt 10 ] || return 1
+    sleep 1
+  done
+  return 0
+}
 
 # 以下函数全部使用 shell 内建命令，处理事件时不 fork
 in_list() { # 包名 列表文件
@@ -38,11 +52,16 @@ while true; do
     parse "$line" || continue
     [ "$PKG" = "$last" ] && continue                 # 同一应用内的页面切换：忽略
     last=$PKG
+    # Mark observations unknown while waiting, including on timeout; never reuse stale state.
+    rm -f "$DATA/foreground.pkg"
+    if ! state_lock; then last=; continue; fi
+    printf '%s\n' "$PKG" > "$DATA/foreground.pkg.tmp.$$" && mv -f "$DATA/foreground.pkg.tmp.$$" "$DATA/foreground.pkg"
     # —— 应用排除：排除的应用在前台时暂停拦截，离开后恢复
     if [ ! -f "$DATA/suspended" ]; then
-      if in_list "$PKG" "$EX"; then [ -f "$DATA/paused" ] || $AB pause >/dev/null 2>&1
-      elif [ -f "$DATA/paused" ]; then $AB resume >/dev/null 2>&1; fi
+      if in_list "$PKG" "$EX"; then [ -f "$DATA/paused" ] || ADB_STATE_LOCK_HELD=1 $AB pause >/dev/null 2>&1
+      elif [ -f "$DATA/paused" ]; then ADB_STATE_LOCK_HELD=1 $AB resume >/dev/null 2>&1; fi
     fi
+    rmdir "$STATE_LOCK" 2>/dev/null
     # —— 开屏跳过：只在「切换进入」所选应用时触发，且同一应用 45 秒内最多一次
     if in_list "$PKG" "$SK"; then
       now=$(date +%s); ts=0; read -r ts < "$DATA/skip_ts.$PKG" 2>/dev/null

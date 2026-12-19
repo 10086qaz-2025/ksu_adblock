@@ -25,6 +25,7 @@ class SwitchFailureTests(unittest.TestCase):
             branches = branches.replace('/proc/mounts', str(mounts))
             shell = '''
 build() { return "$BUILD_RESULT"; }
+mount_clear() { [ ! -s "$MOUNTS" ]; }
 mount_now() { echo mount >> "$DATA/calls"; return "$MOUNT_RESULT"; }
 flush_dns() { :; }
 umount() { [ "$UMOUNT_RESULT" = 0 ] || return 1; : > "$MOUNTS"; }
@@ -66,7 +67,7 @@ case "$1" in
         self.assertNotIn('unsetoff', calls)
 
     def test_disable_failures_continue_to_apk(self):
-        for kwargs in ({'build': 1}, {'mounted': True, 'unmount': 1}, {'apk': 1}):
+        for kwargs in ({'build': 1}, {'apk': 1}):
             with self.subTest(kwargs=kwargs):
                 result, disabled, calls = self.run_switch('disable', **kwargs)
                 self.assertNotEqual(result.returncode, 0)
@@ -74,9 +75,15 @@ case "$1" in
                 self.assertIn('setoff', calls)
                 self.assertNotIn('ok', result.stdout)
 
+    def test_disable_unknown_mount_does_not_change_state(self):
+        result, disabled, calls = self.run_switch('disable', mounted=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(disabled)
+        self.assertEqual(calls, '')
+
     def test_success(self):
         for action in ('enable', 'disable'):
-            result, disabled, _ = self.run_switch(action, disabled=True, mounted=True)
+            result, disabled, _ = self.run_switch(action, disabled=True, mounted=False)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(disabled, action == 'disable')
             self.assertEqual(result.stdout.strip(), 'ok')

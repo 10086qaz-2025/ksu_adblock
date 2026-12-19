@@ -30,6 +30,12 @@ class FirewallSafety(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = pathlib.Path(self.tmp.name)
+        # 保留旧恢复辅助函数的回归；生产入口当前冻结，独立的 freeze 测试负责验证不可达。
+        text = SCRIPT.read_text()
+        start = text.index('# 现有规则缺少可验证的归属')
+        end = text.index('SELF=', start)
+        self.legacy_script = self.root / 'firewall-legacy.sh'
+        self.legacy_script.write_text(text[:start] + text[end:])
         self.bin = self.root / 'bin'; self.bin.mkdir()
         for name in ('pm', 'cmd', 'dumpsys', 'iptables'):
             p = self.bin / name; p.write_text(MOCK); p.chmod(0o755)
@@ -38,7 +44,7 @@ class FirewallSafety(unittest.TestCase):
         self.env = dict(os.environ, PATH=str(self.bin) + ':/usr/bin:/bin', ADB_DATA=str(self.data), MOCK_DIR=str(self.root))
 
     def run_script(self, action, **env):
-        return subprocess.run(['sh', str(SCRIPT), action], env=dict(self.env, **env), text=True, capture_output=True)
+        return subprocess.run(['sh', str(self.legacy_script), action], env=dict(self.env, **env), text=True, capture_output=True)
 
     def calls(self):
         return (self.root / 'calls').read_text() if (self.root / 'calls').exists() else ''

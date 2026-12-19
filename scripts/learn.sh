@@ -187,9 +187,34 @@ case "$1" in
     rm -f $DATA/last_scan
     echo ok ;;
   clearall)
-    # 连监控列表一起清空（用户不再监控任何应用）
-    rm -f "$SCAN"/*.txt "$SCAN"/*.raw "$SCAN"/*.stamp 2>/dev/null
-    : > "$LEARNED"; : > "$MON"; rm -f $DATA/last_scan
+    # 先保存可恢复副本，再停止守护；重建成功前不能删除扫描结果。
+    backup=$DATA/learn-clearall-backup.$$
+    mkdir "$backup" || { echo 'clearall-fail: backup' >&2; exit 1; }
+    cp -p "$LEARNED" "$backup/learned.txt" && cp -p "$MON" "$backup/monitor_apps.txt" || {
+      echo "clearall-fail: backup retained at $backup" >&2; exit 1;
+    }
+    # 先让 guard 看到空列表，避免停止后又立即启动守护。
+    : > "$MON" || { echo "clearall-fail: monitor write; backup at $backup" >&2; exit 1; }
+    if learn_running; then
+      read -r p < "$DATA/learn.pid"
+      kill -TERM "$p" 2>/dev/null || { echo "clearall-fail: stop; backup at $backup" >&2; exit 1; }
+      pkill -TERM -P "$p" 2>/dev/null || :
+      i=0
+      while learn_running && [ "$i" -lt 20 ]; do sleep 0.1; i=$((i+1)); done
+      if learn_running; then echo "clearall-fail: daemon still running; backup at $backup" >&2; exit 1; fi
+    fi
+    rm -f "$DATA/learn.pid" || { echo "clearall-fail: pid; backup at $backup" >&2; exit 1; }
+    if ! : > "$LEARNED" || ! $AB rebuild; then
+      # 不能用旧快照覆盖其他界面同时写入的新数据；保留备份供人工核查。
+      echo "clearall-fail: rebuild or state write; backup at $backup (state may be partially cleared)" >&2
+      exit 1
+    fi
+    rm -f "$SCAN"/*.txt "$SCAN"/*.raw "$SCAN"/*.stamp "$DATA/last_scan" || {
+      echo "clearall-fail: scan cleanup; backup at $backup" >&2; exit 1;
+    }
+    rm -f "$backup/learned.txt" "$backup/monitor_apps.txt" && rmdir "$backup" || {
+      echo "clearall-fail: backup cleanup at $backup" >&2; exit 1;
+    }
     echo ok ;;
   *) echo "usage: learn.sh scanall|apply|stop|status|auto|candidates|learn|unlearn|clear|clearall|learnall|unlearnall|undo" ;;
 esac

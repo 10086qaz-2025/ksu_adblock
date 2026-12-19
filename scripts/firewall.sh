@@ -7,6 +7,25 @@
 #         按 UID 拦等于把整个 system 出口掐了。默认目标也去掉高通那个。
 #   叠加轻量 appops 限制（默认只动 READ_PHONE_STATE / 定位），不删改任何系统 APK，可完整撤销。
 #   原模块的 hosts 文件没有带过来（会和本模块的 hosts 冲突）。
+# 现有规则缺少可验证的归属，禁止自动修改或清除；尤其不能加载可能
+# 包含任意 shell 代码的旧配置。冻结发生在任何配置读取和外部命令之前。
+case "$1" in
+  enable|disable|apply|clear|guard)
+    echo 'safety-blocked: 防火墙规则归属不可确认；现有规则和备份已保留，请人工核查。' >&2
+    exit 1 ;;
+  status)
+    echo 'safety=blocked'
+    echo 'backend=unknown'
+    echo 'enabled=unknown'
+    echo 'rules=unknown'
+    echo 'marker=unknown'
+    exit 0 ;;
+  config)
+    echo 'safety=blocked'
+    echo 'config=unknown'
+    exit 0 ;;
+  *) echo 'usage: firewall.sh enable|disable|apply|clear|guard|status|config'; exit 1 ;;
+esac
 SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
 MODDIR=${SELF%/scripts/*}
 DATA=${ADB_DATA:-/data/adb/ksu_adblock}
@@ -40,11 +59,6 @@ if [ "${ALLOW_SHARED_UID:-0}" != "1" ]; then
     _FILTERED="$_FILTERED $_p"
   done
   TARGET_PACKAGES="$_FILTERED"
-  # 顺手把老 conf 里的这一行也去掉：否则界面/报告永远显示「3 个目标」，
-  # 用户看到的就是「功能从 3 个变少了」的错觉（实际只装了 1 个）
-  if [ "$_had_bad" = 1 ] && [ -f "$CONF" ] && grep -q 'com.qualcomm.qti.services.systemhelper' "$CONF" 2>/dev/null; then
-    grep -v 'com.qualcomm.qti.services.systemhelper' "$CONF" > "$CONF.n" 2>/dev/null && cat "$CONF.n" > "$CONF" && rm -f "$CONF.n"
-  fi
 fi
 # 老用户的 firewall.conf 是 v1.4 时期写的（没有 BLOCK_MODE / APPOPS_OPS），补默认值
 [ -z "$BLOCK_MODE" ] && BLOCK_MODE=port

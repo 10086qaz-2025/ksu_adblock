@@ -271,6 +271,18 @@ unlock() {
   unlock_selected "$1" "$2" || return 1
   echo ok
 }
+# 只能在持有 .splash.lock 时调用：旧记录不能证明对象归属。
+unlock_owned() {
+  valid_pkg "$1" && valid_rel "$2" || { echo bad; return 1; }
+  awk -v p="$1" -v r="$2" '
+    $1 == p && $2 == r {
+      n++
+      if (NF != 4 || ($3 != "S" && $3 != "W") || $4 !~ /^[0-9]+:[0-9]+$/) bad=1
+    }
+    END { if (n != 1 || bad) exit 1 }
+  ' "$LOCKED" || { echo '登记缺失、重复或归属不明，保留记录' >&2; return 1; }
+  unlock "$1" "$2"
+}
 unlockall() { unlock_selected '' '' || return 1; echo ok; }
 
 list() {
@@ -358,7 +370,7 @@ discover() {   # [包名]：默认只扫规则表里的 App，避免全盘 find 
 }
 
 case "$1" in
-  enable|disable|apply|unlock|unlockall|add)
+  enable|disable|apply|bootapply|unlock|unlock-owned|unlockall|add)
     if ! mkdir "$DATA/.splash.lock" 2>/dev/null; then echo 'splash busy or stale lock' >&2; exit 1; fi
     trap 'rmdir "$DATA/.splash.lock" 2>/dev/null' EXIT
     trap 'exit 1' HUP INT TERM
@@ -381,7 +393,11 @@ case "$1" in
   enable)   touch "$DATA/splash.enable" || exit 1; apply || exit 1; date '+%F %T' > "$DATA/splash_applied" ;;
   disable)  unlockall || exit 1; rm -f "$DATA/splash.enable" || exit 1 ;;
   apply)    apply "${2:-}" || exit 1; date '+%F %T' > "$DATA/splash_applied" ;;
+  bootapply) # 在互斥锁内复核开关；手动 apply 仍不依赖开关
+    [ -f "$DATA/splash.enable" ] && [ ! -f "$DATA/disabled" ] || exit 0
+    apply || exit 1; date '+%F %T' > "$DATA/splash_applied" ;;
   unlock)   unlock "$2" "${3:-}" ;;
+  unlock-owned) [ "$#" -eq 3 ] && unlock_owned "$2" "$3" ;;
   unlockall) unlockall ;;
   list)     list ;;
   discover) discover "${2:-}" ;;

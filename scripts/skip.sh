@@ -6,15 +6,26 @@ MODDIR=${SELF%/scripts/*}
 DATA=${ADB_DATA:-/data/adb/ksu_adblock}
 . "$MODDIR/scripts/powerlib.sh"
 pid_alive() { kill -0 "$1" 2>/dev/null && ! grep -q '^State:[[:space:]]*Z' "/proc/$1/status" 2>/dev/null; }
-APPS=$DATA/skip_apps.txt; RULES=$DATA/skip_rules.txt; LOG=$DATA/skip.log; XML=$DATA/skip_ui.xml
+APPS=$DATA/skip_apps.txt; RULES=$DATA/skip_rules.txt; LOG=$DATA/skip.log
 mkdir -p "$DATA"; touch "$APPS" "$RULES" "$LOG"
 BB=
 for p in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/*/bin/busybox; do [ -x "$p" ] && BB=$p && break; done
 if [ -n "$BB" ]; then AWK="$BB awk"; else AWK=awk; fi
 NICE=; command -v nice >/dev/null 2>&1 && NICE="nice -n 10"
 
-log() { echo "$(date '+%m-%d %H:%M:%S') $*" >> "$LOG"; tail -n 100 "$LOG" > "$LOG.t" && cat "$LOG.t" > "$LOG"; rm -f "$LOG.t"; }
+log() { echo "$(date '+%m-%d %H:%M:%S') $*" >> "$LOG"; tail -n 100 "$LOG" > "$LOG.t.$$" && cat "$LOG.t.$$" > "$LOG"; rm -f "$LOG.t.$$"; }
 nap() { sleep "$1" 2>/dev/null || sleep 1; }
+
+# 事件快照可能滞后；即使全部检查通过，检查到触摸也不是原子操作。
+still_allowed() {
+  grep -qxF "$1" "$APPS" 2>/dev/null || return 1
+  # 应用排除使用 paused，但只暂停 hosts，不应关闭该应用独立启用的手势兜底。
+  [ ! -f "$DATA/disabled" ] && [ ! -f "$DATA/suspended" ] || return 1
+  _fgpid=; read -r _fgpid < "$DATA/fgwatch.pid" 2>/dev/null || return 1
+  case "$_fgpid" in ''|*[!0-9]*) return 1 ;; esac
+  pid_alive "$_fgpid" && grep -qa /fgwatch.sh "/proc/$_fgpid/cmdline" 2>/dev/null || return 1
+  [ "$(cat "$DATA/foreground.pkg" 2>/dev/null)" = "$1" ]
+}
 
 # 输入：uiautomator 导出的 XML；输出：「x y 标签」。取面积最小的匹配控件（真正的按钮），忽略占屏幕 25% 以上的大容器
 find_skip() { # xml pkg 额外关键词(空格分隔)
@@ -55,20 +66,28 @@ find_skip() { # xml pkg 额外关键词(空格分隔)
 
 skip_routine() { # 包名
   pkg=$1
+  still_allowed "$pkg" || return 0
+  _ui_dir=$(mktemp -d "$DATA/skip-ui.XXXXXXXX") || { log "界面临时目录创建失败 $pkg"; return 1; }
+  XML=$_ui_dir/window.xml
+  trap 'rm -rf "$_ui_dir"' EXIT
   kws=$($AWK -F'|' -v p="$pkg" '$1==p && substr($2,1,1)!="@" {printf "%s ", $2}' "$RULES")
   start=$(date +%s)
   power_load                                           # 读取界面次数按省电档位（P_TRIES）
   nap 0.6
   tries=0
   while [ $tries -lt "${P_TRIES:-5}" ] && [ $(( $(date +%s) - start )) -lt 8 ]; do      # 读取次数按档位，且不超过 8 秒
-    [ -s "$APPS" ] || return 0                                             # 列表被清空：马上停止
+    still_allowed "$pkg" || return 0
     tries=$((tries+1)); rm -f "$XML"; $NICE uiautomator dump "$XML" >/dev/null 2>&1
     if [ -s "$XML" ]; then
       grep -q "package=\"$pkg\"" "$XML" || return 0                      # 已离开该应用
       hit=$(find_skip "$XML" "$pkg" "$kws")
       if [ -n "$hit" ]; then
         x=${hit%% *}; rest=${hit#* }; y=${rest%% *}; label=${rest#* }
-        input tap "$x" "$y"; sh "$MODDIR/scripts/stats.sh" skipadd; log "已跳过 $pkg 点击($x,$y) $label"; return 0
+        still_allowed "$pkg" || return 0
+        if input tap "$x" "$y"; then
+          sh "$MODDIR/scripts/stats.sh" skipadd; log "已跳过 $pkg 点击($x,$y) $label"; return 0
+        fi
+        log "点击命令失败 $pkg"; return 1
       fi
     fi
     nap 0.8

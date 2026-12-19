@@ -185,28 +185,24 @@ THEME_AD=com.android.thememanager/com.android.thememanager.ad.view.activity.AdWe
 _sec_dump() { [ "${_DPDONE:-0}" = 1 ] || { _DP=$(dumpsys package com.miui.securitycenter 2>/dev/null); _DPDONE=1; }; }
 _xsof_exists() { _sec_dump; case "$_DP" in *"${1#*/}"*) return 0 ;; esac; return 1; }
 
-# 组件在 dumpsys 输出里的状态：absent（本机没有）/ disabled / enabled。
-# 只认 enabledComponents: 和 disabledComponents: 两段 —— 两段谁在前、有几个用户都不影响；
-# 组件名出现在别处（解析表、内容提供者表）不算。两段里都没有 = 系统默认状态 = 启用
+# 只读取用户 0 的组件覆盖状态；无法确认输出格式时返回 unknown。
 _comp_state() { # dumpsys 输出 组件类名
-  case "$1" in *"$2"*) ;; *) echo absent; return 0 ;; esac
-  _cs_sec=; _cs_seen=
-  # 三点约束（都实测过，别改）：
-  #  1) 不能用管道：while 会跑在子 shell，_cs_seen 赋值传不出来 → 永远返回 enabled
-  #  2) heredoc 不能加引号（<<'EOF'）：那样 $1 完全不展开，函数直接失效
-  #  3) 当前写法会展开一次 $1 的内容 —— dumpsys 文本里若含 $ / 反引号会被解释，
-  #     但 Android dumpsys package 输出是纯 ASCII 组件名表，不含这些字符，实际安全
-  while IFS= read -r _cs_l; do
-    case "$_cs_l" in
-      *enabledComponents:*) _cs_sec=e ;;
-      *disabledComponents:*) _cs_sec=d ;;
-      *:) _cs_sec= ;;                       # 别的小节标题：离开上面两段了
-    esac
-    case "$_cs_l" in *"$2"*) [ -n "$_cs_sec" ] && _cs_seen=$_cs_sec ;; esac
-  done <<__XEOF__
-$1
-__XEOF__
-  case "$_cs_seen" in d) echo disabled ;; *) echo enabled ;; esac
+  [ -n "$1" ] || { echo unknown; return; }
+  printf '%s\n' "$1" | awk -v target="$2" '
+    { if (index($0,target)) found=1
+      line=$0; sub(/^[[:space:]]*/,"",line); sub(/[[:space:]]*$/,"",line)
+      if (line ~ /^User 0:/) {user=1; user0++; sec=""; next}
+      if (line ~ /^User [0-9]+:/) {user=0; sec=""; next}
+      if (!user) next
+      if (line=="enabledComponents:") {sec="e"; next}
+      if (line=="disabledComponents:") {sec="d"; next}
+      if (line ~ /:$/) {sec=""; next}
+      if (index(line,target)) {
+        if (line!=target || sec=="" || seen!="") bad=1; else seen=sec
+      }
+    }
+    END {if (!found) print "absent"; else if (user0!=1 || bad) print "unknown";
+         else if (seen=="d") print "disabled"; else print "enabled"}'
 }
 _xsof_one() { _sec_dump; _comp_state "$_DP" "${1#*/}"; }
 _xsof_original() {
@@ -227,7 +223,7 @@ __XEOF__
 }
 
 xsof_off() {
-  has_pkg com.miui.securitycenter || { echo "本机没有 com.miui.securitycenter（需小米 HyperOS）"; return 0; }
+  has_pkg com.miui.securitycenter || { echo "本机没有 com.miui.securitycenter（需小米 HyperOS）"; XSOF_NO_PACKAGE=1; return 0; }
   _sec_dump
   if printf '%s\n' "$_DP" | grep -q 'User [1-9][0-9]*:'; then
     echo "fail=多用户组件原状态无法安全确认"
@@ -297,15 +293,26 @@ xsof_purge() {
   # 清空本地行为库（截图/录屏/装机记录）。不可恢复，但本来就是要清的目标。
   if [ -f "$XSOF_DB" ]; then
     _sz=$(du -h "$XSOF_DB" 2>/dev/null | cut -f1)
-    rm -f "$XSOF_DB" "$XSOF_DB-journal" "$XSOF_DB-wal" "$XSOF_DB-shm" 2>/dev/null
+    _purge_rc=0
+    rm -f "$XSOF_DB" "$XSOF_DB-journal" "$XSOF_DB-wal" "$XSOF_DB-shm" 2>/dev/null || _purge_rc=1
+    for _purge_path in "$XSOF_DB" "$XSOF_DB-journal" "$XSOF_DB-wal" "$XSOF_DB-shm"; do
+      if [ -e "$_purge_path" ] || [ -L "$_purge_path" ]; then _purge_rc=1; fi
+    done
+    if [ "$_purge_rc" != 0 ]; then echo "fail=行为库清理失败或存在残留"; return 1; fi
     echo "已清空行为库（原 $_sz）"
   else
+    for _purge_path in "$XSOF_DB" "$XSOF_DB-journal" "$XSOF_DB-wal" "$XSOF_DB-shm"; do
+      if [ -e "$_purge_path" ] || [ -L "$_purge_path" ]; then
+        echo "fail=主库不存在或不可确认，但仍有残留；请人工核查"
+        return 1
+      fi
+    done
     echo "行为库不存在（可能已禁用未生成，或非小米机型）"
   fi
 }
 
 xsof_status() {
-  _tot=0; _dis=0; _present=0
+  _tot=0; _dis=0; _present=0; _unknown=0
   # 先在这里查一次：下面每个组件的状态是在子 shell 里算的，缓存要从这里带进去
   _sec_dump
   for _c in $XSOF_COMPONENTS; do
@@ -314,10 +321,12 @@ xsof_status() {
     [ "$_s" = absent ] && continue
     _present=$((_present+1))
     [ "$_s" = disabled ] && _dis=$((_dis+1))
+    [ "$_s" = unknown ] && _unknown=$((_unknown+1))
   done
   echo xsof_total=$_tot
   echo xsof_present=$_present
   echo xsof_disabled=$_dis
+  echo xsof_unknown=$_unknown
   if [ -f "$XSOF_DB" ]; then echo xsof_db=$(du -h "$XSOF_DB" 2>/dev/null | cut -f1); else echo xsof_db=无; fi
 }
 
@@ -404,8 +413,9 @@ case "$1" in
     # 但有组件禁用失败时不清库：清掉记录也没用（组件还在跑还会重建），
     # 而且是不可逆的数据删除，等用户重试成功再说。
     XSOF_FAILED=0
+    XSOF_NO_PACKAGE=0
     if xsof_off; then
-      xsof_purge
+      if [ "$XSOF_NO_PACKAGE" = 1 ]; then echo "skip_purge=1"; else xsof_purge; fi
     else
       echo "有组件禁用失败（${XSOF_FAILED_LIST# }），已跳过清空行为库"
       echo "skip_purge=1"

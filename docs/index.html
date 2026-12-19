@@ -387,11 +387,11 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <div class="hero">
   <div class="eyebrow rise">KernelSU · Magisk · APatch</div>
-  <h1 class="rise d1">装好就拦，随时可关</h1>
+  <h1 class="rise d1">规则拦截，谨慎共存</h1>
   <p class="sub rise d2">以 hosts 域名拦截为主的去广告模块，不接管 53 端口；还提供可选的开屏跳过、缓存锁定和后台监测。</p>
   <div class="badges rise d2">
     <span class="badge">v3.9.108 正式版</span>
-    <span class="badge">v3.9.115 测试版</span>
+    <span class="badge">v3.9.116 测试版</span>
     <span class="badge">可选后台功能</span>
     <span class="badge">离线可用</span>
     <span class="badge">3 MB</span>
@@ -400,9 +400,10 @@ footer a{color:var(--muted);text-decoration:underline}
   <div class="cta2 rise d3">
     <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.108.zip">下载安装包</a>
     <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.108/ksu_adblock-v3.9.108.zip">备用线路</a>
-    <a class="btn ghost" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.115-test.zip">下载测试版</a>
+    <a class="btn ghost" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.116-test.zip">下载测试版</a>
     <a class="btn ghost" href="#changes">版本与下载</a>
   </div>
+  <p class="note">正式版 v3.9.108 尚不含最新共存保护。v3.9.116 测试版遇到归属不明的挂载会拒绝自动操作，防火墙切换暂不可用；未经真机验证，请谨慎选择。</p>
 </div>
 
 <div class="shots rise d3">
@@ -554,7 +555,7 @@ footer a{color:var(--muted);text-decoration:underline}
   <p class="lead">展示最近 5 个版本（含当前版），按原方式展开下载；更早版本仍保留在发布记录中。</p>
   <div id="verlist"></div>
   <p class="note" style="margin-top:20px">
-    每个版本都同时提供 <a href="./ksu_adblock-v3.9.115-test.zip.sha256">校验</a> 值，下载后建议核对。
+    每个版本都同时提供 <a href="./ksu_adblock-v3.9.116-test.zip.sha256">校验</a> 值，下载后建议核对。
     主下载按钮走 jsDelivr Gcore 节点，域名不含 github.com，不会被「GitHub 加速」类插件改写。
     更早的完整历史见 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。
   </p>
@@ -605,8 +606,7 @@ footer a{color:var(--muted);text-decoration:underline}
   解析结果不经过 hosts，拦截会失效 —— 那是 VPN 让拦截失效，不是两边打架。</p></details>
 
   <details><summary>银行 / 游戏检测到挂载怎么办？</summary>
-  <p>部分反作弊看到 <code>/proc/mounts</code> 里的 bind 会拒绝启动。用首页「临时暂停」，
-  它真正卸载挂载，支持 0.1 分钟到 12 小时，到点自动恢复，也能手动点按钮立即恢复。</p></details>
+  <p>部分反作弊看到 <code>/proc/mounts</code> 里的挂载会拒绝启动。测试版为保护其他模块，不会自动卸载归属不明的挂载，因此「临时暂停」可能不可用，也不能保证通过环境检测。</p></details>
 
   <details><summary>耗电吗？规则越多越好吗？</summary>
   <p>后台检查、监测和规则数量都会影响资源使用；实际耗电与设备、配置和使用场景有关，建议按需开启并在设备上观察。</p></details>
@@ -632,11 +632,11 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <script>
 const VERSIONS=[
+{v:`v3.9.116-test`,h:`<h4>功能逐项审计与共存保护</h4><p>防止未知 hosts 挂载被自动卸载；防火墙切换暂时冻结并保留既有规则。遇到归属未知时，暂停、关闭或更新可能无法生效。</p><p>反馈报告不再包含原始日志和规则网址；改善暂停、扫描清理及状态提示。隔离测试通过，仍需真机核验。</p>`},
 {v:`v3.9.115-test`,h:`<h4>界面与升级状态</h4><p>统一黑白主题的按钮和选中状态；优化品牌规则状态读取与重试，历史订阅入口不再显示。</p><p>官网仅展示最近五个版本，并修复历史下载路径；规则跳过效果仍需在真实设备验证。</p>`},
 {v:`v3.9.114-test`,h:`<h4>状态与恢复安全</h4><p>品牌源读取、下载、重建和挂载失败时不再误报成功；修复重建锁误删风险，组件安装签名冲突时保留旧应用。</p><p>李跳跳导入会跳过无法安全支持的动作并如实提示，需重新导入；仍未完全兼容，尚待真机验证。</p>`},
 {v:`v3.9.113-test`,h:`<h4>品牌开关和跳过规则</h4><p>防止并发读写覆盖品牌源开关，并修正首页状态显示；移除不可用的旧订阅入口，历史条目可停用或删除。</p><p>李跳跳仅新增受限的「开屏广告→跳过」配对，需重新导入；其他规则并不完全兼容，尚无真机验证，可能漏跳。</p>`},
 {v:`v3.9.112-test`,h:`<h4>最新版快速复核修复</h4><p>修复缓存锁定状态显示和部分中断记录处理；修复系统组件重复操作导致的恢复记录冲突，以及防火墙未处理记录可能被忽略的问题。</p><p>仅经过隔离测试，尚需 Android 真机验证；旧弱锁、旧系统记录和京东、电信、美团外卖问题仍需核查。</p>`},
-{v:`v3.9.111-test`,h:`<h4>安全恢复与更新修复</h4><p>修复并发更新误报、暂停期间更新重新挂载等问题；缓存锁定不再清空非空路径，卸载只处理登记对象并保留失败记录。系统组件和防火墙恢复更加保守，旧记录缺少原状态时需要人工核查。</p><p>本版为测试版，京东、中国电信和美团外卖仍待真机验证；旧版锁定记录可能需要人工恢复，请先阅读更新日志。</p>`},
 ];
 (function(){
   var box = document.getElementById('verlist');

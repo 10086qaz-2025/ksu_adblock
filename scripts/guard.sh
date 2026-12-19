@@ -47,7 +47,7 @@ migrate() { # 模块升级后，旧版本遗留的后台进程还在跑旧代码
   for n in appwatch fgwatch learn skip stats guard; do kill_tree "$n.sh"; done
   # 升级后旧进程已结束，暂停状态没人会恢复它，这里解掉避免整机永久无拦截。
   # 但仅当「fgwatch 确实没在跑」时才解；还在跑就交给它自己管。
-  if [ -f "$DATA/paused" ] && [ ! -f "$DATA/suspended" ] && ! fg_alive; then
+  if [ -f "$DATA/paused" ] && [ ! -f "$DATA/suspended" ] && ! fg_alive && ! nonblank "$DATA/excluded_apps.txt"; then
     sh "$MODDIR/scripts/adblock.sh" resume >/dev/null 2>&1
   fi
   echo "$v" > "$DATA/daemons.ver"; sleep 1
@@ -63,7 +63,7 @@ ensure_all() {
   # 监听没在运行时，不能让「应用排除」造成的暂停一直挂着。
   # 但「临时暂停」（suspend）是用户主动要求停的，到期由下面的 suspend 检查负责恢复，
   # 这里不能碰 —— 否则用户点「暂停 15 分钟」，60 秒后就被守护进程拉回拦截了（实机反馈就是这个）。
-  if [ -f "$DATA/paused" ] && [ ! -f "$DATA/suspended" ] && ! fg_alive; then
+  if [ -f "$DATA/paused" ] && [ ! -f "$DATA/suspended" ] && ! fg_alive && ! nonblank "$DATA/excluded_apps.txt"; then
     glog "监听未运行，恢复拦截"; sh "$MODDIR/scripts/adblock.sh" resume >/dev/null 2>&1
   fi
   if nonblank "$DATA/monitor_apps.txt"; then
@@ -74,10 +74,9 @@ ensure_all() {
   if [ -f "$DATA/suspended" ]; then
     _u=$(cat "$DATA/suspend.until" 2>/dev/null); _now=$(date +%s)
     case "${_u:-x}" in
-      ''|*[!0-9]*) rm -f "$DATA/suspended" "$DATA/suspend.until"; sh "$MODDIR/scripts/adblock.sh" unsuspend >/dev/null 2>&1 ;;
+      ''|*[!0-9]*) sh "$MODDIR/scripts/adblock.sh" unsuspend >/dev/null 2>&1 ;;
       *) if [ "$_now" -ge "$_u" ]; then
            glog "临时暂停到期，恢复拦截"
-           rm -f "$DATA/suspended" "$DATA/suspend.until"
            sh "$MODDIR/scripts/adblock.sh" unsuspend >/dev/null 2>&1
          fi ;;
     esac

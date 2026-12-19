@@ -83,14 +83,15 @@ all_paths() {
 # 排除名单：用户可编辑 rules/pathlock.exclude.txt，每行一个包名或路径片段，
 # 命中的路径「不再锁」（例如夸克网盘，锁它的 files/download 会导致下载失效）。
 EXCLUDE=$MODDIR/rules/pathlock.exclude.txt
-paths() {
+filter_excluded() {
   if [ -s "$EXCLUDE" ]; then
-    all_paths | $AWK 'NR==FNR{ gsub(/\r/,""); if($0!="" && $0 !~ /^#/) ex[++n]=$0; next }
-                     { for(i=1;i<=n;i++) if(index($0,ex[i])>0) next; print }' "$EXCLUDE" -
+    $AWK 'NR==FNR{ gsub(/\r/,""); if($0!="" && $0 !~ /^#/) ex[++n]=$0; next }
+                      { for(i=1;i<=n;i++) if(index($0,ex[i])>0) next; print }' "$EXCLUDE" -
   else
-    all_paths
+    cat
   fi
 }
+paths() { all_paths | filter_excluded; }
 
 # 只接受 Android 数据根的系统别名；应用内部的符号链接一律拒绝。
 safe_path() {
@@ -204,7 +205,10 @@ lockapps() {
     _pkgs="$*"
   fi
   for _p in $_pkgs; do
-    patterns_hit "$_p" > "$DATA/pathlock.hits" || return 1
+    _raw_hits=$DATA/pathlock.hits.raw.$$
+    patterns_hit "$_p" > "$_raw_hits" || { rm -f "$_raw_hits"; return 1; }
+    filter_excluded < "$_raw_hits" > "$DATA/pathlock.hits" || { rm -f "$_raw_hits"; return 1; }
+    rm -f "$_raw_hits"
     while IFS= read -r _hit; do
       lock_one "$_hit"; _rc=$?
       [ "$_rc" -ne 2 ] || return 1
@@ -236,7 +240,7 @@ unlock() {
 
 # 所有修改状态的命令共享互斥；中断留下的锁目录须人工核实后移除。
 case "$1" in
-  enable|disable|apply|applyall|lockapps|unlock|clear|add)
+  enable|disable|apply|applyall|bootapply|lockapps|unlock|clear|add)
     mkdir "$LOCK" 2>/dev/null || { echo "pathlock 正在运行或锁目录遗留: $LOCK" >&2; exit 1; }
     trap 'rmdir "$LOCK" 2>/dev/null' EXIT
     trap 'exit 1' HUP INT TERM
@@ -257,6 +261,9 @@ case "$1" in
     [ -f "$PATFILE" ] && grep -c . "$PATFILE" || echo 0 ;;
   apply)   apply ;;
   applyall)  # 固定路径 + 逐 App 通配模式一起锁（开机脚本用）
+    apply && lockapps ;;
+  bootapply) # 与 disable/unlock 互斥后重新检查开关，避免延时任务重锁
+    [ -f "$EN" ] || exit 0
     apply && lockapps ;;
   unlock)  unlock "${2:-}" ;;
   clear)

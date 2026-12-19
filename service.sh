@@ -32,26 +32,30 @@ if [ -f "$DATA/rebuild.pending" ]; then
   _cnt0=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _cnt0=${_cnt0:-0}
   if [ "$_cnt0" -lt 10 ]; then
     # 副本是空的：这一步同步做，因为挂载要等它。已下载过源的话十几秒内完成。
-    ( ADB_NO_MOUNT=1 sh "$MODDIR/scripts/adblock.sh" rebuild ) >/dev/null 2>&1
+    if ( ADB_NO_MOUNT=1 sh "$MODDIR/scripts/adblock.sh" rebuild ) >/dev/null 2>&1; then _REBUILD_OK=1; fi
     _cnt1=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _cnt1=${_cnt1:-0}
-    if [ "$_cnt1" -ge 10 ]; then rm -f "$DATA/rebuild.pending"; fi
   else
-    # 副本有旧规则：挂载可以先挂旧的（不至于 0 条），重建用 spawn.sh 真正脱离会话再跑。
-    if [ ! -f "$DATA/disabled" ] && [ ! -f "$DATA/suspended" ]; then
-      sh "$MODDIR/scripts/adblock.sh" mount >/dev/null 2>&1
-    fi
+    # 重建完成后才尝试挂载，避免先挂旧 inode 导致新规则无法安全替换。
     sh "$MODDIR/scripts/spawn.sh" "$DATA/rebuild.log" sh -c '
       D=${ADB_DATA:-/data/adb/ksu_adblock}
-      ADB_NO_MOUNT=1 sh "$1/scripts/adblock.sh" rebuild >/dev/null 2>&1
+      if ! ADB_NO_MOUNT=1 sh "$1/scripts/adblock.sh" rebuild >/dev/null 2>&1; then
+        echo "rebuild: failed, pending retained"
+        exit 1
+      fi
       n=$(grep -c "^0\.0\.0\.0" "$D/hosts.full" 2>/dev/null); n=${n:-0}
       echo "rebuild: $n rules"
       if [ "$n" -ge 10 ]; then
-        rm -f "$D/rebuild.pending"
         if [ ! -f "$D/suspended" ] && [ ! -f "$D/disabled" ] && [ ! -f "$D/paused" ]; then
-          sh "$1/scripts/adblock.sh" mount >/dev/null 2>&1
+          if sh "$1/scripts/adblock.sh" mount >/dev/null 2>&1; then
+            rm -f "$D/rebuild.pending"
+            echo "rebuild: mounted"
+          else
+            echo "rebuild: mount failed, pending retained"
+          fi
+        else
+          echo "rebuild: mount skipped (disabled or paused), pending retained"
         fi
         sh "$1/scripts/adblock.sh" status-desc >/dev/null 2>&1
-        echo "rebuild: mounted, pending cleared"
       fi
     ' _ "$MODDIR" >/dev/null 2>&1
     # 旧副本已经挂上了，下面不再重复挂
@@ -66,11 +70,13 @@ if [ "${_SKIP_MOUNT:-0}" != 1 ]; then
     _mt=$(grep -c '^0\.0\.0\.0' "$MODDIR/system/etc/hosts" 2>/dev/null); _mt=${_mt:-0}
     _hf=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _hf=${_hf:-0}
     if [ "$_mt" -lt 10 ] && [ "$_hf" -lt 10 ]; then
-      ( ADB_NO_MOUNT=1 sh "$MODDIR/scripts/adblock.sh" rebuild ) >/dev/null 2>&1
+      if ( ADB_NO_MOUNT=1 sh "$MODDIR/scripts/adblock.sh" rebuild ) >/dev/null 2>&1; then _REBUILD_OK=1; fi
       _hf=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _hf=${_hf:-0}
-      [ "$_hf" -ge 10 ] && rm -f "$DATA/rebuild.pending"
+      _cnt1=$_hf
     fi
-    sh "$MODDIR/scripts/adblock.sh" mount >/dev/null 2>&1
+    if sh "$MODDIR/scripts/adblock.sh" mount >/dev/null 2>&1; then
+      if [ "${_REBUILD_OK:-0}" = 1 ] && [ "${_cnt1:-0}" -ge 10 ]; then rm -f "$DATA/rebuild.pending"; fi
+    fi
   fi
 fi
 
@@ -88,7 +94,7 @@ fi
 # ---- 一次性开机动作（都跑完就退出，不常驻）----
 # 实时域名观察：用户开过才启动
 if [ -f $DATA/observe.enable ]; then
-  ( sleep 20; sh $MODDIR/scripts/observe.sh start >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
+  ( sleep 20; sh $MODDIR/scripts/observe.sh bootstart >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
 fi
 # 组件上传拦截（移植自隐私护盾）：用户开过才启动
 if [ -f $DATA/firewall.enable ]; then
@@ -98,7 +104,7 @@ fi
 if [ -f $DATA/pathlock.enable ]; then
   (
     sleep 90
-    sh $MODDIR/scripts/pathlock.sh applyall >/dev/null 2>&1
+    sh $MODDIR/scripts/pathlock.sh bootapply >/dev/null 2>&1
   ) </dev/null >/dev/null 2>&1 &
 fi
 # 系统广告开关 / XSOF 组件：用户开过才重跑（pm disable 持久，appops/设置会丢）；两组各按各的记录
@@ -110,7 +116,7 @@ fi
 # chattr +i 了 48 个 App 的缓存目录。用户升级/重装 App 时写不进去、卸载残留变多，
 # 而且「卸载模块」不会自动解锁 —— 这属于未经用户同意的持久化改动，改成显式开启
 if [ -f $DATA/splash.enable ] && [ ! -f $DATA/disabled ]; then
-  ( sleep 60; sh $MODDIR/scripts/splash.sh apply >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
+  ( sleep 60; sh $MODDIR/scripts/splash.sh bootapply >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
 fi
 
 # 无障碍 APK 的升级挪到开机后做（v3.9.108）：安装期 pm install 在管理器
