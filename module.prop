@@ -1,7 +1,7 @@
 id=ksu_adblock
 name=净网 · 去广告
-version=v3.9.129 测试版
-versionCode=204
+version=v3.9.130 测试版
+versionCode=205
 updateJson=https://raw.githubusercontent.com/10086qaz-2025/ksu_adblock/main/docs/update.json
 author=BaiLin + Xuan(惜故里丶) + coolapk10007 + 阿灵 + 临渊羡鱼 + 明月清心 + dsh + AI 助手
 description=净网·去广告｜域名拦截·开屏跳过·缓存锁定·监控屏蔽·组件拦截。打开 WebUI：一键自检 / 下载规则 / 临时暂停 / 应用监控。本页状态会随运行自动更新。

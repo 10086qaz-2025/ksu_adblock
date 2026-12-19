@@ -69,7 +69,7 @@ html[data-skin="aurora"]{--tab-bg:linear-gradient(140deg,rgba(40,44,62,.92),rgba
   --m3-warn-container:#FFF3DF; --m3-on-warn-container:#4A2F00;
   --m3-card-border:rgba(23,27,34,.05);
   --m3-card-shadow:0 1px 1px rgba(23,27,34,.02),0 6px 16px -8px rgba(23,27,34,.10),0 18px 44px -20px rgba(23,27,34,.14);
-  --card-bg:#FFFFFF; --card-bd:var(--m3-card-border);
+  --card-bg:linear-gradient(155deg,#FFFFFF 0%,#FAFAFB 100%); --card-bd:var(--m3-card-border);
   --card-sh:var(--m3-card-shadow),inset 0 1px 0 rgba(255,255,255,.9);
 }
 @media(prefers-color-scheme:dark){
@@ -89,8 +89,8 @@ html[data-skin="aurora"]{--tab-bg:linear-gradient(140deg,rgba(40,44,62,.92),rgba
   --m3-warn-container:#3E2E14; --m3-on-warn-container:#F3C27A;
   --m3-card-border:rgba(255,255,255,.06);
   --m3-card-shadow:0 1px 1px rgba(0,0,0,.35),0 8px 20px -8px rgba(0,0,0,.55),0 22px 50px -22px rgba(0,0,0,.65);
-  --card-bg:#1C1D22; --card-bd:var(--m3-card-border);
-  --card-sh:var(--m3-card-shadow),inset 0 1px 0 rgba(255,255,255,.04);
+  --card-bg:linear-gradient(155deg,#25262C 0%,#1C1D22 100%); --card-bd:var(--m3-card-border);
+  --card-sh:var(--m3-card-shadow),inset 0 1px 0 rgba(255,255,255,.09);
 }
 }
 /* ---------- aurora（原配色，保留不动）· 深色 ---------- */
@@ -146,15 +146,17 @@ padding:calc(16px + env(safe-area-inset-top)) 14px calc(48px + env(safe-area-ins
 /* 背景放在独立的固定图层上（不用 background-attachment:fixed，滚动时不重绘） */
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;transform:translateZ(0);
 background:var(--bg1);opacity:1}
-/* 中性主题用极淡纵向渐变拉开层次；极光保留原来的三层径向光斑 */
-html[data-skin="neutral"] body::before{
+/* 静态光斑与细纹理，无实时模糊；默认和显式中性主题一致。 */
+html:is(:not([data-skin]),[data-skin="neutral"]) body::before{
 background:
+  repeating-linear-gradient(115deg,rgba(40,43,50,.018) 0,rgba(40,43,50,.018) 1px,transparent 1px,transparent 7px),
   radial-gradient(86% 46% at 14% -8%,rgba(255,255,255,.75),transparent 62%),
   radial-gradient(64% 44% at 96% 8%,rgba(211,219,231,.55),transparent 66%),
   radial-gradient(90% 52% at 48% 106%,rgba(223,227,235,.5),transparent 64%),
   linear-gradient(160deg,var(--bg1) 0%,var(--bg2) 50%,var(--bg3) 100%);opacity:1}
-@media(prefers-color-scheme:dark){html[data-skin="neutral"] body::before{
+@media(prefers-color-scheme:dark){html:is(:not([data-skin]),[data-skin="neutral"]) body::before{
 background:
+  repeating-linear-gradient(115deg,rgba(255,255,255,.018) 0,rgba(255,255,255,.018) 1px,transparent 1px,transparent 7px),
   radial-gradient(88% 48% at 12% -10%,rgba(148,163,188,.16),transparent 62%),
   radial-gradient(70% 44% at 96% 12%,rgba(120,132,154,.11),transparent 64%),
   radial-gradient(96% 56% at 52% 108%,rgba(160,170,186,.08),transparent 66%),
@@ -227,7 +229,7 @@ background:rgba(0,0,0,.14);box-shadow:inset 0 2px 6px rgba(0,0,0,.18);outline:no
 @media(prefers-color-scheme:light){textarea,input[type=text]{background:rgba(255,255,255,.55)}}
 textarea:focus,input[type=text]:focus{border-color:var(--ac)}
 textarea{height:120px;resize:vertical}
-.sw{position:relative;width:52px;height:31px;flex:none;touch-action:manipulation}
+.sw{display:inline-block;position:relative;width:52px;height:31px;flex:none;touch-action:manipulation}
 .sw input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;z-index:2}
 .sw i{position:absolute;inset:0;border-radius:var(--radius-pill);background:rgba(120,130,165,.38);border:1px solid var(--edge);
 box-shadow:inset 0 2px 5px rgba(0,0,0,.22);transition:background-color .2s}
@@ -394,13 +396,13 @@ transition:none!important;animation:none!important}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--radius-lg);font-size:var(--fs-lg);font-weight:700}
 #suspendNote{margin-top:8px;font-size:var(--fs-sm);line-height:1.5;color:var(--warn)}
 /* 黑白主题的交互状态：保持其他主题及原有尺寸不变。 */
-html:is(:not([data-skin]),[data-skin="neutral"]) button:not(.sec):not(.skinbtn){box-shadow:none}
 html:is(:not([data-skin]),[data-skin="neutral"]) .btns button:not(.sec),
 html:is(:not([data-skin]),[data-skin="neutral"]) #bImp{
-  background:var(--ac);border-color:var(--ac);color:var(--on-ac)
+  background:var(--ac);border-color:var(--ac);color:var(--on-ac);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 2px 7px rgba(0,0,0,.16)
 }
 html:is(:not([data-skin]),[data-skin="neutral"]) button.sec{
-  background:var(--glass2);border-color:var(--edge);box-shadow:none
+  background:var(--glass2);border-color:var(--edge);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 1px 3px rgba(0,0,0,.06)
 }
 html:is(:not([data-skin]),[data-skin="neutral"]) button.sec.on{
   background:var(--ac);border-color:var(--ac);color:var(--on-ac)
@@ -419,6 +421,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]){
     --tab-ind-bd:rgba(255,255,255,.16);
   }
   html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:checked+i::before{background:#202124}
+  html:is(:not([data-skin]),[data-skin="neutral"]) button.sec{box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 1px 4px rgba(0,0,0,.24)}
 }
 html:is(:not([data-skin]),[data-skin="neutral"]) #busybar::before{border-top-color:#F4F5F7}
 html:is(:not([data-skin]),[data-skin="neutral"]) :is(button,summary,input,textarea):focus-visible{
@@ -432,10 +435,15 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
     background:var(--glass2);color:var(--tx)
   }
 }
+.ruleitem{padding:10px 0;border-top:1px solid var(--edge)}
+.ruleitem .rn{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.ruleitem .rname,.ruleitem .rn>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.ruleitem .racts{display:flex;align-items:center;gap:6px;flex:none}
+.ruleitem .rmeta{margin-top:4px;color:var(--mut);font-size:var(--fs-sm)}
 .ruleitem .sw{width:44px;height:26px}
 .ruleitem .sw i::before{width:20px;height:20px}
 .ruleitem .sw input:checked+i::before{transform:translateX(18px)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.129 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.130 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -459,6 +467,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
   <div class="btns two"><button id="bUpd">下载最新规则</button><button class="sec" data-nc="1" id="bMount">立即生效</button></div>
   <div class="btns two"><button class="sec" id="bReb">重新生成</button><button class="sec" id="bVerify">一键自检</button></div>
   <div class="btns two"><button class="sec" data-nc="1" id="bRepair">一键修复</button><button class="sec" data-nc="1" id="bRoll">恢复上次规则</button></div>
+  <div id="repairResult" class="mut" hidden aria-live="polite" style="white-space:pre-wrap;line-height:1.6;margin-top:8px"></div>
   <div class="susp">
     <div class="susp-hd"><span>临时暂停拦截</span><span class="mut" id="suspSub">暂停期间不动规则</span></div>
     <div class="susp-row">
@@ -613,7 +622,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
     <button class="sm" data-nc="1" id="bImp" style="flex:none">导入</button>
   </div>
   <div class="mut" id="srcHint" style="margin-bottom:8px">正在读取规则列表…</div>
-  <div id="ruleList"></div>
+  <details class="note" id="ruleFold"><summary>规则列表</summary><div id="ruleList"></div></details>
 
   <!-- 无障碍跳过：同一件事的另一种做法（规则一样，只是谁来点）。
        以前它是卡片底下虚线隔开的独立分区，看着像两套功能；
@@ -621,8 +630,9 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
   <div id="apkCard" style="margin-top:12px">
     <div class="row" style="border-top:0;padding-top:2px">
       <div style="min-width:0">
-        <div style="font-weight:650;font-size:var(--fs-lg)">无障碍服务<span class="mut" style="font-weight:400;font-size:var(--fs-sm)">（净网 · 开屏跳过）</span></div>
-        <div class="mut" id="apkStat" style="font-size:var(--fs-sm)">正在读取状态…</div>
+        <div style="font-weight:650;font-size:var(--fs-lg)">无障碍服务</div>
+        <div class="mut" style="font-size:var(--fs-sm)">无障碍服务名称：净网 · 开屏跳过</div>
+        <div class="mut" id="apkStat" style="font-size:var(--fs-sm);white-space:pre-line">正在读取状态…</div>
       </div>
     </div>
     <div class="btns">
@@ -1163,16 +1173,19 @@ async function refresh(){
   const live=Number(k.live||0);
   const active=(k.enabled==='1'&&live>0&&k.hosts_match==='1'&&k.mounted==='1');
   const paused=k.paused==='1';
-  $('#pill').textContent=k.enabled==='0'?'已关闭':k.enabled!=='1'?'状态待确认':paused?'暂停状态待确认':active?'已生效·规则一致':'状态待确认';
+  const stale=k.enabled==='1'&&!paused&&k.mounted==='1'&&live>0&&k.hosts_match==='0';
+  $('#pill').textContent=k.enabled==='0'?'已关闭':k.enabled!=='1'?'状态待确认':paused?'暂停状态待确认':active?'已挂载·规则一致':stale?'已挂载·规则不一致':'状态待确认';
   $('#pill').className='pill '+(active?'on':'off');
   const w=$('#warn');
+  w.hidden=false;
   if(paused){
     // 排除的应用在前台：fgwatch 临时关掉了拦截，切回其他应用自动恢复——不是故障
     w.textContent='暂停标记已设置；实际挂载与拦截状态尚需确认。';
     w.style.display='block';
   }else{
     const needMount=(k.enabled==='1'&&Number(k.rules)>0&&k.mounted!=='1');
-    w.textContent=F.warn;w.style.display=needMount?'block':'none';
+    w.textContent=stale?'系统 hosts 已挂载，但与当前规则副本不一致，可能仍在使用旧规则。为避免影响其他模块，不会自动卸载未知挂载；请查看修复结果，必要时重启后重新自检。':F.warn;
+    w.style.display=needMount||stale?'block':'none';
   }
   // 顺便检查有没有别的模块也在改 hosts（同时启用会互相覆盖），只在首页提示一次
   if(!window.__conflictChecked){
@@ -1744,12 +1757,17 @@ $('#bReb').onclick=e=>busy(e.currentTarget,async()=>{
 });
 $('#bRepair').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('一键修复会尝试检查挂载、规则副本、守护及系统开关；上次失败未下载的品牌源会重试下载。归属不明的挂载和锁不会自动清除。\n\n不会删除你的白名单/黑名单。继续？'))return;
-  let rr;try{rr=await execR(`${SH} repair`,180000)}catch(e){toast('修复结果未知，请检查状态','warn');return}
+  const result=$('#repairResult');result.hidden=false;result.textContent='正在执行修复，请稍候…';
+  await paint();
+  let rr;try{rr=await execR(`${SH} repair 2>&1`,180000)}catch(e){result.textContent='修复结果未知：'+((e&&e.message)||e)+'。操作可能仍在执行或已部分改变，请先自检，勿重复操作。';toast('修复结果未知，请查看按钮下方','warn');return}
   const t=rr.out||'',box=$('#log');box.hidden=false;box.textContent=t||'(无输出)';
   const fixed=(t.match(/^repaired=(\d+)$/m)||[])[1],failed=(t.match(/^failed=(\d+)$/m)||[])[1];
-  if(rr.code||fixed===undefined||failed===undefined)toast('修复未确认，状态可能部分变化','warn');
-  else if(Number(failed)>0)toast('修复未全部完成，见下方输出','warn');
-  else toast(Number(fixed)>0?('已修复 '+fixed+' 项，请核查'):'未发现可确认的修复项',Number(fixed)>0?'ok':'warn');
+  let summary;
+  if(rr.code||fixed===undefined||failed===undefined)summary='修复未完成或结果无法确认，可能已部分改变。';
+  else if(Number(failed)>0)summary='修复未全部完成：已处理 '+fixed+' 项，失败 '+failed+' 项。';
+  else summary=Number(fixed)>0?'已处理 '+fixed+' 项，请核查实际状态。':'未发现可确认的修复项。';
+  result.textContent=summary+'\n'+(t.trim()||'没有返回详细输出，请查看自检。');
+  toast(summary,rr.code||failed===undefined||Number(failed)>0?'warn':'ok');
   try{await refresh()}catch(e){}
 });
 $('#bVerify').onclick=e=>busy(e.currentTarget,async()=>{
@@ -2451,7 +2469,7 @@ function rulesRender(){
       ? '<span>'+esc(r.name)+'</span>'
       : '<span class="rname" data-rid="'+r.id+'" title="点一下改名">'+esc(r.name)+'</span>';
     const enabled = r.src==='gkd'
-      ? (r.on?'':'<span class="mut">已关闭</span>')
+      ? (r.on?'<label class="sw" title="停用历史规则"><input type="checkbox" data-nc="1" data-act="toggle" data-rid="'+r.id+'" checked><i></i></label>':'<span class="mut">已关闭</span>')
       : '<label class="sw" title="启用这条规则"><input type="checkbox" data-nc="1" data-act="toggle" data-rid="'+r.id+'" '+(r.on?'checked':'')+'><i></i></label>';
     return '<div class="'+cls+'" data-rid="'+r.id+'">'+
       '<div class="rn">'+renamed+
@@ -2532,7 +2550,7 @@ function ddAutoFlip(dd){
 $('#ruleList').addEventListener('change',async ev=>{
   const i=ev.target;if(!i||!i.dataset||i.dataset.act!=='toggle')return;
   const id=i.dataset.rid,item=RULESET.find(r=>r.id===id);
-  if(item&&item.src==='gkd'){i.checked=!i.checked;toast('历史规则不能重新启用','warn');return}
+  if(!item||(item.src==='gkd'&&i.checked)){i.checked=!i.checked;toast('历史规则不能重新启用','warn');return}
   i.disabled=true;
   const want=i.checked?1:0;
   try{
@@ -2876,7 +2894,7 @@ async function apkRefresh(){
   if(k.install_error==='1') t += '\n⚠ 最近一次组件安装失败；请点安装查看详情。';
   if(k.sync_error==='1') t += '\n⚠ 规则同步失败，请重试安装或同步。';
   const conflictUnknown=!['0','1'].includes(k.conflict);
-  t += '\n' + (cf?'⚠ 检测到同类无障碍应用，建议只启用一个':conflictUnknown?'⚠ 无法确认是否存在同类无障碍应用，请手动检查。':'同类无障碍应用检查：未发现冲突');
+  t += '\n' + (cf?'⚠ 检测到其他已启用的无障碍服务或已安装 GKD，可能冲突，请检查':conflictUnknown?'⚠ 无法确认潜在冲突，请手动检查。':'未检测到其他已启用的无障碍服务或已安装 GKD；其他同类应用仍需手动检查');
   if(unknown) t += '\n⚠ 读取状态失败，请检查系统权限后重试。';
   el.textContent=t;
   el.style.color = unknown||conflictUnknown||cf||k.install_error==='1'||k.sync_error==='1'?'var(--warn)':(en?'var(--ok)':'');
@@ -2924,7 +2942,7 @@ $('#apkToggle')&&($('#apkToggle').addEventListener('change',async e=>{
     if(want){
       let conflictState='unknown';
       try{const r=await execR(`${APK} detect`,20000); if(r.code===0){const d=kv(r.out||''); if(d.conflict==='0'||d.conflict==='1')conflictState=d.conflict}}catch(x){}
-      conflict=conflictState==='1'?'检测到同类无障碍应用。多个服务同时开启可能重复点击，建议只启用一个。\n\n':(conflictState==='unknown'?'无法确认是否存在同类无障碍应用，请手动检查；多个服务同时开启可能重复点击。\n\n':'');
+      conflict=conflictState==='1'?'检测到其他已启用的无障碍服务或已安装 GKD；不一定冲突，请检查是否重复点击。\n\n':(conflictState==='unknown'?'无法确认是否存在潜在冲突，请手动检查；多个服务同时开启可能重复点击。\n\n':'');
     }
     if(!await ask(conflict+(want?'开启':'关闭')+'无障碍服务？\n\n将直接修改系统无障碍授权。授权后服务可读取界面并代为点击。关闭仅移除此服务。\n\n会尽力保留其他服务，但其他应用同时修改时无法保证原子性，请操作后检查。'))return;
     const r=await execR(`${APK} ${want?'enable':'disable'}`,30000);
@@ -3369,10 +3387,11 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
     sys:()=>sysStatus(),imp:()=>impStatus(),pl:()=>plStatus(),fw:()=>fwStatus(),exc:()=>loadPlExc()};
   const AJ_DONE={},AJ_RUN={};
   const runJob=k=>{
-    if(AJ_DONE[k]||AJ_RUN[k])return;AJ_RUN[k]=1;
+    if(AJ_DONE[k])return Promise.resolve();
+    if(AJ_RUN[k])return AJ_RUN[k];
     let task;
-    try{task=APP_JOBS[k]()}catch(e){delete AJ_RUN[k];return}
-    Promise.resolve(task).then(()=>{AJ_DONE[k]=1},()=>{}).then(()=>{delete AJ_RUN[k]});
+    try{task=APP_JOBS[k]()}catch(e){return Promise.resolve()}
+    return AJ_RUN[k]=Promise.resolve(task).then(()=>{AJ_DONE[k]=1},()=>{}).then(()=>{delete AJ_RUN[k]});
   };
   window.__tabHooks=window.__tabHooks||{};
   let plistLoaded=false;
@@ -3422,16 +3441,13 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
       // 否则暂停/关闭时首帧会先显示「已生效」再跳变
       const $p=$('#pill');
       if($p){
-        const _pz=(k.paused==='1'||k.suspended==='1');
-        const _lbl=k.enabled==='1'&&!_pz&&k.active==='1'?'已生效'
-                 :(k.enabled!=='1'?'已关闭':(_pz?'已暂停':'待挂载'));
-        $p.textContent=_lbl;
-        $p.className='pill '+((k.enabled==='1'&&!_pz&&k.active==='1')?'on':'off');
+        $p.textContent='状态待刷新';
+        $p.className='pill off';
       }
       const $e=$('#tEn');if($e)$e.checked=k.enabled!=='0';
       const $a=$('#tAuto');if($a)$a.checked=k.auto==='1';
       const $u=$('#upd');if($u)$u.textContent='上次更新：'+(k.updated&&k.updated!=='never'?k.updated:'—');
-      const $w=$('#warn');if($w){if(k.active!=='1'&&Number(k.rules||0)>0){$w.textContent=F.warn;$w.hidden=false}else{$w.hidden=true;$w.textContent=''}}
+      const $w=$('#warn');if($w){$w.textContent='当前数字来自上次读取，正在核查最新状态。';$w.hidden=false;$w.style.display='block'}
       // 缓存阶段就让骨架消失，用户第一眼看到的就是数字
       const $s=$('#skel');if($s)$s.remove();
       // 统计也先用缓存画
@@ -3478,7 +3494,12 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
   });
   // 白名单/黑名单：等进「名单」页再载（启动时又省 2 条命令）。
   // 保存前有 __listsLoaded 护栏，不会把没载入的空内容存进去（不会丢数据）。
-  window.__tabHooks.rules=()=>{if(!window.__rulesLoaded){loadSources().then(()=>{window.__rulesLoaded=true}).catch(()=>{})}};
+  let sourcesLoading=null;
+  window.__tabHooks.rules=()=>{
+    if(window.__rulesLoaded)return Promise.resolve();
+    if(sourcesLoading)return sourcesLoading;
+    return sourcesLoading=loadSources().then(()=>{window.__rulesLoaded=true}).catch(()=>{}).then(()=>{sourcesLoading=null});
+  };
   window.__tabHooks.home=()=>{const now=Date.now();if(window.__homeFresh&&now-(window.__homeFreshAt||0)<15000)return;window.__homeFreshAt=now;refresh().then(()=>{window.__homeFresh=1;return loadStats()}).catch(()=>{})};
   // 兜底：万一首屏那次没成功，进名单页时再补载一次
   window.__tabHooks.lists=()=>{
@@ -3508,6 +3529,12 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
   if(curTab&&curTab!=='home'&&curTab!=='apps'&&window.__tabHooks&&window.__tabHooks[curTab]){
     try{window.__tabHooks[curTab]()}catch(e){}
   }
+  // 只在前台首页空闲时预取规则来源；名单、应用扫描及其他状态仍按需读取。
+  // 一次性调度，不安装定时轮询；切页时复用正在进行的请求。
+  setTimeout(async()=>{
+    if(document.hidden||curTab!=='home')return;
+    await window.__tabHooks.rules();
+  },2500);
 
 })();
 </script></body></html>

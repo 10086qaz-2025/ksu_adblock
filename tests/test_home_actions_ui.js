@@ -3,7 +3,7 @@ const html=fs.readFileSync(path.join(__dirname,'../webroot/index.html'),'utf8');
 const a=html.indexOf("$('#bRepair').onclick="),b=html.indexOf("$('#bRoll').onclick=",a);assert(a>=0&&b>a);
 const nodes={},messages=[],calls=[];let state={code:0,out:'enabled=1'},operation={code:1,out:''};
 function $(s){return nodes[s]||(nodes[s]={hidden:true,textContent:''})}
-const c=vm.createContext({$,SH:'adblock',MOD:'/module',busy:async(_b,f)=>f(),ask:async()=>true,
+const c=vm.createContext({$,SH:'adblock',MOD:'/module',busy:async(_b,f)=>f(),ask:async()=>true,paint:async()=>{},
   kv:s=>Object.fromEntries(s.split('\n').filter(x=>x.includes('=')).map(x=>x.split('='))),
   execR:async cmd=>{calls.push(cmd);return cmd.includes(' status')?state:operation},refresh:async()=>{},toast:(s,t)=>messages.push([s,t])});
 vm.runInContext(html.slice(a,b),c);
@@ -11,7 +11,7 @@ const click=async id=>$(id).onclick({currentTarget:{}}),reset=()=>{messages.leng
 (async()=>{
  state={code:1,out:'enabled=1'};await click('#bMount');assert.equal(calls.length,1);assert.match(messages.at(-1)[0],/状态未知/);
  reset();state={code:0,out:'enabled=1'};operation={code:1,out:'ok'};await click('#bMount');assert.equal(messages.at(-1)[1],'warn');
- reset();operation={code:1,out:''};await click('#bRepair');assert.match(messages.at(-1)[0],/未确认/);
+ reset();operation={code:1,out:'挂载归属未知'};await click('#bRepair');assert.match(messages.at(-1)[0],/未完成/);assert.match($('#repairResult').textContent,/挂载归属未知/);assert(calls.includes('adblock repair 2>&1'));
  reset();operation={code:0,out:'repaired=1\nfailed=1\n'};await click('#bRepair');assert.match(messages.at(-1)[0],/未全部完成/);
  reset();operation={code:0,out:''};await click('#bVerify');assert.match(messages.at(-1)[0],/未完成/);
  console.log('home action failure handling: OK');
