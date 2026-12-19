@@ -441,7 +441,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 .ruleitem .sw{width:44px;height:26px}
 .ruleitem .sw i::before{width:20px;height:20px}
 .ruleitem .sw input:checked+i::before{transform:translateX(18px)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.132 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.133 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -1253,7 +1253,7 @@ async function loadSources(){
   }catch(e){delete window.__srcOn}
   // 自然顺序：自定义源由脚本排在列表底部（和清单顺序一致）
   const o=rows;
-  $('#src').innerHTML=o.map(r=>{
+  const sourceRows=o.map(r=>{
     const desc=SRCDESC[r.id]||'';
     const isC=r.url?1:0;
     // 说明默认收起：整块标题区都能点开/收起，不只 ⓘ 图标
@@ -1272,7 +1272,7 @@ async function loadSources(){
       <div class="ell">${esc(nm)} <span class="mut" style="font-size:var(--fs-xs)">⚠ 名称或链接不完整，无法使用</span></div>
       <div class="mut ell">${esc(line)}</div></div>
     <button class="sec sm cdel2" data-b="${b}" style="flex:none;margin-left:8px">删</button></div>`}).join('');
-  if(ghostRows)$('#src').innerHTML+=ghostRows;
+  $('#src').innerHTML=sourceRows+ghostRows;
   // 点标题文字或 ⓘ 都能展开/收起说明（开关本身不受影响）
   $('#src').querySelectorAll('.srchit').forEach(el=>{
     el.onclick=()=>{const d=$('#sd_'+el.dataset.src);if(d)d.hidden=!d.hidden};
@@ -2023,10 +2023,15 @@ async function loadApps(){
         const el=document.querySelector(sel+' input[data-p="'+p+'"]');
         if(el){const cell=el.closest('.row').querySelector('.ell');if(cell&&cell.textContent!==nm)cell.textContent=nm;}
       }}};
-    // 第二步：只查「还没有名字的」。每批之间停 50 毫秒让页面先画一帧，滑动时不发白
-    const missing=()=>pk.filter(p=>!info[p]||info[p]===p);
+    // 内置名已可用，不再为它们同步查询；每次打开只补少量未知名称。
+    // 其余先显示包名，下次打开再补，避免大量同步桥接调用持续阻塞操作。
+    const missing=()=>pk.filter(p=>(!info[p]||info[p]===p)&&!BUILTIN_NAMES[p]);
     const canInfo=typeof ksu.getPackagesInfo==='function';
-    let need=missing();
+    const unresolved=missing(),quota=canInfo?40:8;
+    let start=0;
+    try{const n=Number(localStorage.getItem('ksu_names_cursor'));if(Number.isSafeInteger(n)&&n>=0&&unresolved.length)start=n%unresolved.length}catch(e){}
+    let need=unresolved.slice(start).concat(unresolved.slice(0,start)).slice(0,quota);
+    try{if(unresolved.length)localStorage.setItem('ksu_names_cursor',String((start+need.length)%unresolved.length))}catch(e){}
     if(canInfo&&need.length){
       const batchSize=20;
       for(let i=0;i<need.length;i+=batchSize){
@@ -2037,19 +2042,17 @@ async function loadApps(){
         paint(part);
         if(i+batchSize<need.length)await sleep(50);else await tick();
       }
-      need=missing();
+      need=need.filter(p=>!info[p]||info[p]===p);
     }
-    // 管理器不支持 getPackagesInfo、或还有少量没查到的：用 dumpsys 补。
-    // 全量 dumpsys 很重，只在上面那条路完全没结果时才跑；否则只逐个补前 40 个
+    // 管理器不支持 getPackagesInfo、或仍未查到：只对少量包用 dumpsys 补。
     if(need.length){
       const parseNames=(text)=>{ for(const line of text.split('\n')){
         if(!line)continue;const tab=line.indexOf('\t');let pkg,lab;
         if(tab>0){pkg=line.slice(0,tab).trim();lab=line.slice(tab+1).trim()}
         else{const k=line.indexOf('|');if(k<=0)continue;pkg=line.slice(0,k).trim();lab=line.slice(k+1).trim()}
         if(pkg&&lab&&lab.length<48&&pk_has[pkg]&&(!info[pkg]||info[pkg]===pkg))info[pkg]=lab;}};
-      if(!canInfo){try{parseNames(await exec(`sh ${MOD}/scripts/appnames.sh all`,45000))}catch(e){}paint(pk)}
       // 只补前 8 个：每个包一次 dumpsys，40 个串行要十几秒，这正是「应用页卡死」的主因
-      const still=missing().slice(0,8);
+      const still=need.slice(0,8);
       if(still.length){try{parseNames(await exec(`sh ${MOD}/scripts/appnames.sh get ${still.join(' ')}`,60000))}catch(e){}paint(still);}
       render();
     }
@@ -2192,10 +2195,18 @@ const kv=t=>{const o={};t.split('\n').forEach(l=>{const i=l.indexOf('=');if(i>0)
 const fmt=n=>Number(n||0).toLocaleString();
 const DOW=['日','一','二','三','四','五','六'];
 const dayKey=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+let statsStatusTimer=0;
 async function loadStats(){
   // 先用 refresh() 已经拿到的数据立刻渲染（零额外往返），不再等两条命令
   const k={total:HOMEK.st_total,today:HOMEK.st_today,skips:HOMEK.st_skips,
     st_days_rows:HOMEK.st_days_rows};
+  if(HOMEK.st_today==='unknown'||HOMEK.st_days==='unknown'||HOMEK.st_days_rows==='unknown'){
+    countUp($('#stTotal'),k.total);countUp($('#stSkip'),k.skips);
+    const today=$('#stToday');if(today){if(_numAnim[today.id]){cancelAnimationFrame(_numAnim[today.id]);delete _numAnim[today.id]}today.textContent='—'}
+    const bars=$('#stBars');if(bars){bars.innerHTML='';bars.classList.add('wait')}
+    const note=$('#stNote');if(note)note.textContent='统计历史暂时无法读取，今日数据未知；请稍后重试。';
+    return;
+  }
   // st_days 为空 = 后端没读到历史文件，不能当成「有数据但都是 0」；
   // 这时退回用 stats.sh days 再拉一次（并提示实际天数）
   if(HOMEK.st_days!==undefined && String(HOMEK.st_days||'').trim()!==''){
@@ -2203,7 +2214,9 @@ async function loadStats(){
     // 先用 home 带回的数字画（零往返）：这三个数是用户最关心的，立刻可见
     paintStats(k,days);
     // 运行状态（统计守护是否在跑）不阻塞数字；延后再补，避免首屏再排一条命令
-    setTimeout(async()=>{
+    clearTimeout(statsStatusTimer);
+    statsStatusTimer=setTimeout(async()=>{
+      if(curTab!=='home'||document.hidden||__op)return;
       try{
         const st=kv(await exec(`${STS} status`));
         k.ipt=st.ipt;k.running=st.running;
@@ -3477,7 +3490,9 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
       // 缓存阶段就让骨架消失，用户第一眼看到的就是数字
       const $s=$('#skel');if($s)$s.remove();
       // 统计也先用缓存画
-      if(k.st_total!==undefined){try{paintStats({total:k.st_total,today:k.st_today,skips:k.st_skips},{})}catch(e){}}
+      if(k.st_total!==undefined&&k.st_today!=='unknown'&&k.st_days!=='unknown'&&k.st_days_rows!=='unknown'){
+        try{paintStats({total:k.st_total,today:k.st_today,skips:k.st_skips},{})}catch(e){}
+      }
     }catch(e){}
   }
   const sk=$('#skel');if(sk)sk.remove();
@@ -3554,12 +3569,7 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
   if(curTab&&curTab!=='home'&&curTab!=='apps'&&window.__tabHooks&&window.__tabHooks[curTab]){
     try{window.__tabHooks[curTab]()}catch(e){}
   }
-  // 只在前台首页空闲时预取规则来源；名单、应用扫描及其他状态仍按需读取。
-  // 一次性调度，不安装定时轮询；切页时复用正在进行的请求。
-  setTimeout(async()=>{
-    if(document.hidden||curTab!=='home')return;
-    await window.__tabHooks.rules();
-  },2500);
+  // 规则源只在进入规则页或操作后读取，避免首页空闲时发起阻塞读取。
 
 })();
 </script></body></html>

@@ -4,25 +4,25 @@ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../webroot/index.html'),'utf8');
 const job=html.slice(html.indexOf('  const AJ_DONE={},AJ_RUN={};'),html.indexOf('  window.__tabHooks=window.__tabHooks||{};'));
 const sources=html.slice(html.indexOf('  let sourcesLoading=null;'),html.indexOf('  window.__tabHooks.home='));
-const prefetch=html.slice(html.indexOf('  setTimeout(async()=>{\n    if(document.hidden||curTab!==\'home\')return;'),html.indexOf('\n\n})();'));
-assert(job.includes('const runJob=')&&sources.includes('__tabHooks.rules=')&&prefetch.includes('await window.__tabHooks.rules()'));
-let sourceCalls=0,ruleCalls=0,resolveSource,resolveRule,timer;
-const c=vm.createContext({Promise,window:{__tabHooks:{}},document:{hidden:false},curTab:'home',
-  loadSources(){sourceCalls++;return new Promise(r=>resolveSource=r)},
-  APP_JOBS:{rules(){ruleCalls++;return new Promise(r=>resolveRule=r)}},
-  setTimeout(fn){timer=fn}});
-vm.runInContext(job+'\n'+sources+'\n'+prefetch,c);
+assert(job.includes('const runJob=')&&sources.includes('__tabHooks.rules='));
+assert(!html.includes("if(document.hidden||curTab!=='home')return;\n    await window.__tabHooks.rules()"),'no automatic home prefetch');
+let sourceCalls=0,ruleCalls=0,resolveSource,rejectSource,resolveRule;
+const c=vm.createContext({Promise,window:{__tabHooks:{}},
+  loadSources(){sourceCalls++;return new Promise((resolve,reject)=>{resolveSource=resolve;rejectSource=reject})},
+  APP_JOBS:{rules(){ruleCalls++;return new Promise(r=>resolveRule=r)}}});
+vm.runInContext(job+'\n'+sources,c);
 (async()=>{
-  const background=timer();
-  const click=c.window.__tabHooks.rules();
-  assert.equal(sourceCalls,1,'prefetch and navigation share source read');
-  resolveSource();await click;await Promise.resolve();await Promise.resolve();
+  assert.equal(sourceCalls,0,'rules are loaded only on demand');
+  const first=c.window.__tabHooks.rules(),shared=c.window.__tabHooks.rules();
+  assert.equal(sourceCalls,1,'simultaneous navigation shares source read');
+  rejectSource(new Error('read failed'));await Promise.all([first,shared]);
+  const retry=c.window.__tabHooks.rules();
+  assert.equal(sourceCalls,2,'failed read can be retried');
+  resolveSource();await retry;
+  await c.window.__tabHooks.rules();
+  assert.equal(sourceCalls,2,'completed source read is reused');
   vm.runInContext("runJob('rules');runJob('rules')",c);
   assert.equal(ruleCalls,1,'app rule job has one in-flight read');
-  resolveRule();await background;
-  await c.window.__tabHooks.rules();
-  assert.equal(sourceCalls,1,'completed source read is reused');
-  c.document.hidden=true;await timer();
-  assert.equal(sourceCalls,1,'hidden page does not prefetch');
-  console.log('UI prefetch scheduling: OK');
+  resolveRule();
+  console.log('UI demand scheduling: OK');
 })().catch(e=>{console.error(e);process.exitCode=1});

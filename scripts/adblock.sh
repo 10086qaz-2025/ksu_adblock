@@ -858,6 +858,20 @@ hosts_match_status() {
     *) echo hosts_match=unknown ;;
   esac
 }
+# 首页和状态页不能把读取错误当作零条规则。
+status_count() {
+  _count=$(grep -c '^0\.0\.0\.0 ' "$1" 2>/dev/null); _rc=$?
+  case "$_rc" in 0|1) echo "$_count" ;; *) echo unknown ;; esac
+}
+status_rules() {
+  if [ ! -e "$DATA/hosts.full" ] && [ ! -L "$DATA/hosts.full" ]; then
+    status_count "$HOSTS"; return
+  fi
+  _rfull=$(status_count "$DATA/hosts.full")
+  case "$_rfull" in unknown|'') echo unknown ;; *)
+    if [ "$_rfull" -ge 10 ]; then echo "$_rfull"; else status_count "$HOSTS"; fi ;;
+  esac
+}
 rollback_unsuspend() {
   touch "$DATA/paused" 2>/dev/null
   [ "${_SKIP_LEGACY:-0}" != 1 ] || sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1
@@ -951,10 +965,12 @@ case "$1" in
     # rules = 规则总数（hosts.full），不是「当前生效条数」。
     # 关闭拦截时生效文件是干净的 3 行，但规则副本里还是 17 万条 ——
     # 以前这里读生效文件，界面就显示「已拦截域名数 0」，看着像规则全丢了。
-    _rfull=$(cnt '^0\.0\.0\.0 ' "$DATA/hosts.full" 2>/dev/null); _rfull=${_rfull:-0}
-    if [ "$_rfull" -ge 10 ]; then echo rules=$_rfull; else echo rules=$(count_rules); fi
-    echo live=$(cnt '^0\.0\.0\.0 ' /etc/hosts)
-    if head -n1 /system/etc/hosts 2>/dev/null | grep -q '^# ksu_adblock'; then echo active=1; else echo active=0; fi
+    echo rules=$(status_rules)
+    echo live=$(status_count /etc/hosts)
+    _first=; if IFS= read -r _first < /system/etc/hosts 2>/dev/null || [ -n "$_first" ]; then
+      case "$_first" in '# ksu_adblock'*) echo active=1 ;; *) echo active=0 ;; esac
+    elif [ -r /system/etc/hosts ] && [ ! -s /system/etc/hosts ]; then echo active=0
+    else echo active=unknown; fi
     if grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then echo mounted=1; else echo mounted=0; fi
     hosts_match_status
     echo cap=$(cat $DATA/cap 2>/dev/null || echo 200000)
@@ -1365,10 +1381,12 @@ case "$1" in
     # 管理器执行 WebUI 命令是串行的，首屏发 4 条要排队 4 次，实测合计约 0.5 秒（真机更久），
     # 数值就是「慢慢弹出来」。合成一条后只剩 1 次往返。
     [ -f $DATA/disabled ] && echo enabled=0 || echo enabled=1
-    _rfull=$(cnt '^0\.0\.0\.0 ' "$DATA/hosts.full" 2>/dev/null); _rfull=${_rfull:-0}
-    if [ "$_rfull" -ge 10 ]; then echo rules=$_rfull; else echo rules=$(count_rules); fi
-    echo live=$(cnt '^0\.0\.0\.0 ' /etc/hosts)
-    if head -n1 /system/etc/hosts 2>/dev/null | grep -q '^# ksu_adblock'; then echo active=1; else echo active=0; fi
+    echo rules=$(status_rules)
+    echo live=$(status_count /etc/hosts)
+    _first=; if IFS= read -r _first < /system/etc/hosts 2>/dev/null || [ -n "$_first" ]; then
+      case "$_first" in '# ksu_adblock'*) echo active=1 ;; *) echo active=0 ;; esac
+    elif [ -r /system/etc/hosts ] && [ ! -s /system/etc/hosts ]; then echo active=0
+    else echo active=unknown; fi
     if grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then echo mounted=1; else echo mounted=0; fi
     hosts_match_status
     echo cap=$(cat $DATA/cap 2>/dev/null || echo 200000)
@@ -1385,12 +1403,22 @@ case "$1" in
     else echo suspended=0; echo left=0; fi
     echo st_total=$(cat $DATA/stats/total 2>/dev/null || echo 0)
     echo st_skips=$(cat $DATA/stats/skips 2>/dev/null || echo 0)
-    _td=$($AWK -v d="$(date +%F)" '$1==d{print $2}' "$DATA/stats/days.log" 2>/dev/null | tail -n 1)
-    echo st_today=${_td:-0}
-    # 取最近 30 天（图表只画 7 天，多取一些便于排查"历史是不是真没了"）
-    _dl=$(tail -n 30 "$DATA/stats/days.log" 2>/dev/null | tr '\n' ';' | tr ' ' ':')
-    echo st_days=$_dl
-    echo st_days_rows=$(grep -c . "$DATA/stats/days.log" 2>/dev/null || echo 0) ;;
+    # 一次顺序扫描同时统计行数、今天及末 30 行；每次都读实时文件。
+    if [ ! -e "$DATA/stats/days.log" ] && [ ! -L "$DATA/stats/days.log" ]; then
+      echo st_today=0; echo st_days=; echo st_days_rows=0
+    elif _stats=$($AWK -v d="$(date +%F)" '
+      { if ($0 != "") rows++; if ($1 == d) today=$2; line[NR % 30]=$0 }
+      END {
+        printf "st_today=%s\n", today == "" ? "0" : today
+        printf "st_days="
+        start=NR-29; if (start<1) start=1
+        for (i=start; i<=NR; i++) { s=line[i % 30]; gsub(/ /, ":", s); printf "%s;", s }
+        printf "\nst_days_rows=%d\n", rows
+      }' "$DATA/stats/days.log" 2>/dev/null); then
+      printf '%s\n' "$_stats"
+    else
+      echo st_today=unknown; echo st_days=unknown; echo st_days_rows=unknown
+    fi ;;
   status-desc)
     # 把运行状态写回 module.prop 的 description，管理器模块页可直接看到
     # （XGuard 也是这么做的；只改 description 行，失败不影响任何功能）
