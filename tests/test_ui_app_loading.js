@@ -14,10 +14,10 @@ const context = vm.createContext({$, console, Set, JSON, Object, Array, Promise,
   localStorage:{getItem(k){return k==='ksu_apps_cache'?JSON.stringify({pk:['pkg.cached'],nm:{}}):'{}'},setItem(){}},
   DATA:'/data', MOD:'/mod', SH:'sh', LS:'learn',
   exec(cmd){writes.push(cmd);return Promise.resolve('')},
-  execR(cmd){const file=cmd.match(/(excluded_apps|monitor_apps|skip_apps)\.txt/)[0];return new Promise(resolve=>{resolveReads[file]=out=>resolve({code:0,out})})},
+  execR(cmd){const match=cmd.match(/(excluded_apps|monitor_apps|skip_apps)\.txt/);if(!match)return Promise.resolve({code:0,out:'package:pkg.cached\n'});const file=match[0];return new Promise(resolve=>{resolveReads[file]=out=>resolve({code:0,out})})},
   ksu:{listPackages(){return '[]'},getPackagesInfo(){return '[]'}},
   tick:()=>Promise.resolve(), sleep:()=>Promise.resolve(), esc:x=>x,
-  document:{querySelector(){return null}}, renderCands(){}, toast(){}, busy:(_b,f)=>f(), b64:x=>x,
+  document:{querySelector(){return null},querySelectorAll(){return []}}, renderCands(){}, toast(){}, busy:(_b,f)=>f(), b64:x=>x,
   adb:{status:async()=>''}, refresh:async()=>{}, ask:async()=>true
 });
 const start=html.indexOf('let APPS=[],APPS_LOADED=false');
@@ -34,8 +34,9 @@ for(const [id,marker] of handlers){
 (async()=>{
   const loading=vm.runInContext('loadApps()',context);
   assert.equal($('#sApps').disabled,true);
-  assert.equal($('#apps').innerHTML,'', 'cache must not show editable unchecked rows before selections load');
+  assert.doesNotMatch($('#apps').innerHTML,/data-p=/, 'cache must not show editable unchecked rows before selections load');
   for(const id of ['sApps','sMon','sSkip']) await $('#'+id).onclick({currentTarget:$('#'+id)});
+  await Promise.resolve();
   assert.deepEqual(writes,[], 'no save/clear while reads are pending');
   resolveReads['excluded_apps.txt']('pkg.cached\n');
   resolveReads['monitor_apps.txt']('pkg.mon\n');
@@ -77,5 +78,49 @@ for(const [id,marker] of handlers){
   context.exec=cmd=>{if(cmd.includes('appnames.sh get '))scans.push(cmd);return Promise.resolve('')};
   for(let i=0;i<2;i++){vm.runInContext('APPS_LOADED=false',context);await vm.runInContext('loadApps()',context)}
   assert.equal(scans.length,2);assert.notEqual(scans[0],scans[1],'unresolved packages rotate rather than starving later apps');
+  const cached=at=>JSON.stringify({at,pk:['pkg.cached','android'],nm:{},sys:['android']});
+  let storage=cached(Date.now()),queries=0,readCount=0;
+  context.localStorage.getItem=k=>k==='ksu_apps_cache'?storage:'{}';
+  context.localStorage.setItem=()=>{};
+  context.execR=async cmd=>{
+    if(cmd.includes('excluded_apps.txt')){readCount++;return {code:0,out:'pkg.cached\npkg.unlisted\n'}}
+    if(cmd.includes('monitor_apps.txt')||cmd.includes('skip_apps.txt'))return {code:0,out:''};
+    return {code:0,out:'package:pkg.live\n'};
+  };
+  context.ksu.listPackages=()=>{queries++;return '["pkg.live"]'};
+  vm.runInContext('APPS=[]; APPS_LOADED=false; APP_SETS_INITIALIZED=false',context);
+  await vm.runInContext('loadApps()',context);
+  assert.equal(readCount,1,'selections read from backend before cache');
+  assert.equal(queries,0,'fresh cache avoids package scan');
+  assert.equal($('#sApps').disabled,true,'cache is read only');
+  assert.match($('#apps').innerHTML,/pkg.cached[^]*checked disabled/);
+  assert.match($('#apps').innerHTML,/data-p="android"/,'system android package survives cache validation');
+  assert.equal(vm.runInContext('EXC.has("pkg.unlisted")',context),true);
+  context.exec=async cmd=>{writes.push(cmd);return ''};
+  context.ksu.listPackages=()=>{throw Error('offline')};
+  context.execR=async()=>{throw Error('timeout')};
+  const beforeFailure=$('#apps').innerHTML;
+  await vm.runInContext('loadApps(true)',context);
+  assert.equal($('#apps').innerHTML,beforeFailure,'failed sync preserves visible cache');
+  assert.equal($('#sApps').disabled,true,'failed sync blocks save');
+  const beforeWrite=writes.length;
+  await $('#sApps').onclick({currentTarget:$('#sApps')});
+  assert.equal(writes.length,beforeWrite,'failed sync cannot write');
+  context.ksu.listPackages=kind=>kind==='system'?'["android"]':'["pkg.live"]';
+  await vm.runInContext('loadApps(true)',context);
+  assert.equal($('#sApps').disabled,false,'successful manual sync enables save');
+  assert.match($('#apps').innerHTML,/data-p="pkg.live"[^>]*>/);
+  assert.match($('#apps').innerHTML,/data-p="android"/,'live sync accepts Android system package');
+  vm.runInContext('EXC.add("pkg.live")',context);
+  await $('#sApps').onclick({currentTarget:$('#sApps')});
+  assert(writes.some(x=>x.includes('pkg.cached\npkg.unlisted\npkg.live\n')),'save after sync retains unlisted selections');
+  for(const invalid of [cached(Date.now()-300001),cached(Date.now()+10000),'{bad',JSON.stringify({at:Date.now(),pk:['bad;cmd'],nm:{},sys:[]}),JSON.stringify({at:Date.now(),pk:['pkg.cached'],nm:{'pkg.cached':'a'.repeat(257)},sys:[]}),JSON.stringify({at:Date.now(),pk:Array.from({length:10001},(_,i)=>'pkg.x'+i),nm:{},sys:[]})]){
+    storage=invalid;queries=0;
+    context.ksu.listPackages=()=>{queries++;return '["pkg.live"]'};
+    vm.runInContext('APPS=[]; APPS_LOADED=false',context);
+    await vm.runInContext('loadApps()',context);
+    assert(queries>0,'expired, future or corrupt cache must not be used');
+    assert.equal(vm.runInContext('EXC.has("pkg.unlisted")',context),true,'unlisted selection survives refresh');
+  }
   console.log('app loading regression: OK');
 })().catch(e=>{console.error(e);process.exitCode=1});

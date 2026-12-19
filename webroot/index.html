@@ -441,7 +441,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 .ruleitem .sw{width:44px;height:26px}
 .ruleitem .sw i::before{width:20px;height:20px}
 .ruleitem .sw input:checked+i::before{transform:translateX(18px)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.134 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.135 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -585,6 +585,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
   <div class="btns"><button class="sec" data-nc="1" id="mToggle">展开应用选择与扫描</button></div>
   <div id="mBody" hidden>
   <input type="text" id="mq" placeholder="搜索要监控的应用…" autocapitalize="none" autocomplete="off" spellcheck="false" style="margin-top:6px">
+  <div class="mut app-cache-status"></div><button class="sec app-sync" type="button">同步应用列表</button>
   <div class="apps" id="mapps"><div class="mut" style="padding:8px 0">展开后加载</div></div>
   <div class="btns"><button id="sMon" disabled>保存并扫描</button><button class="sec" id="bScan" disabled>立即重新扫描</button></div>
   <pre id="mlog" hidden></pre>
@@ -668,6 +669,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
         <button class="sec sm" data-nc="1" id="bKLog2">最近记录</button></div>
       <div id="fdBody" hidden style="margin-top:8px">
         <input type="text" id="kq" placeholder="搜索应用…" autocapitalize="none" autocomplete="off" spellcheck="false">
+        <div class="mut app-cache-status"></div><button class="sec app-sync" type="button">同步应用列表</button>
         <div class="apps" id="kapps"><div class="mut" style="padding:8px 0">展开后加载</div></div>
         <div class="btns"><button class="sm" id="sSkip" disabled>保存应用</button></div>
       </div>
@@ -728,6 +730,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
   <div class="btns"><button class="sec" data-nc="1" id="exToggle">展开应用列表</button></div>
   <div id="exBody" hidden>
   <input type="text" id="aq" placeholder="搜索应用…" autocapitalize="none" autocomplete="off" spellcheck="false">
+  <div class="mut app-cache-status"></div><button class="sec app-sync" type="button">同步应用列表</button>
   <div class="apps" id="apps"><div class="mut" style="padding:8px 0">展开后加载</div></div>
   <div class="btns"><button id="sApps" disabled>保存排除列表</button></div>
   <details class="note"><summary>ⓘ 说明</summary><div class="mut">所选应用进入前台时尝试临时暂停全局 hosts 拦截，离开后恢复；期间其他应用也会被放行。这不是按应用隔离，分屏、后台运行或前台事件丢失时可能不准确。</div></details>
@@ -1234,7 +1237,7 @@ async function loadSources(){
     if(epoch===(window.__srcEpoch||0)&&seq===window.__srcReadSeq){invalidateSourceState();paintPresetState().catch(()=>{})}
     throw e;
   }
-  if(epoch!==(window.__srcEpoch||0)||seq!==window.__srcReadSeq)return;
+  if(epoch!==(window.__srcEpoch||0)||seq!==window.__srcReadSeq)throw new Error('规则来源状态已变化，请重新读取');
   const raw=text.trim().split('\n').filter(Boolean);
   // 哪些是自定义源、链接是什么、哪些行不合法，全由脚本 sources 报出来（自定义源多一栏链接，
   // 不合法的行以 _ghost 开头）——界面不再自己读清单、自己编号，列表和实际生效的永远是同一条
@@ -1906,17 +1909,17 @@ function Picker(o){
   const P={set:o.set,show:25,order:[]};
   P.init=()=>{P.order=APPS.slice().sort((a,b)=>(P.set.has(b.p)-P.set.has(a.p))||a.n.localeCompare(b.n,'zh'));P.render()};
   P.render=()=>{
-    if(!APP_SETS_READY)return;
+    if(!APP_SETS_INITIALIZED)return;
     const q=$(o.q).value.trim().toLowerCase();
     const all=P.order.filter(a=>!q||a.n.toLowerCase().includes(q)||a.p.includes(q));
     P.total=all.length;
     const list=all.slice(0,P.show);
     if(list.length)$(o.list).classList.add('has-rows');else $(o.list).classList.remove('has-rows');
     $(o.list).innerHTML=list.map(a=>{const isSys=SYS_SET.has(a.p);return `<div class="row"><div style="min-width:0"><div class="ell">${esc(a.n)}${isSys?' <span style="font-size:var(--fs-xs);opacity:.6">系统</span>':''}</div><div class="mut ell">${esc(a.p)}</div></div>
-      <label class="sw"><input type="checkbox" data-p="${esc(a.p)}" ${P.set.has(a.p)?'checked':''}><i></i></label></div>`}).join('')+
+      <label class="sw"><input type="checkbox" data-p="${esc(a.p)}" ${P.set.has(a.p)?'checked':''} ${APP_SETS_READY?'':'disabled'}><i></i></label></div>`}).join('')+
       (all.length>P.show?`<div class="btns"><button class="sec more">显示更多（还有 ${all.length-P.show} 个）</button></div>`:'')||'<div class="mut" style="padding:8px 0">没有匹配的应用</div>';
   };
-  $(o.list).addEventListener('change',e=>{const i=e.target;if(i.dataset&&i.dataset.p){i.checked?P.set.add(i.dataset.p):P.set.delete(i.dataset.p)}});
+  $(o.list).addEventListener('change',e=>{const i=e.target;if(APP_SETS_READY&&i.dataset&&i.dataset.p){i.checked?P.set.add(i.dataset.p):P.set.delete(i.dataset.p)}});
   $(o.list).addEventListener('click',e=>{if(e.target.classList.contains('more')){P.show+=25;P.render()}});
   // 滚到底部自动再加载一批，省得点按钮
   $(o.list).addEventListener('scroll',e=>{const el=e.currentTarget;
@@ -1977,27 +1980,40 @@ for(const k of Object.keys(BUILTIN_NAMES)){if(!/^[a-z0-9._]+$/.test(k))delete BU
 const EXC=new Set(),MON=new Set(),SKIP=new Set();
 const pEx=Picker({list:'#apps',q:'#aq',set:EXC}),pMon=Picker({list:'#mapps',q:'#mq',set:MON}),pSkip=Picker({list:'#kapps',q:'#kq',set:SKIP});
 let APP_SETS_READY=false,APP_SETS_INITIALIZED=false;
+let APP_LOADING=false,APP_LIST_AT=0;
+const APP_CACHE_TTL=5*60*1000;
+function appCacheStatus(text){document.querySelectorAll('.app-cache-status').forEach(el=>el.textContent=text)}
+document.querySelectorAll('.app-sync').forEach(el=>el.addEventListener('click',()=>loadApps(true)));
 const readSet=async(file)=>{
   const r=await execR(`[ ! -e ${DATA}/${file} ] || cat ${DATA}/${file}`);
   if(r.code)throw new Error('无法读取 '+file);
   return r.out.split('\n').map(x=>x.trim()).filter(Boolean);
 };
-function appSetsReady(ready){APP_SETS_READY=ready;for(const s of ['#sApps','#sMon','#sSkip','#bScan'])$(s).disabled=!ready}
-async function loadApps(){
-  if(APPS_LOADED)return;APPS_LOADED=true;
+function appSetsReady(ready){APP_SETS_READY=ready;for(const s of ['#sApps','#sMon','#sSkip','#bScan'])$(s).disabled=!ready;
+  document.querySelectorAll('.apps input[data-p]').forEach(el=>{el.disabled=!ready})}
+async function loadApps(force=false){
+  const age=Date.now()-APP_LIST_AT;
+  if(APP_LOADING||(!force&&APPS_LOADED&&age>=0&&age<APP_CACHE_TTL))return;APP_LOADING=true;APPS_LOADED=true;
   appSetsReady(false);
-  // 先用上次缓存的包列表立刻渲染（localStorage），不让用户干等；
-  // 真实列表回来后整体替换。这样每次进应用页都是「秒出」，再后台刷新。
+  // 新鲜缓存仅供查看；必须手动同步后才能修改和保存。
   let hadCache=false;
   try{
-    const c=JSON.parse(localStorage.getItem('ksu_apps_cache')||'null');
-    if(c&&c.pk&&c.pk.length){
-      APPS=c.pk.map(p=>({p,n:(c.nm&&c.nm[p])||BUILTIN_NAMES[p]||p}));
+    const raw=force?'':(localStorage.getItem('ksu_apps_cache')||'');
+    if(raw.length>4*1024*1024)throw new Error('cache too large');
+    const c=JSON.parse(raw||'null');
+    const age=c?Date.now()-c.at:-1;
+    const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+    const validName=n=>typeof n==='string'&&n.length<=256;
+    const pks=c&&Array.isArray(c.pk)&&c.pk.length<=10000?new Set(c.pk):null;
+    if(c&&Number.isSafeInteger(c.at)&&age>=0&&age<APP_CACHE_TTL&&pks&&c.pk.length>0&&c.nm&&typeof c.nm==='object'&&!Array.isArray(c.nm)&&Object.keys(c.nm).length<=10000&&Object.keys(c.nm).every(k=>validName(c.nm[k]))&&c.pk.every(p=>typeof p==='string'&&p.length<=255&&(p==='android'||/^[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+$/.test(p)))&&pks.size===c.pk.length&&Array.isArray(c.sys)&&c.sys.length<=c.pk.length&&c.sys.every(p=>pks.has(p))){
+      APPS=c.pk.map(p=>({p,n:(own(c.nm,p)&&c.nm[p])||BUILTIN_NAMES[p]||p}));
+      SYS_SET=new Set(c.sys);
+      APP_LIST_AT=c.at;
       APPS.forEach(a=>NAME[a.p]=a.n);
       hadCache=true;
     }
   }catch(e){}
-  if(!hadCache){
+  if(!hadCache&&!APPS.length){
     const skel='<div class="mut" style="padding:8px 0">正在读取应用列表…（机型应用多时要几秒）</div>'+
       Array(6).fill('<div class="row" style="opacity:.45"><div style="min-width:0;flex:1"><div class="ell" style="height:14px;width:42%;border-radius:var(--radius-xs);background:currentColor;opacity:.25"></div><div class="mut ell" style="height:11px;width:62%;margin-top:6px;border-radius:var(--radius-xs);background:currentColor;opacity:.15"></div></div></div>').join('');
     for(const t of ['#apps','#mapps','#kapps']){const el=$(t);if(el)el.classList.remove('has-rows');el.innerHTML=skel}await tick();
@@ -2008,15 +2024,27 @@ async function loadApps(){
       [EXC,MON,SKIP].forEach((set,i)=>{set.clear();sets[i].forEach(x=>set.add(x))});
       APP_SETS_INITIALIZED=true;
     }
-    appSetsReady(true);
-    if(hadCache){pEx.init();pMon.init();pSkip.init()}
+    if(hadCache&&!force){
+      pEx.init();pMon.init();pSkip.init();
+      appCacheStatus('缓存列表（只读），缓存时间：'+new Date(APP_LIST_AT).toLocaleString()+'；同步后才能修改或保存');
+      return;
+    }
+    appCacheStatus('正在同步应用列表，暂不可保存');
     let pk=[],info={};
     // 同时取用户应用和系统应用：系统应用（小米推送、系统组件等）也需要能加排除
     let syspk=[];
-    try{syspk=JSON.parse(ksu.listPackages('system'))}catch(e){}await tick();
-    try{pk=JSON.parse(ksu.listPackages('user'))}catch(e){}await tick();
-    if(!syspk.length)syspk=(await exec('pm list packages -s')).split('\n').map(x=>x.replace('package:','').trim()).filter(Boolean);
-    if(!pk.length)pk=(await exec('pm list packages -3')).split('\n').map(x=>x.replace('package:','').trim()).filter(Boolean);
+    const validPackages=x=>Array.isArray(x)&&x.every(p=>typeof p==='string'&&(p==='android'||/^[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+$/.test(p)));
+    async function packages(kind,flag){
+      try{const a=JSON.parse(ksu.listPackages(kind));if(validPackages(a)&&a.length)return a}catch(e){}
+      const r=await execR('pm list packages '+flag);
+      if(r.code)throw new Error('package query failed');
+      const lines=r.out.split('\n').map(x=>x.trim()).filter(Boolean);
+      if(lines.some(x=>!x.startsWith('package:')))throw new Error('invalid package output');
+      const a=lines.map(x=>x.slice(8));if(!validPackages(a))throw new Error('invalid package output');return a;
+    }
+    syspk=await packages('system','-s');await tick();
+    pk=await packages('user','-3');await tick();
+    if(!syspk.length&&!pk.length)throw new Error('empty package list');
     SYS_SET=new Set(syspk);
     // 合并去重：用户应用在前，系统应用在后
     const seen={};pk=pk.concat(syspk).filter(p=>p&&!seen[p]&&(seen[p]=1));
@@ -2032,6 +2060,7 @@ async function loadApps(){
     const pk_has={}; for(const p of pk) pk_has[p]=1;
     // 第一步：先渲染（缓存有名字显示中文名，没有先显示包名）——页面立刻能滑能选，不卡
     const render=()=>{APPS=pk.map(p=>({p,n:disp(p)}));APPS.forEach(a=>NAME[a.p]=a.n);pEx.init();pMon.init();pSkip.init();};
+    APP_LIST_AT=Date.now();appSetsReady(true);appCacheStatus('已同步应用列表：'+new Date(APP_LIST_AT).toLocaleString());
     render();await tick();
     // 有一个加一个：后台每查到一批名字，立刻只改对应行的文字（不整页重绘，不卡）
     const paint=ps=>{for(const p of ps){const nm=info[p];if(!nm||nm===p)continue;
@@ -2077,7 +2106,7 @@ async function loadApps(){
       const obj={};for(const p of pk){if(info[p]&&info[p]!==p)obj[p]=info[p]}
       if(Object.keys(obj).length) localStorage.setItem(NAMECACHE,JSON.stringify(obj));
       // 包列表也缓存：下次进应用页先秒出，再后台刷新
-      localStorage.setItem('ksu_apps_cache',JSON.stringify({pk,nm:obj}));
+      localStorage.setItem('ksu_apps_cache',JSON.stringify({pk,nm:obj,sys:syspk,at:APP_LIST_AT}));
     }catch(e){}
     renderCands();
     try{
@@ -2087,12 +2116,10 @@ async function loadApps(){
   }catch(e){
     APPS_LOADED=false;
     appSetsReady(false);
-    const msg='<div class="mut" style="padding:8px 0">应用列表加载失败</div><div class="btns"><button class="sec sm" id="appsRetry">重试</button></div>';
-    for(const s of ['#apps','#mapps','#kapps'])$(s).innerHTML=msg;
-    // 以前只提示「请重新进入页面」，用户只能退出重进；现在点一下就能重试
-    const b=$('#appsRetry');
-    if(b)b.onclick=function(){APPS_LOADED=false;loadApps()};
-  }
+    appCacheStatus('同步失败，列表仅供查看；请重新同步后再保存');
+    if(APPS.length&&APP_SETS_INITIALIZED){pEx.init();pMon.init();pSkip.init()}
+    else for(const s of ['#apps','#mapps','#kapps'])$(s).innerHTML='<div class="mut" style="padding:8px 0">应用列表加载失败，请点击同步重试</div>';
+  }finally{APP_LOADING=false}
 }
 
 // 「应用排除」靠前台监听（fgwatch）：排除的应用一到前台就暂停拦截，离开再恢复，不需要 nsenter。
@@ -3106,7 +3133,7 @@ function bindFold(btnId,bodyId,onOpen){
     if(open&&!loaded&&onOpen){loaded=true;Promise.resolve().then(onOpen).catch(()=>{loaded=false})}
   };
 }
-bindFold('#srcToggle','#srcBody',()=>{loadSources()});
+bindFold('#srcToggle','#srcBody',()=>loadSources());
 // 测试下载线路：并行测各镜像，把最快几条记住，之后更新优先用它们
 $('#bProbe').onclick=e=>busy(e.currentTarget,async()=>{
   const box=$('#plog');box.hidden=false;box.textContent='正在测试下载线路（并行，每条最多 8 秒）…';

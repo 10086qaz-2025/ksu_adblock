@@ -9,6 +9,10 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
+import android.system.StructStat;
 import android.util.Log;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -16,6 +20,8 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
+import java.io.FileInputStream;
+import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -59,12 +65,17 @@ public class SkipService extends AccessibilityService {
         "关闭按钮", "不感兴趣", "关闭此条广告", "close", "skip", "跳过", "下载", "立即", "前往"
     ));
 
-    private final Map<String, List<String>> kwCache = new HashMap<>();
-    private final Map<String, String> coordCache = new HashMap<>();
+    private Map<String, List<String>> kwCache = new HashMap<>();
+    private Map<String, String> coordCache = new HashMap<>();
     // 「跳过」虽然不能作为任意子串匹配，但应保留包名以启用安全的跳过按钮识别。
-    private final Set<String> skipPackages = new HashSet<>();
-    private final Set<String> pairPackages = new HashSet<>();
-    private long rulesStamp = -1;
+    private Set<String> skipPackages = new HashSet<>();
+    private Set<String> pairPackages = new HashSet<>();
+    private StructStat rulesStamp;
+    private long rulesModifiedMillis;
+    private boolean rulesMissing;
+    private long lastRulesCheckAt = -1;
+    private long rulesMissingSince = -1;
+    private static final long RULES_RETRY_MS = 1000;
     private File rulesFile;
     private File offFile;
     /** 点击记录：追加写，用户可据此确认「无障碍跳过真的在干活」（logcat 会被轮转清掉） */
@@ -111,8 +122,8 @@ public class SkipService extends AccessibilityService {
             // 只用与活动窗口一致的事件更新前台计时，避免后台事件反复重置窗口。
             long now0 = SystemClock.elapsedRealtime();
             if (!pkg.equals(fgPkg)) { fgPkg = pkg; fgSince = now0; }
-            if (now0 - fgSince > ACT_WINDOW_MS) return;
             reloadIfStale();
+            if (now0 - fgSince > ACT_WINDOW_MS) return;
             List<String> kws = kwCache.get(pkg);
             String coord = coordCache.get(pkg);
             if ((kws == null || kws.isEmpty()) && coord == null && !skipPackages.contains(pkg)
@@ -396,26 +407,52 @@ public class SkipService extends AccessibilityService {
         } catch (Throwable t) { return false; }
     }
 
+    // Compare identity as well as metadata: a rename can replace a file while preserving mtime.
+    private static boolean sameRulesFile(StructStat a, StructStat b) {
+        return a != null && b != null && a.st_dev == b.st_dev && a.st_ino == b.st_ino
+                && a.st_size == b.st_size && a.st_mtime == b.st_mtime
+                && a.st_ctime == b.st_ctime;
+    }
+
     private void reloadIfStale() {
         if (rulesFile == null) return;
-        long m = rulesFile.exists() ? rulesFile.lastModified() : -1;
-        if (m == rulesStamp) return;
-        rulesStamp = m;
-        kwCache.clear();
-        coordCache.clear();
-        skipPackages.clear();
-        pairPackages.clear();
-        if (m < 0) return;
-        BufferedReader br = null;
+        long now = SystemClock.elapsedRealtime();
+        if (lastRulesCheckAt >= 0 && now >= lastRulesCheckAt
+                && now - lastRulesCheckAt < RULES_RETRY_MS) return;
+        lastRulesCheckAt = now;
         try {
-            br = new BufferedReader(new FileReader(rulesFile));
+            StructStat before;
+            try {
+                before = Os.stat(rulesFile.getAbsolutePath());
+            } catch (ErrnoException e) {
+                if (e.errno != OsConstants.ENOENT) throw e;
+                // Confirm absence on a later event so a replace-via-unlink does not erase rules.
+                if (rulesMissingSince < 0) rulesMissingSince = now;
+                if (now - rulesMissingSince < RULES_RETRY_MS) return;
+                kwCache.clear(); coordCache.clear(); skipPackages.clear(); pairPackages.clear();
+                rulesStamp = null;
+                rulesMissing = true;
+                return;
+            }
+            rulesMissingSince = -1;
+            long modifiedMillis = rulesFile.lastModified();
+            if (!rulesMissing && sameRulesFile(before, rulesStamp)
+                    && modifiedMillis == rulesModifiedMillis) return;
+            Map<String, List<String>> keywords = new HashMap<>();
+            Map<String, String> coordinates = new HashMap<>();
+            Set<String> skips = new HashSet<>();
+            Set<String> pairs = new HashSet<>();
+            try (FileInputStream in = new FileInputStream(rulesFile);
+                 BufferedReader br = new BufferedReader(new InputStreamReader(in))) {
+            if (!sameRulesFile(before, Os.fstat(in.getFD())))
+                throw new java.io.IOException("规则文件在打开时发生变化");
             String line;
             while ((line = br.readLine()) != null) {
                 line = line.trim();
                 if (line.isEmpty()) continue;
                 if (line.startsWith("#")) {
                     String pairPkg = parsePair(line);
-                    if (pairPkg != null) pairPackages.add(pairPkg);
+                    if (pairPkg != null) pairs.add(pairPkg);
                     continue;
                 }
                 int i = line.indexOf('|');
@@ -423,27 +460,39 @@ public class SkipService extends AccessibilityService {
                 String pkg = line.substring(0, i).trim();
                 String val = line.substring(i + 1).trim();
                 if (pkg.isEmpty() || val.isEmpty()) continue;
-                if (val.startsWith("@")) coordCache.put(pkg, val.substring(1));
+                if (val.startsWith("@")) coordinates.put(pkg, val.substring(1));
                 else {
                     // 过滤过短（<2 字）与纯宽泛词，减少「广告/关闭/更多」这类词造成的误触
                     String kw = val.trim();
                     if (kw.length() < 2) continue;
                     if (kw.equalsIgnoreCase("skip") || kw.equals("跳过") || kw.equals("跳過")) {
-                        skipPackages.add(pkg);
+                        skips.add(pkg);
                         continue;
                     }
                     if (WIDE_WORDS.contains(kw.toLowerCase())) continue;
-                    List<String> l = kwCache.get(pkg);
-                    if (l == null) { l = new ArrayList<>(); kwCache.put(pkg, l); }
+                    List<String> l = keywords.get(pkg);
+                    if (l == null) { l = new ArrayList<>(); keywords.put(pkg, l); }
                     l.add(val);
                 }
             }
-        } catch (Throwable t) {
+            if (!sameRulesFile(before, Os.fstat(in.getFD())))
+                throw new java.io.IOException("规则文件在读取时发生变化");
+            }
+            if (!sameRulesFile(before, Os.stat(rulesFile.getAbsolutePath()))
+                    || modifiedMillis != rulesFile.lastModified())
+                throw new java.io.IOException("规则文件在读取后发生替换");
+            kwCache = keywords;
+            coordCache = coordinates;
+            skipPackages = skips;
+            pairPackages = pairs;
+            rulesStamp = before;
+            rulesModifiedMillis = modifiedMillis;
+            rulesMissing = false;
+            Log.i(TAG, "规则已载入: " + kwCache.size() + " 个应用，" + coordCache.size() + " 个坐标规则");
+        } catch (Exception t) {
+            rulesMissingSince = -1;
             Log.w(TAG, "读规则失败: " + t);
-        } finally {
-            try { if (br != null) br.close(); } catch (Throwable ignored) {}
         }
-        Log.i(TAG, "规则已载入: " + kwCache.size() + " 个应用，" + coordCache.size() + " 个坐标规则");
     }
 
     private static String s(CharSequence c) { return c == null ? "" : c.toString(); }

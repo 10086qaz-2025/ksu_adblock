@@ -26,7 +26,14 @@ fg_alive() { alive "$DATA/fgwatch.pid" fgwatch.sh; }
 lr_alive() { alive "$DATA/learn.pid" learn.sh; }
 st_alive() { alive "$DATA/stats.pid" stats.sh; }
 nonblank() { [ -s "$1" ] || return 1; while IFS= read -r l; do [ -n "$l" ] && return 0; done < "$1"; return 1; }
-spawn() { sh "$MODDIR/scripts/spawn.sh" "+$DATA/daemon.log" sh "$@" >/dev/null 2>&1; spawned=1; }
+spawn() {
+  if sh "$MODDIR/scripts/spawn.sh" "+$DATA/daemon.log" sh "$@" >/dev/null 2>&1; then
+    spawned=1 # 仅已提交，后续仍须检查 worker 状态
+  else
+    glog "后台启动提交失败：$1"
+    return 1
+  fi
+}
 kill_tree() { # 脚本名（如 fgwatch.sh）：整组结束（含 logcat 等子进程）
   # 先核对命令行再发信号：pid 文件可能是上一轮开机留下的，那个 pid 现在是别的进程
   f=$DATA/${1%.sh}.pid; [ -f "$f" ] || return 0; read -r p < "$f" 2>/dev/null
@@ -53,7 +60,7 @@ migrate() { # 模块升级后，旧版本遗留的后台进程还在跑旧代码
 ensure_all() {
   want=0; nonblank "$DATA/excluded_apps.txt" && want=1; nonblank "$DATA/skip_apps.txt" && want=1
   if [ $want = 1 ]; then
-    fg_alive || { glog "启动：前台监听"; spawn "$MODDIR/scripts/fgwatch.sh"; }
+    fg_alive || { glog "尝试启动：前台监听"; spawn "$MODDIR/scripts/fgwatch.sh"; }
   elif fg_alive; then
     glog "停止：前台监听（排除 / 跳过列表都为空）"; kill_tree fgwatch.sh
   fi
@@ -64,9 +71,9 @@ ensure_all() {
     glog "监听未运行，恢复拦截"; sh "$MODDIR/scripts/adblock.sh" resume >/dev/null 2>&1
   fi
   if nonblank "$DATA/monitor_apps.txt"; then
-    lr_alive || { glog "启动：应用监控"; spawn "$MODDIR/scripts/learn.sh" daemon; }
+    lr_alive || { glog "尝试启动：应用监控"; spawn "$MODDIR/scripts/learn.sh" daemon; }
   elif lr_alive; then glog "停止：应用监控（列表为空）"; kill_tree learn.sh; fi
-  st_alive || { glog "启动：统计"; spawn "$MODDIR/scripts/stats.sh" daemon; }
+  st_alive || { glog "尝试启动：统计"; spawn "$MODDIR/scripts/stats.sh" daemon; }
   # 临时暂停（银行/游戏检测挂载时用）到期自动恢复，用户不用记着手动打开
   if [ -f "$DATA/suspended" ]; then
     _u=$(cat "$DATA/suspend.until" 2>/dev/null); _now=$(date +%s)
@@ -104,7 +111,7 @@ rule_heal() {
     glog "规则自愈失败：无法记录尝试，未启动重建"
     return 1
   fi
-  glog "规则副本为空但已下载过源，后台自愈重建"
+  glog "规则副本为空但已下载过源，尝试提交后台自愈重建（结果以重建日志为准）"
   if ! sh "$MODDIR/scripts/spawn.sh" "$DATA/rebuild.log" sh -c '
     D=${ADB_DATA:-/data/adb/ksu_adblock}
     if ! ADB_NO_MOUNT=1 sh "$1/scripts/adblock.sh" rebuild >/dev/null 2>&1; then
