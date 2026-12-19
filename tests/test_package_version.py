@@ -13,7 +13,7 @@ class VersionTest(unittest.TestCase):
         self.assertEqual(pack.release_id('v3.9.115 测试版'), 'v3.9.115-test')
         self.assertEqual(pack.release_id('v3.9.108'), 'v3.9.108')
         self.assertEqual(pack.release_id('v3.9.114-test'), 'v3.9.114-test')
-        self.assertEqual(pack.read_version(), 'v3.9.118 测试版')
+        self.assertEqual(pack.read_version(), 'v3.9.119 测试版')
 
 
 if __name__ == '__main__':

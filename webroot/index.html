@@ -406,7 +406,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
     background:var(--glass2);color:var(--tx)
   }
 }
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.118 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.119 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -455,7 +455,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
   <details class="note"><summary>ⓘ 这几个按钮都是干嘛的</summary><div class="mut">
     <b>下载最新规则</b>：联网下载所有已勾选源的最新规则（约 1~3 分钟），下载完自动生效。<br>
     <b>重新生成</b>：不联网，把已下载的源和白/黑名单重新组合。改了规则来源或名单后用。<br>
-    <b>立即生效</b>：把当前规则挂进系统 hosts，不用重启。更新后会自动做；自检提示「待挂载」时才需要点。<br>
+    <b>立即生效</b>：尝试将当前规则挂进系统 hosts；挂载归属不明时会停止，不能保证立即生效。<br>
     <b>一键自检</b>：检查部分挂载、规则和组件状态；不能代替真实联网和广告拦截测试。<br>
     <b>恢复上次规则</b>：刚更新完规则出现异常时，回滚到这次更新之前（在「更多…」里）。<br>
     <b>临时暂停拦截</b>：尝试按时暂停；为保护其他模块，不会卸载归属不明的挂载，可能无法执行，不能保证通过应用环境检测。</div></details>
@@ -491,7 +491,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
   <div class="seg" id="pwSeg"><button data-m="adaptive" data-nc="1">自适应</button><button data-m="performance" data-nc="1">性能</button><button data-m="balanced" data-nc="1">均衡</button><button data-m="saver" data-nc="1">省电</button><button data-m="ultra" data-nc="1">极省电</button></div>
   <div class="mut" id="pwSum" style="margin-top:10px"></div>
   <details class="note" id="pwAdv"><summary>⚙ 高级：自定义后台频率</summary><div id="pwAdvBox"></div></details>
-  <details class="note"><summary>ⓘ 说明</summary><div class="mut">自适应会按电量自动换档：充电或电量 ≥50% 用「均衡」，30–49% 用「省电」，低于 30% 用「极省电」。后台频率越低，手机被唤醒次数越少、越省电，但后台进程恢复、统计更新、应用监控重扫会更慢。拦截规则本身不受影响，拦截效果不变。设置立即生效，无需重启。</div></details>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut">自适应会按电量自动换档：充电或电量 ≥50% 用「均衡」，30–49% 用「省电」，低于 30% 用「极省电」。后台频率越低，手机被唤醒次数越少，但后台进程恢复、统计更新和应用监控重扫会更慢。设置保存后尝试通知可确认身份的后台进程；其他进程何时读取新配置无法保证。</div></details>
   <div class="btns"><button class="sec sm" data-nc="1" id="bPwReset">恢复默认（自适应）</button></div></div>
 
 <div class="card"><h2>规则组合</h2>
@@ -533,8 +533,8 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 <div class="card" id="impCard"><h2>从其他模块导入规则</h2>
   <div class="mut" id="impstat" style="margin-bottom:6px">还没扫描</div>
   <div id="implist"></div>
-  <div class="btns three"><button data-nc="1" id="impScan">扫描已装模块</button><button class="sec" data-nc="1" id="impApply">导入并生效</button><button class="sec" data-nc="1" id="impClear">清空导入</button></div>
-  <details class="note"><summary>ⓘ 说明</summary><div class="mut">别的去广告模块把规则写死在包里、没法自动更新。这个功能把它们的规则抽出来并进本模块，跟着一起更新。只读取，不动对方模块。</div></details>
+  <div class="btns three"><button data-nc="1" id="impScan">扫描已装模块</button><button class="sec" data-nc="1" id="impApply">导入并尝试生效</button><button class="sec" data-nc="1" id="impClear">清空导入</button></div>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut">从其他模块读取当时的规则副本并合并到本模块，不修改对方模块；对方规则更新后，需要重新导入才会更新副本。挂载归属不明时规则可能无法立即生效。</div></details>
 </div>
 
 <div class="card"><h2>测试域名</h2><input type="text" id="dom" placeholder="例如 googleads.g.doubleclick.net" autocapitalize="none" autocomplete="off" spellcheck="false">
@@ -1220,10 +1220,7 @@ async function loadSources(){
   $('#src').querySelectorAll('.cdel2').forEach(el=>{
     el.onclick=()=>busy(el,async()=>{
       if(!await ask('删除这条无效的自定义源？'))return;
-      await exec(`${SH} custom_del '${el.dataset.b}'`);
-      await exec(`${SH} rebuild`,120000);
-      await refresh();await loadSources();
-      toast('已删除');
+      await removeCustomSource(el.dataset.b);
     });
   });
   // 自定义源的「删」按钮（按链接删；它下载的规则文件由脚本一并清掉）
@@ -1232,10 +1229,7 @@ async function loadSources(){
       const e=(window.__cline||{})[el.dataset.k];
       if(!e||!e.url){toast('没找到这个自定义源，请退出页面重新进入','warn');return}
       if(!await ask('删除自定义源「'+e.nm+'」？\n\n规则会重新生成，其他来源不变。'))return;
-      await exec(`${SH} custom_del '${b64(e.url)}'`);
-      await exec(`${SH} rebuild`,120000);
-      await refresh();await loadSources();
-      toast('已删除并重新生成');
+      await removeCustomSource(b64(e.url));
     });
   });
   // 微信广告源提示：开启时说明能力边界，避免用户以为「开了没效果 = 模块坏了」
@@ -1683,11 +1677,13 @@ $('#bReb').onclick=e=>busy(e.currentTarget,async()=>{
   }catch(err){box.textContent='重新生成失败：'+(err.message||err)}
 });
 $('#bRepair').onclick=e=>busy(e.currentTarget,async()=>{
-  if(!await ask('一键修复会检查并自动处理：hosts 未挂载、规则副本为空、守护未运行、被系统恢复的系统广告开关、残留锁文件。\n\n不会联网、不会删除你的白名单/黑名单。继续？'))return;
-  const t=await exec(`${SH} repair`,180000);
-  const box=$('#log');box.hidden=false;box.textContent=t||'(无输出)';
-  const n=(t.match(/已修复 (\d+) 项/)||[])[1]||0;
-  toast(Number(n)>0?('已修复 '+n+' 项，建议再跑一次自检'):'没有发现需要修复的问题',Number(n)>0?'ok':'warn');
+  if(!await ask('一键修复会尝试检查挂载、规则副本、守护及系统开关；归属不明的挂载和锁不会自动清除。\n\n不会联网、不会删除你的白名单/黑名单。继续？'))return;
+  let rr;try{rr=await execR(`${SH} repair`,180000)}catch(e){toast('修复结果未知，请检查状态','warn');return}
+  const t=rr.out||'',box=$('#log');box.hidden=false;box.textContent=t||'(无输出)';
+  const fixed=(t.match(/^repaired=(\d+)$/m)||[])[1],failed=(t.match(/^failed=(\d+)$/m)||[])[1];
+  if(rr.code||fixed===undefined||failed===undefined)toast('修复未确认，状态可能部分变化','warn');
+  else if(Number(failed)>0)toast('修复未全部完成，见下方输出','warn');
+  else toast(Number(fixed)>0?('已修复 '+fixed+' 项，请核查'):'未发现可确认的修复项',Number(fixed)>0?'ok':'warn');
   try{await refresh()}catch(e){}
 });
 $('#bVerify').onclick=e=>busy(e.currentTarget,async()=>{
@@ -1695,27 +1691,26 @@ $('#bVerify').onclick=e=>busy(e.currentTarget,async()=>{
   const box=$('#log');
   box.hidden=false;box.textContent='正在自检…';
   try{
-    const out=await exec(`sh ${MOD}/scripts/verify.sh`,120000);
+    const r=await execR(`sh ${MOD}/scripts/verify.sh`,120000),out=r.out||'';
     box.textContent=out||'（无输出）';
+    if(r.code||!out.includes('结果：')){toast('自检未完成，请检查输出','warn');return}
     // 结果里有 ✗ 就报警告色
     if(out.indexOf('✗')>=0){toast('自检发现需要处理的问题，见下方输出','bad')}
     else if(out.indexOf('⚠')>=0){toast('自检完成，有警告项','warn')}
-    else{toast('自检完成，全部正常','ok')}
+    else{toast('自检完成；未实测项目仍需核查','warn')}
   }catch(err){box.textContent='自检执行失败：'+(err.message||err)}
 });
 $('#bMount').onclick=e=>busy(e.currentTarget,async()=>{
   // 拦截总开关没开时挂载本来就不做，先提示开开关，别误报成「挂载失败请重启」
-  let _en=1;try{_en=Number(kv(await exec(`${SH} status`,20000)).enabled||1)}catch(x){}
-  if(!_en){toast('拦截开关没开：先打开上方「启用广告拦截」，规则才会挂上去','warn');return}
-  if(!await ask('让规则立即生效？\n\n会把当前规则写进系统 hosts，不重启就生效。\n一般只在自检提示「待挂载」时需要点，更新规则后会自动完成。'))return;
-  const r=(await adb.mount()).trim();
-  await refresh();
-  // 挂载后回读真实条数，避免「提示成功但实际 0 条」
-  let live=0;
-  try{const k=kv(await exec(`${SH} status`,20000));live=Number(k.live||0)}catch(x){}
-  if(r.includes('ok')&&live>10) toast('已挂载，当前生效 '+live.toLocaleString()+' 条','ok');
-  else if(r.includes('ok')) toast('挂载命令已执行，但读取到 0 条规则，请重启手机','bad');
-  else toast('挂载失败，请重启手机','bad');
+  let state;try{state=await execR(`${SH} status`,20000)}catch(e){toast('拦截状态未知，未执行挂载','warn');return}
+  const enabled=kv(state.out||'').enabled;
+  if(state.code||!['0','1'].includes(enabled)){toast('拦截状态未知，未执行挂载','warn');return}
+  if(enabled==='0'){toast('拦截开关未开启；未执行挂载','warn');return}
+  if(!await ask('尝试应用当前规则？\n\n归属不明的挂载不会被卸载，操作可能失败；即使挂载成功也需要核查实际拦截。'))return;
+  let r;try{r=await execR(`${SH} mount`,30000)}catch(e){toast('挂载结果未知，请核查','warn');return}
+  try{await refresh()}catch(e){}
+  if(r.code||!/^ok\s*$/m.test(r.out||''))toast('挂载未完成，请核查挂载归属','warn');
+  else toast('挂载命令已完成，实际拦截状态需核查','ok');
 });
 $('#bRoll').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('恢复到上次更新前的规则？\n\n适合刚更新完规则出现异常时用。恢复后想拉新规则再点「下载最新规则」即可。'))return;
@@ -1733,6 +1728,18 @@ $('#pBal').onclick=e=>applyPreset('balance',e.currentTarget);
 $('#pStrong').onclick=e=>applyPreset('strong',e.currentTarget);
 $('#pBrand').onclick=e=>applyBrand(e.currentTarget);
 $('#pDef').onclick=e=>applyPreset('def',e.currentTarget);
+async function removeCustomSource(encoded){
+  let d;
+  try{d=await execR(`${SH} custom_del '${encoded}'`,30000)}catch(e){toast('删除结果未知，可能已部分修改；请刷新核查','warn');return}
+  const status=kv(d.out||'').status;
+  if(d.code||status!=='deleted'){toast('删除未确认，未重新生成；请刷新核查','warn');return}
+  let build;
+  try{build=await execR(`${SH} rebuild`,120000)}catch(e){toast('源已删除；规则重建结果未知，请核查','warn');return}
+  try{await refresh();await loadSources()}catch(e){}
+  if(build.code||!/^Rules:/m.test(build.out||'')){toast('源已删除，但规则重建或应用未完成','warn');return}
+  if((build.out||'').includes('apply-deferred')){toast('源已删除，规则已生成；当前暂停或禁用，生效待确认','warn');return}
+  toast('源已删除，规则已重新生成；实际生效状态请核查','ok');
+}
 $('#cAdd').onclick=e=>busy(e.currentTarget,async()=>{
   const nm=$('#cname').value.trim(),url=$('#curl').value.trim();
   if(!nm||!url){toast('名称和链接都要填','warn');return}
@@ -1740,25 +1747,27 @@ $('#cAdd').onclick=e=>busy(e.currentTarget,async()=>{
   if(nm.includes('|')){toast('名称里不能有「|」这个符号','warn');return}
   // 查重、写文件、编号都交给脚本（custom_add）。以前是界面自己写文件再数行数当编号：
   // 清单最后一行没有结尾换行时脚本读不到，这一条永远进不了配置 —— 提示「已存在」，列表里却没有
-  const r=kv(await exec(`${SH} custom_add '${b64(nm+'|'+url)}'`));
+  let added;
+  try{added=await execR(`${SH} custom_add '${b64(nm+'|'+url)}'`,30000)}catch(e){toast('添加结果未知，请刷新列表核查','warn');return}
+  if(added.code){toast('添加未确认，请刷新列表核查','warn');return}
+  const r=kv(added.out||'');
   if(r.status==='exists'){
     await loadSources();if(r.id)focusRow(r.id);
     toast('这个链接已经在列表里了：「'+(r.name||nm)+'」，已定位到那一行','warn');return}
   // 脚本没给出编号时不往下走：拿着空编号去下载，什么都没下成却会提示成功
-  if(r.status!=='added'||!r.id){toast(r.status==='invalid'?'名称或链接格式不对，没有添加':'添加失败，请重试','bad');return}
+  if(r.status!=='added'||!/^custom_[a-zA-Z0-9_]+$/.test(r.id||'')){toast(r.status==='invalid'?'名称或链接格式不对，没有添加':'添加结果未确认，请刷新核查','warn');return}
   $('#cname').value='';$('#curl').value='';
   // 先立刻刷新列表并定位到新条目（排在最底下，高亮一下），不等下载完
-  await loadSources();focusRow(r.id);
+  try{await loadSources();focusRow(r.id)}catch(e){toast('源已添加，但列表刷新失败，尚未开始下载','warn');return}
   // 再下载这一个源（不弹全量/快速），给出进度提示
   $('#cstat').textContent='正在下载「'+r.name+'」…（下载完会自动重新生成，约十几秒，请稍等）';
-  let out='';try{out=(await adb.fetch(r.id)).trim()}catch(x){out='✗ 下载超时'}
-  const ok=out.indexOf('✗')<0;
+  let fetched;
+  try{fetched=await execR(`${SH} fetch ${r.id}`,120000)}catch(x){$('#cstat').textContent='已加进列表；下载或应用结果未知，请刷新核查。';toast('已添加；下载结果未知','warn');return}
+  const out=fetched.out||'',done=!fetched.code&&/^DONE\s*$/m.test(out),deferred=out.includes('apply-deferred');
   const n=(out.match(/当前规则数：([0-9]+)/)||[])[1];
-  $('#cstat').textContent=ok
-    ?('已下载并生效，当前共 '+(n||'?')+' 条规则')
-    :('已加进列表，但没有下载下来：这个链接打不开或文件格式不对。稍后可点首页「下载最新规则」重试');
-  await refresh();await loadSources();focusRow(r.id);
-  toast(ok?'已添加并下载生效':'已添加，但下载失败','warn');
+  $('#cstat').textContent=!done?'已加进列表；下载、重建或应用未完成，请核查。':deferred?'已下载并生成规则；当前暂停或禁用，生效待确认。':('已下载并生成规则，当前共 '+(n||'?')+' 条；实际生效状态请核查。');
+  try{await refresh();await loadSources();focusRow(r.id)}catch(e){}
+  toast(!done?'已添加；下载或应用未完成':deferred?'已添加；规则生效待确认':'已添加并生成规则',!done||deferred?'warn':'ok');
 });
 $('#sWl').onclick=e=>saveList('wl','#wl',e.currentTarget);
 $('#sBl').onclick=e=>saveList('bl','#bl',e.currentTarget);
@@ -2187,7 +2196,13 @@ let PW={},PW_DRAG=false;
 $('#pwAdvBox').innerHTML=PW_FIELDS.map(f=>`<div class="slid"><label><span>${f.name}</span><b id="v_${f.k}"></b></label><input type="range" id="r_${f.k}" min="${f.min}" max="${f.max}" step="${f.step}"></div>`).join('')+
   `<div class="row" style="margin-top:12px"><span>仅充电时扫描应用</span><label class="sw"><input type="checkbox" id="r_charge_only"><i></i></label></div>`;
 async function loadPower(){
-  const k=kv(await exec(`${PWS} get`));PW=k;
+  let r;try{r=await execR(`${PWS} get`)}catch(e){r={code:1,out:''}}
+  const k=kv(r.out||'');
+  if(r.code||!Object.prototype.hasOwnProperty.call(PW_NAME,k.mode)||!['guard','stats','learn','rescan_h','tries','ui_poll','upd_days'].every(x=>/^\d+$/.test(k[x]||''))||!['0','1'].includes(k.charge_only)){
+    document.querySelectorAll('#pwSeg button').forEach(b=>b.classList.remove('on'));
+    $('#pwNote').textContent='省电设置状态未知，请稍后重试';$('#pwSum').textContent='';return;
+  }
+  PW=k;
   document.querySelectorAll('#pwSeg button').forEach(b=>b.classList.toggle('on',b.dataset.m===k.mode));
   const bat=k.charging==='1'?'充电中':'未充电';
   $('#pwNote').textContent=k.mode==='adaptive'?'自适应：电量 '+k.battery+'%（'+bat+'），现在按「'+PW_NAME[k.eff]+'」档运行':k.mode==='custom'?'自定义：按「高级」里的设置运行':'当前档位：'+PW_NAME[k.mode];
@@ -2197,14 +2212,15 @@ async function loadPower(){
 }
 async function commitCustom(){
   const a=PW_FIELDS.map(f=>f.key+'='+Number($('#r_'+f.k).value)).concat('charge='+($('#r_charge_only').checked?1:0));
-  try{const r=(await exec(`${PWS} set_custom ${a.join(' ')}`)).trim();toast(r==='ok'?'已按自定义频率运行':'设置无效')}catch(e){toast('操作失败，请重试')}
+  try{const r=await execR(`${PWS} set_custom ${a.join(' ')}`);if(r.code||(r.out||'').trim()!=='ok')toast('设置未确认，请核查','warn');else toast('设置已保存，等待后台读取','ok')}catch(e){toast('设置结果未知，请核查','warn')}
   PW_DRAG=false;try{await loadPower()}catch(e){}
 }
 PW_FIELDS.forEach(f=>{const r=$('#r_'+f.k);r.addEventListener('input',()=>{PW_DRAG=true;$('#v_'+f.k).textContent=f.fmt(+r.value)});r.addEventListener('change',commitCustom)});
 $('#r_charge_only').addEventListener('change',()=>{PW_DRAG=true;commitCustom()});
 $('#pwSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!b.dataset.m)return;
-  busy(b,async()=>{await exec(`${PWS} set_mode ${b.dataset.m}`);await loadPower();toast('已切换到「'+PW_NAME[b.dataset.m]+'」')})});
-$('#bPwReset').onclick=e=>busy(e.currentTarget,async()=>{await exec(`${PWS} reset`);await loadPower();toast('已恢复为自适应')});
+  if(!['adaptive','performance','balanced','saver','ultra'].includes(b.dataset.m))return;
+  busy(b,async()=>{try{const r=await execR(`${PWS} set_mode ${b.dataset.m}`);await loadPower();if(r.code||(r.out||'').trim()!=='ok')toast('设置未确认，请核查','warn');else toast('已保存「'+PW_NAME[b.dataset.m]+'」，等待后台读取','ok')}catch(e){toast('设置结果未知，请核查','warn')}})});
+$('#bPwReset').onclick=e=>busy(e.currentTarget,async()=>{try{const r=await execR(`${PWS} reset`);await loadPower();if(r.code||(r.out||'').trim()!=='ok')toast('重置未确认，请核查','warn');else toast('已保存自适应设置，等待后台读取','ok')}catch(e){toast('重置结果未知，请核查','warn')}});
 startPoll(30);
 
 // ---- 开屏广告自动跳过 ----
@@ -3013,16 +3029,22 @@ $('#xsofOn').onclick=e=>busy(e.currentTarget,async()=>{
   await sysStatus();toast(r.code===0?'已恢复':('恢复失败：'+(r.out||'执行失败')),r.code===0?'ok':'bad')});
 $('#xsofPurge').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('清空本地行为库？\n\n会删除 fraud_detection_data.db（截图/录屏/装机记录），无法恢复。'))return;
-  const r=(await execR(`${SY} xsof-purge`,30000)).out.trim();
-  await sysStatus();toast(r||'已清空','ok')});
+  let r;try{r=await execR(`${SY} xsof-purge`,30000)}catch(e){toast('清理结果未知，文件可能部分变化，请核查','warn');return}
+  try{await sysStatus()}catch(e){}
+  const out=(r.out||'').trim();
+  if(r.code||!(/^(已清空行为库|行为库不存在)/.test(out))){toast('清理未确认：'+(out||'请核查是否有残留'),'warn');return}
+  toast(out,'ok')});
 
 // ---- 从其他模块导入规则 ----
 async function impStatus(){
-  const k=kv(await exec(`${IM} status`));
-  $('#impstat').textContent='已导入 '+(k.imported||0)+' 条 · 可导入来源 '+(k.sources||0)+' 个';
+  let r;try{r=await execR(`${IM} status`)}catch(e){r={code:1,out:''}}
+  const k=kv(r.out||''),count=v=>/^\d+$/.test(v||'')?v:'未知';
+  $('#impstat').textContent=r.code?'导入状态未知，请稍后重试':'已导入 '+count(k.imported)+' 条 · 可导入来源 '+count(k.sources)+' 个';
 }
 async function impScan(){
-  const t=await exec(`${IM} scan`,60000);
+  let r;try{r=await execR(`${IM} scan`,60000)}catch(e){r={code:1,out:''}}
+  if(r.code){$('#implist').textContent='来源扫描失败或结果未知';toast('来源扫描未完成，请核查','warn');await impStatus();return}
+  const t=r.out||'';
   const rows=t.split('\n').filter(Boolean).map(l=>{const[id,nm,n,f]=l.split('|');return{id,nm,n:Number(n)||0,f}});
   $('#implist').innerHTML=rows.length?rows.map(x=>`<div class="row"><div style="min-width:0"><div class="ell">${esc(x.nm)}</div>
     <div class="mut ell">${x.n} 条 · ${esc(x.id)}</div></div></div>`).join('')
@@ -3031,13 +3053,33 @@ async function impScan(){
   await impStatus();
 }
 $('#impScan').onclick=e=>busy(e.currentTarget,impScan);
+async function impRebuild(done){
+  let r;
+  try{r=await execR(`${SH} rebuild`,120000)}catch(e){
+    toast(done+'，但重建结果未知，请检查规则状态','warn');return;
+  }
+  try{await impScan();await refresh()}catch(e){}
+  if(r.code!==0){toast(done+'，但重建失败，请检查规则状态','bad');return;}
+  if(/(?:^|\n)apply-deferred(?:\r?\n|$)/.test(r.out)){
+    toast(done+'，规则已重建但尚未生效','warn');return;
+  }
+  if(!/^Rules:\s*\d+/m.test(r.out)){toast(done+'，但重建结果未确认','warn');return;}
+  toast(done+'，规则已生成；实际生效状态请核查','ok');
+}
 $('#impApply').onclick=e=>busy(e.currentTarget,async()=>{
-  const r=(await exec(`${IM} apply`,120000)).trim();
-  await exec(`${SH} rebuild`);
-  await impScan();await refresh();toast('已导入 '+(r.replace('imported=','')||0)+' 条并生效')});
+  let r;
+  try{r=await execR(`${IM} apply`,120000)}catch(e){toast('导入结果未知，未继续重建，请检查规则状态','warn');return;}
+  const m=/^imported=([1-9]\d*)\s*$/.exec(r.out.trim());
+  if(r.code!==0||!m){toast('导入失败，未重建规则，请检查来源','bad');return;}
+  await impRebuild('已导入 '+m[1]+' 条');
+});
 $('#impClear').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('清空从其他模块导入的规则？'))return;
-  await exec(`${IM} clear`);await exec(`${SH} rebuild`);await impScan();await refresh();toast('已清空')});
+  let r;
+  try{r=await execR(`${IM} clear`)}catch(e){toast('清空结果未知，未继续重建，请检查规则状态','warn');return;}
+  if(r.code!==0||r.out.trim()!=='cleared'){toast('清空失败，未重建规则','bad');return;}
+  await impRebuild('已清空导入规则');
+});
 
 // ---- 本地广告路径锁定 ----
 async function plStatus(){

@@ -15,7 +15,7 @@
 | 定时暂停、提前恢复及自定义时长 | `webroot/index.html`（`bSuspend`）；`scripts/adblock.sh`（`suspend`、`unsuspend`）、`scripts/fgwatch.sh`、`scripts/guard.sh` | 源码已审计入口和当前未提交差异；与前台排除/恢复并发有关，恢复结果可能未知或部分生效。隔离测试 `tests/test_resume_conflicts.py` 不能代替真机验证；Android 未验证。 |
 | 反馈报告：生成文件或尝试分享 | `webroot/index.html`（`genReport`）；`scripts/report.sh` | 源码已审计入口及当前差异；报告不附规则网址、名单内容及原始日志，但仍包含设备和状态信息，分享前人工检查；分享界面被调起不等于成功分享。隔离测试 `tests/test_report_privacy.py` 不能代替真机验证。 |
 | 拦截/跳过统计、历史柱状图、重置 | `webroot/index.html`（`statCard`）；`scripts/stats.sh` | 源码已审计统计实现；不是完整或可靠的真实拦截数，且有并发问题，详见风险。Android 未验证。 |
-| 省电档位、自定义后台频率、恢复默认 | `webroot/index.html`（`pwCard`）；`scripts/power.sh`、`scripts/powerlib.sh` | 源码已审计入口；实际耗电、调度和 ROM 差异未验证。 |
+| 省电档位、自定义后台频率、恢复默认 | `webroot/index.html`（`pwCard`）；`scripts/power.sh`、`scripts/powerlib.sh` | 新版保存配置先写临时文件；仅向身份及 USR1 处理器均可验证的进程尝试通知，检查和发信号并非原子。目标系统须支持 `mv -T`；实际耗电、调度和 ROM 差异未验证。 |
 | 规则组合：轻量、均衡、强力、按品牌系统广告、恢复默认 | `webroot/index.html`（`PRESETS`、`applyPreset`、`applyBrand`）；`scripts/adblock.sh` | 源码已审计入口及当前未提交差异；源开关保存与下载/生效是不同阶段，失败可能留下部分配置。隔离测试 `tests/test_preset_rollback_ui.js`、`tests/test_brand_apply_failure.js` 不能代替真机验证。 |
 | 页面主题黑白/极光，明暗跟随系统 | `webroot/index.html`（`skinMenu`） | 源码已审计界面入口；不同 WebView 显示未验证。 |
 
@@ -23,9 +23,9 @@
 
 | 实际功能 | 代码路径 | 状态和边界 |
 |---|---|---|
-| 展开规则源、查看说明、启停/删除自定义源、测试下载线路 | `webroot/index.html`（`loadSources`、`srcToggle`、`bProbe`）；`scripts/adblock.sh` | 源码已审计入口；源可用性、线路速度及设备网络未验证。启用安装校验类源可能影响 APK 安装。 |
+| 展开规则源、查看说明、启停/删除自定义源、测试下载线路 | `webroot/index.html`（`loadSources`、`srcToggle`、`bProbe`）；`scripts/adblock.sh` | 源清单缺失时保留旧配置和缓存、拒绝修改清单；未能确认归属的孤儿缓存保留，可能占用空间。源可用性及设备网络未验证。启用安装校验类源可能影响 APK 安装。 |
 | 输入名称及 HTTPS 链接添加自定义规则源 | `webroot/index.html`（`cAdd`）；`scripts/adblock.sh` | 源码已审计入口；下载失败不等于配置未保存。隔离测试 `tests/test_download_failure.py` 不能代替真机验证。 |
-| 扫描其他模块、选择并导入、清空导入 | `webroot/index.html`（`impCard`）；`scripts/import.sh` | 源码已审计入口；外部模块格式和真实设备共存未验证。隔离测试 `tests/test_import_atomic.js`、`tests/test_import_shell_integration.js`、`tests/test_import_url_safety.py` 不能代替真机验证。 |
+| 扫描其他模块、导入扫描到的规则、清空导入 | `webroot/index.html`（`impCard`）；`scripts/import.sh` | 导入的是当时的规则副本，不会自动跟随其他模块更新；外部模块格式和真实设备共存未验证。导入时来源变化仅能做有限检查，并发导入与清除仍可能竞争。 |
 | 检查域名 | `webroot/index.html`（`bChk`）；`scripts/adblock.sh`（`check`） | 源码已审计入口；规则查询不等于对所有 App 的真实 DNS 或网络行为测试。 |
 
 ## 应用
@@ -66,8 +66,10 @@
 6. **尚无 Android 实测**：安装/升级、SELinux、挂载、iptables、无障碍、ROM/管理器兼容、电量和卸载恢复均未在真实设备验证。先在可恢复的测试设备上备份并逐项验证；涉及其他模块、系统设置或文件锁的操作尤其需要确认恢复路径。
 7. **旧路径锁恢复的对象归属**：`pathlock_done.txt` 旧记录只有路径，没有可证明是原对象的 inode 和原权限；直接解锁可能影响后来由其他程序设置的锁或权限。夸克辅助脚本已停止处理这类未知记录，但通用路径锁恢复仍需专门整改，不应把现有记录当作已证明归属。
 8. **文件锁和前台状态竞态**：splash 的 inode 核对、路径操作以及手势兜底的前台检查、点击不是内核原子操作；并发替换或事件延迟时仍有风险。异常退出可能留下保守锁目录，需核查后处理。
+9. **后台进程身份**：省电设置的通知路径增加了身份及信号处理器检查，但检查与发信号仍非原子；其他路径的 `guard.sh ensure` / 版本迁移仍可能按不充分的 PID 信息停止进程，尚未彻底解决。软重启与守护多实例也未实机验证。
+10. **导入来源竞争**：新版在导入前后核对规则数量并保护旧副本，但来源在两次读取之间发生等数量替换时仍可能无法发现；导入与清空等并发操作也没有完整事务或全局互斥。
 
 ## 本次回归记录
 
-- 临时路径与模拟命令下，v3.9.118 测试版 Python 测试 185 项通过；网页逻辑及此前 Java 纯逻辑测试另行通过。这些测试不是 Android 真机证明。
+- 临时路径与模拟命令下，v3.9.119 测试版 Python 测试 213 项通过；网页逻辑及此前 Java 纯逻辑测试另行通过。这些测试不是 Android 真机证明。
 - 检查覆盖已知互斥、清理、状态回报和兼容边界，并不证明不存在其他缺陷。尤其多模块挂载、防火墙、厂商服务、SELinux 和无障碍节点需要在可恢复的真实设备上验证。

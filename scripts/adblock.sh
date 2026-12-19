@@ -166,18 +166,37 @@ cs_lookup() { # 链接 → 在 sources.conf 里找到这一条，结果放 CS_ID
 sync_custom() {
   _cf=$DATA/custom_sources.txt
   [ -f "$CONF" ] || return 0
-  grep -v '^custom_' "$CONF" > "$CONF.sync.$$" 2>/dev/null
-  [ -s "$CONF.sync.$$" ] || { rm -f "$CONF.sync.$$"; return 0; }
+  _tmp=$DATA/.csync.$$
+  sync_fail() {
+    rm -f "$CONF.sync.$$" "$_tmp" "$_tmp.raw"
+    # 删除操作若已替换清单，尽量还原；还原失败时保留备份供恢复。
+    if [ -n "${_cs_restore:-}" ]; then mv -f "$_cs_restore" "$DATA/custom_sources.txt" 2>/dev/null || echo "原清单保存在 $_cs_restore" >&2; fi
+    echo '自定义源同步失败' >&2; exit 1
+  }
+  # grep 的 1 表示没有匹配行，不是读取失败。
+  grep -v '^custom_' "$CONF" > "$CONF.sync.$$" 2>/dev/null; _rc=$?
+  [ "$_rc" -le 1 ] || sync_fail
+  [ -s "$CONF.sync.$$" ] || sync_fail
   # 已经关掉的自定义源按链接记住：重新同步时保持关闭。
   # 以前每次同步都写成「开」，关掉的开关一重建又亮回去
-  _off=$_nl
+  _off=$_nl; _old_ids=$_nl
   while IFS='|' read -r _id _en _name _url; do
-    case "$_id" in custom_*) [ "$_en" = 0 ] && _off="$_off$_url$_nl" ;; esac
-  done < "$CONF"
+    case "$_id" in custom_*)
+      _old_ids="$_old_ids$_id$_nl"
+      if [ "$_en" = 0 ]; then _off="$_off$_url$_nl"; fi ;;
+    esac
+  done < "$CONF" || sync_fail
   _ids=$_nl; _urls=$_nl; n=0
-  if [ -s "$_cf" ]; then
-    _tmp=$DATA/.csync.$$
-    cs_norm < "$_cf" > "$_tmp" 2>/dev/null
+  # 缺失不等于用户明确清空：保留旧配置/缓存，允许暂停等无关操作，但拒绝修改源清单。
+  if [ ! -e "$_cf" ] && [ ! -L "$_cf" ] && [ "$_old_ids" != "$_nl" ]; then
+    rm -f "$CONF.sync.$$" "$_tmp" "$_tmp.raw"
+    _CS_MANIFEST_UNKNOWN=1
+    echo '自定义源清单缺失，已保留旧配置和缓存' >&2
+    return 0
+  fi
+  if [ -e "$_cf" ] || [ -L "$_cf" ]; then
+    tr -d '\r' < "$_cf" > "$_tmp.raw" 2>/dev/null || sync_fail
+    sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/[[:space:]]*|[[:space:]]*/|/' < "$_tmp.raw" > "$_tmp" 2>/dev/null || sync_fail
     # 「|| [ -n "$line" ]」：界面写出的清单最后一行常没有结尾换行，纯 while read 会把它整行跳过
     # （只加一个自定义源时就会出现「文件里有、配置里没有」）
     while IFS= read -r line || [ -n "$line" ]; do
@@ -190,26 +209,44 @@ sync_custom() {
       n=$((n+1))
       # 编号取链接摘要：链接不变编号就不变。旧版按「第几条」编号，删掉一条后面的全部前移，
       # 新加的会顶替旧编号、继承旧编号已下载的规则文件 —— 列表里是新源，生效的却是旧规则
-      _id=$(cs_id "$CS_URL")
+      _id=$(cs_id "$CS_URL") || sync_fail
+      [ -n "$_id" ] || sync_fail
       _en=1; case "$_off" in *"${_nl}${CS_URL}${_nl}"*) _en=0 ;; esac
-      printf '%s\n' "$_id|$_en|$CS_NM|$CS_URL" >> "$CONF.sync.$$"
+      printf '%s\n' "$_id|$_en|$CS_NM|$CS_URL" >> "$CONF.sync.$$" || sync_fail
       _ids="$_ids$_id$_nl"
-      # 旧版按序号存的规则文件：改成新编号，不用重新下载
-      if [ "${_id#custom_}" != "$n" ] && [ ! -f "$LISTS/$_id.txt" ] && [ -s "$LISTS/custom_$n.txt" ]; then
-        mv -f "$LISTS/custom_$n.txt" "$LISTS/$_id.txt" 2>/dev/null
-        [ -f "$LISTS/.custom_$n.date" ] && mv -f "$LISTS/.custom_$n.date" "$LISTS/.$_id.date" 2>/dev/null
+      # 旧数字编号按 URL 识别，不按当前行号猜；先复制保留原件，再提交新配置。
+      _legacy_id=
+      while IFS='|' read -r _legacy _legacy_en _legacy_name _legacy_url; do
+        case "$_legacy" in custom_*) _suffix=${_legacy#custom_}; case "$_suffix" in ''|*[!0-9]*) continue ;; esac
+          if [ "$_legacy_url" = "$CS_URL" ]; then _legacy_id=$_legacy; break; fi ;;
+        esac
+      done < "$CONF" || sync_fail
+      if [ -n "$_legacy_id" ] && [ ! -e "$LISTS/$_id.txt" ] && [ ! -L "$LISTS/$_id.txt" ] && [ -s "$LISTS/$_legacy_id.txt" ]; then
+        _migration=$(mktemp "$LISTS/.custom-migrate.XXXXXX") || sync_fail
+        if ! cp "$LISTS/$_legacy_id.txt" "$_migration" || ! mv -f "$_migration" "$LISTS/$_id.txt"; then rm -f "$_migration"; sync_fail; fi
       fi
-    done < "$_tmp"
-    rm -f "$_tmp"
+      if [ -n "$_legacy_id" ] && [ -f "$LISTS/.$_legacy_id.date" ] && [ ! -e "$LISTS/.$_id.date" ] && [ ! -L "$LISTS/.$_id.date" ]; then
+        _migration=$(mktemp "$LISTS/.custom-date.XXXXXX") || sync_fail
+        if ! cp "$LISTS/.$_legacy_id.date" "$_migration" || ! mv -f "$_migration" "$LISTS/.$_id.date"; then rm -f "$_migration"; sync_fail; fi
+      fi
+    done < "$_tmp" || sync_fail
   fi
-  if ! cmp -s "$CONF.sync.$$" "$CONF" 2>/dev/null; then chmod 600 "$CONF.sync.$$" 2>/dev/null; mv -f "$CONF.sync.$$" "$CONF"; fi
+  if ! cmp -s "$CONF.sync.$$" "$CONF" 2>/dev/null; then
+    chmod 600 "$CONF.sync.$$" 2>/dev/null || sync_fail
+    mv -f "$CONF.sync.$$" "$CONF" || sync_fail
+  fi
   rm -f "$CONF.sync.$$"
-  # 已经从清单里删掉的自定义源：下载的规则文件一起清掉，不留垃圾也不会被别的编号捡去用
-  for _f in "$LISTS"/custom_*.txt; do
-    [ -f "$_f" ] || continue
-    _id=${_f##*/}; _id=${_id%.txt}
-    case "$_ids" in *"${_nl}${_id}${_nl}"*) ;; *) rm -f "$_f" "$LISTS/.$_id.date" ;; esac
-  done
+  rm -f "$_tmp" "$_tmp.raw"
+  # 只有明确删除来源时才清理登记过且不再使用的缓存；后台同步保留不明缓存。
+  if [ "${_cs_delete_requested:-0}" = 1 ]; then
+    for _f in "$LISTS"/custom_*.txt; do
+      [ -f "$_f" ] || continue
+      _id=${_f##*/}; _id=${_id%.txt}
+      case "$_old_ids" in
+        *"${_nl}${_id}${_nl}"*) case "$_ids" in *"${_nl}${_id}${_nl}"*) ;; *) rm -f "$_f" "$LISTS/.$_id.date" ;; esac ;;
+      esac
+    done
+  fi
 }
 merge_sources() {
   [ -s "$DEF" ] || return 0
@@ -1119,6 +1156,7 @@ case "$1" in
     n=$(grep -c '^custom_' "$CONF" 2>/dev/null); n=${n:-0}
     echo "已保存 $n 个自定义源" ;;
   custom_add) # custom_add <base64 的「名称|链接」>：校验 + 查重 + 写入，输出 status= 和 id=
+    [ "${_CS_MANIFEST_UNKNOWN:-0}" != 1 ] || { echo 'status=fail'; exit 1; }
     # 界面不再自己读写清单：查重和编号都在这里做，列表里看到的和实际生效的永远是同一条
     _l=$(printf '%s' "$2" | base64 -d 2>/dev/null | cs_norm)
     cs_parse "$_l"
@@ -1149,22 +1187,33 @@ case "$1" in
     if cs_lookup "$_aurl"; then echo "status=added"; echo "id=$CS_ID"; echo "name=$CS_NM"
     else echo "status=fail"; fi ;;
   custom_del) # custom_del <base64 链接或整行>：从清单删掉这一条；下载的规则文件由同步清理
-    _l=$(printf '%s' "$2" | base64 -d 2>/dev/null | cs_norm)
+    [ "${_CS_MANIFEST_UNKNOWN:-0}" != 1 ] || { echo 'status=fail'; exit 1; }
     _cf=$DATA/custom_sources.txt
+    _tmp=$DATA/.csdel.$$
+    printf '%s' "$2" | base64 -d > "$_tmp.raw" 2>/dev/null || { rm -f "$_tmp.raw"; echo 'status=fail'; exit 1; }
+    tr -d '\r' < "$_tmp.raw" > "$_tmp.tr" && sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/[[:space:]]*|[[:space:]]*/|/' < "$_tmp.tr" > "$_tmp.arg" || { rm -f "$_tmp.raw" "$_tmp.tr" "$_tmp.arg"; echo 'status=fail'; exit 1; }
+    _l=$(cat "$_tmp.arg") || { rm -f "$_tmp.raw" "$_tmp.tr" "$_tmp.arg"; echo 'status=fail'; exit 1; }
+    rm -f "$_tmp.raw" "$_tmp.tr" "$_tmp.arg"
+    [ -n "$_l" ] || { echo 'status=fail'; exit 1; }
     [ -f "$_cf" ] || { echo "status=none"; exit 0; }
-    _tmp=$DATA/.csync.$$; _hit=0
-    cs_norm < "$_cf" > "$_tmp" 2>/dev/null
-    : > "$_tmp.keep"
+    _hit=0
+    tr -d '\r' < "$_cf" > "$_tmp.raw" && sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/[[:space:]]*|[[:space:]]*/|/' < "$_tmp.raw" > "$_tmp" || { rm -f "$_tmp" "$_tmp.raw"; echo 'status=fail'; exit 1; }
+    : > "$_tmp.keep" || { rm -f "$_tmp" "$_tmp.raw" "$_tmp.keep"; echo 'status=fail'; exit 1; }
     while IFS= read -r line || [ -n "$line" ]; do
       [ -n "$line" ] || continue
       _del=0
       if [ "$line" = "$_l" ]; then _del=1
       else cs_parse "$line"; [ "$CS_OK" = 1 ] && [ "$CS_URL" = "$_l" ] && _del=1; fi
-      if [ "$_del" = 1 ]; then _hit=1; else printf '%s\n' "$line" >> "$_tmp.keep"; fi
-    done < "$_tmp"
-    cat "$_tmp.keep" > "$_cf"; rm -f "$_tmp" "$_tmp.keep"
-    [ "$_hit" = 1 ] || { echo "status=none"; exit 0; }
+      if [ "$_del" = 1 ]; then _hit=1; else printf '%s\n' "$line" >> "$_tmp.keep" || { rm -f "$_tmp" "$_tmp.raw" "$_tmp.keep"; echo 'status=fail'; exit 1; }; fi
+    done < "$_tmp" || { rm -f "$_tmp" "$_tmp.raw" "$_tmp.keep"; echo 'status=fail'; exit 1; }
+    if [ "$_hit" != 1 ]; then rm -f "$_tmp" "$_tmp.raw" "$_tmp.keep"; echo "status=none"; exit 0; fi
+    chmod 600 "$_tmp.keep" && cp -p "$_cf" "$_tmp.backup" || { rm -f "$_tmp" "$_tmp.raw" "$_tmp.keep" "$_tmp.backup"; echo 'status=fail'; exit 1; }
+    mv -f "$_tmp.keep" "$_cf" || { rm -f "$_tmp" "$_tmp.raw" "$_tmp.keep" "$_tmp.backup"; echo 'status=fail'; exit 1; }
+    _cs_restore=$_tmp.backup
+    rm -f "$_tmp" "$_tmp.raw"
+    _cs_delete_requested=1
     sync_custom
+    rm -f "$_cs_restore"; _cs_restore=
     echo "status=deleted" ;;
   wl_save) # wl_save <base64 文本>：保存白名单并重新生成；顺手记下「这次明确新加的」条目
     # 强制拦截名单只让位给 whitelist.manual.txt 里记下的条目（见 build 第 3 步）。
