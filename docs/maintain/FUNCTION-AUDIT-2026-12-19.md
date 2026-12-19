@@ -11,7 +11,7 @@
 | 实际功能 | 代码路径 | 状态和边界 |
 |---|---|---|
 | 显示规则数、拦截状态、最近更新时间；启用/关闭拦截和每日更新 | `webroot/index.html`（`tab-home`、`refresh`、`tEn`、`tAuto`）；`scripts/adblock.sh` | 源码已审计入口；实际挂载、DNS 缓存和定时更新未在 Android 验证。规则域名数量不是已拦截请求数量。 |
-| 下载最新规则（全量/快速）、重新生成、立即生效、自检、修复、回滚 | `webroot/index.html`（`runUpdate`、`bReb`、`bMount`、`bVerify`、`bRepair`、`bRoll`）；`scripts/adblock.sh`、`scripts/verify.sh` | 源码已审计入口；下载、重建、回滚和挂载不是同一操作。暂停或禁用时可能推迟生效；失败或超时不能当作成功。隔离测试文件包括 `tests/test_hosts_rebuild.py`、`tests/test_download_failure.py`、`tests/test_update_concurrency.py`，不能代替真机验证。 |
+| 下载最新规则（全量/快速）、重新生成、立即生效、自检、修复、回滚 | `webroot/index.html`（`runUpdate`、`bReb`、`bMount`、`bVerify`、`bRepair`、`bRoll`）；`scripts/adblock.sh`、`scripts/verify.sh` | 自检仅核对可观察的文件内容与状态，不能证明 DNS 或广告实际拦截；探针不再覆盖固定名称文件。下载、重建、回滚和挂载不是同一操作，暂停或禁用时可能推迟生效；失败或超时不能当作成功。隔离测试不能代替真机验证。 |
 | 定时暂停、提前恢复及自定义时长 | `webroot/index.html`（`bSuspend`）；`scripts/adblock.sh`（`suspend`、`unsuspend`）、`scripts/fgwatch.sh`、`scripts/guard.sh` | 源码已审计入口和当前未提交差异；与前台排除/恢复并发有关，恢复结果可能未知或部分生效。隔离测试 `tests/test_resume_conflicts.py` 不能代替真机验证；Android 未验证。 |
 | 反馈报告：生成文件或尝试分享 | `webroot/index.html`（`genReport`）；`scripts/report.sh` | 源码已审计入口及当前差异；报告不附规则网址、名单内容及原始日志，但仍包含设备和状态信息，分享前人工检查；分享界面被调起不等于成功分享。隔离测试 `tests/test_report_privacy.py` 不能代替真机验证。 |
 | 拦截/跳过统计、历史柱状图、重置 | `webroot/index.html`（`statCard`）；`scripts/stats.sh` | 源码已审计统计实现；不是完整或可靠的真实拦截数，且有并发问题，详见风险。Android 未验证。 |
@@ -69,5 +69,5 @@
 
 ## 本次回归记录
 
-- 临时路径与模拟命令下，v3.9.117 测试版 Python 测试 180 项通过；网页逻辑及此前 Java 纯逻辑测试另行通过。这些测试不是 Android 真机证明。
+- 临时路径与模拟命令下，v3.9.118 测试版 Python 测试 185 项通过；网页逻辑及此前 Java 纯逻辑测试另行通过。这些测试不是 Android 真机证明。
 - 检查覆盖已知互斥、清理、状态回报和兼容边界，并不证明不存在其他缺陷。尤其多模块挂载、防火墙、厂商服务、SELinux 和无障碍节点需要在可恢复的真实设备上验证。
