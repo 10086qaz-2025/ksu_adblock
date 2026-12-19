@@ -406,7 +406,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
     background:var(--glass2);color:var(--tx)
   }
 }
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.116 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.117 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -2153,7 +2153,9 @@ function paintStats(k,days){
   }
 }
 $('#bStReset').onclick=async e=>{const b=e.currentTarget;if(!await ask('清空累计拦截统计？此操作不可恢复。'))return;
-  await busy(b,async()=>{await exec(`${STS} reset`);await loadStats();toast('统计已清零')})};
+  await busy(b,async()=>{const r=await execR(`${STS} reset`);try{await refresh();await loadStats()}catch(e){}
+    if(r.code||!/^ok\s*$/.test(r.out||'')){toast('统计重置未完成，请检查状态；部分数据可能已改变','warn');return}
+    toast('统计已清零')})};
 // 定时刷新：home 一条就带回规则数+统计+暂停态，够画首页了，不再额外调 loadStats。
 // 两个关键条件避免和用户操作抢命令队列（用户反馈：点了没反应，过一会才行）：
 //   · __op 非空 = 有按钮操作在跑，跳过本轮
