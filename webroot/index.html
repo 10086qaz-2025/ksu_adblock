@@ -74,7 +74,7 @@ html[data-skin="aurora"]{--tab-bg:linear-gradient(140deg,rgba(40,44,62,.92),rgba
 }
 @media(prefers-color-scheme:dark){
 :root,html[data-skin="neutral"]{
-  --bg1:#16171B; --bg2:#111215; --bg3:#0C0D0F; --b1:#16171B; --b2:#111215; --b3:#0C0D0F;
+  --bg1:#1B1E25; --bg2:#15171C; --bg3:#101217; --b1:#1B1E25; --b2:#15171C; --b3:#101217;
   --panel:#1C1D22; --menu-bg:#1C1D22;
   --glass:#1B1C21; --glass2:#26272E;
   --edge:#2E3038;
@@ -149,12 +149,16 @@ background:var(--bg1);opacity:1}
 /* 中性主题用极淡纵向渐变拉开层次；极光保留原来的三层径向光斑 */
 html[data-skin="neutral"] body::before{
 background:
-  radial-gradient(120% 58% at 50% -12%,rgba(255,255,255,.55),transparent 60%),
-  linear-gradient(180deg,var(--bg1) 0%,var(--bg2) 44%,var(--bg3) 100%);opacity:1}
+  radial-gradient(86% 46% at 14% -8%,rgba(255,255,255,.75),transparent 62%),
+  radial-gradient(64% 44% at 96% 8%,rgba(211,219,231,.55),transparent 66%),
+  radial-gradient(90% 52% at 48% 106%,rgba(223,227,235,.5),transparent 64%),
+  linear-gradient(160deg,var(--bg1) 0%,var(--bg2) 50%,var(--bg3) 100%);opacity:1}
 @media(prefers-color-scheme:dark){html[data-skin="neutral"] body::before{
 background:
-  radial-gradient(120% 58% at 50% -12%,rgba(255,255,255,.05),transparent 60%),
-  linear-gradient(180deg,var(--bg1) 0%,var(--bg2) 46%,var(--bg3) 100%);opacity:1}}
+  radial-gradient(88% 48% at 12% -10%,rgba(148,163,188,.16),transparent 62%),
+  radial-gradient(70% 44% at 96% 12%,rgba(120,132,154,.11),transparent 64%),
+  radial-gradient(96% 56% at 52% 108%,rgba(160,170,186,.08),transparent 66%),
+  linear-gradient(160deg,var(--bg1) 0%,var(--bg2) 48%,var(--bg3) 100%);opacity:1}}
 html[data-skin="aurora"] body::before{
 background:radial-gradient(55vmax 55vmax at 8% -8%,var(--b1),transparent 62%),radial-gradient(50vmax 50vmax at 105% 22%,var(--b2),transparent 60%),
 radial-gradient(60vmax 60vmax at -5% 105%,var(--b3),transparent 60%),linear-gradient(160deg,var(--bg1),var(--bg2) 55%,var(--bg3));opacity:.9}
@@ -428,7 +432,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
     background:var(--glass2);color:var(--tx)
   }
 }
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.127 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.128 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">

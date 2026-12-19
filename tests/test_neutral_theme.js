@@ -12,4 +12,6 @@ const white=rgb('FFFFFF'),light=rgb('202124'),dark=rgb('E8EAED'),ink=rgb('141518
 const mix=(a,b)=>a.map((x,i)=>x*.78+b[i]*.22);
 assert(contrast(white,mix(light,white))>=4.5);
 assert(contrast(ink,dark)>=4.5);
+assert.match(html,/radial-gradient\(88% 48% at 12% -10%,rgba\(148,163,188,\.16\)/,'深色背景需要层次光晕');
+assert.match(html,/--bg1:#1B1E25; --bg2:#15171C; --bg3:#101217/,'深色背景不能纯黑');
 console.log('黑白主题颜色对比和焦点样式: OK');
