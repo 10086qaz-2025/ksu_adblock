@@ -18,8 +18,8 @@ stevenblack|0|StevenBlack（国际综合）|https://gcore.jsdelivr.net/gh/Steven
 adguard_mobile|0|AdGuard 移动广告（hosts 版）|https://gcore.jsdelivr.net/gh/r-a-y/mobile-hosts@master/AdguardMobileAds.txt https://raw.githubusercontent.com/r-a-y/mobile-hosts/master/AdguardMobileAds.txt
 doh|0|加密 DNS 绕过（防安全 DNS 绕过 hosts）|https://hagezi-mirror.dnsbunker.org/domains/doh.txt https://gcore.jsdelivr.net/gh/hagezi/dns-blocklists@main/domains/doh.txt https://fastly.jsdelivr.net/gh/hagezi/dns-blocklists@main/domains/doh.txt https://gitlab.com/hagezi/mirror/-/raw/main/dns-blocklists/domains/doh.txt
 httpdns|0|HTTPDNS 拦截（XGuard，开了可能让京东/阿里转圈）|builtin:rules/httpdns.list
-xsof|1|XSOF 涉诈上报拦截（19 条，小米专用）|builtin:rules/xsof.txt
-monitor|1|系统监控/反诈上报拦截（43 条，含多品牌，来自特别版）|builtin:rules/monitor.txt
+xsof|0|XSOF 涉诈上报拦截（19 条，小米专用）|builtin:rules/xsof.txt
+monitor|0|系统监控/反诈上报拦截（43 条，含多品牌，来自特别版）|builtin:rules/monitor.txt
 gov|0|政务/备案官网+安装校验拦截（20 条，默认关，会影响办事和装APK）|builtin:rules/gov.txt
 hagezi_pro|0|Hagezi Pro（国际强力，40 万条以上）|https://hagezi-mirror.dnsbunker.org/hosts/pro.txt https://gcore.jsdelivr.net/gh/hagezi/dns-blocklists@main/hosts/pro.txt https://fastly.jsdelivr.net/gh/hagezi/dns-blocklists@main/hosts/pro.txt https://gitlab.com/hagezi/mirror/-/raw/main/dns-blocklists/hosts/pro.txt
 peterlowe|0|Peter Lowe 广告服务器|https://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showintro=0&mimetype=plaintext https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/fakenews-gambling-porn-social/hosts

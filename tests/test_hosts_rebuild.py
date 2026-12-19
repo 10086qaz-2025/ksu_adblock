@@ -44,6 +44,23 @@ class HostsRebuildTest(unittest.TestCase):
         self.assertIn("Rules:", result.stdout, result.stderr)
         return result
 
+    def test_10007_exceptions_can_remove_entire_source(self):
+        (self.data / 'sources.conf').write_text('ling10007|1|Example|https://example.invalid/list\n')
+        (self.data / 'lists').mkdir(exist_ok=True)
+        (self.data / 'lists/ling10007.txt').write_text('shared.example.test\n')
+        (self.module / 'rules/ling10007_except.txt').write_text('shared.example.test\n')
+        self.rebuild()
+        self.assertNotIn('0.0.0.0 shared.example.test', (self.data / 'hosts.full').read_text())
+
+    def test_10007_exception_does_not_whitelist_other_sources(self):
+        (self.data / 'sources.conf').write_text('ling10007|1|Example|https://example.invalid/list\nother|1|Other|builtin:rules/example.txt\n')
+        (self.data / 'lists').mkdir(exist_ok=True)
+        (self.data / 'lists/ling10007.txt').write_text('shared.example.test\n')
+        (self.module / 'rules/ling10007_except.txt').write_text('shared.example.test\n')
+        (self.module / 'rules/example.txt').write_text('shared.example.test\n')
+        self.rebuild()
+        self.assertIn('0.0.0.0 shared.example.test', (self.data / 'hosts.full').read_text())
+
     def test_paused_rebuild_updates_full_but_keeps_live_clean(self):
         (self.data / "paused").touch()
         self.hosts.write_text("old live content\n")

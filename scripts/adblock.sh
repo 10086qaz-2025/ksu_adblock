@@ -10,7 +10,7 @@ BL=$DATA/blacklist.txt
 # 规则生成逻辑的版本号：改了 build 的过滤规则就跟着版本号一起加。
 # 升级安装时 customize.sh 发现和手机上记录的不一致，会离线重新生成一次 ——
 # 旧版生成的规则副本不会自己变（例如强制拦截被旧白名单逻辑放行），不重建要等下次更新才换
-BUILDREV=130
+BUILDREV=131
 
 BB=
 for p in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/*/bin/busybox; do
@@ -577,13 +577,14 @@ build() {
       case "$id" in
         ling10007|ling10007_reward)
           if [ -n "$_except" ] && [ -f "$_except" ]; then
-            $AWK -v E="$_except" '
+            if ! $AWK -v E="$_except" '
                 BEGIN{
-                  while ((getline l < E) > 0) {
+                  while ((rc = (getline l < E)) > 0) {
                     sub(/^[ \t]+/,"",l); sub(/[ \t]+$/,"",l)
                     if (l=="" || l ~ /^#/) continue
                     e[tolower(l)] = 1
                   }
+                  if (rc < 0) exit 1
                 }
                 {
                   d = $0
@@ -597,8 +598,10 @@ build() {
                     }
                   }
                   if (!hit) print d
-                }' "$t.s.$id" > "$t.s.$id.n" 2>/dev/null
-            [ -s "$t.s.$id.n" ] && mv -f "$t.s.$id.n" "$t.s.$id" || rm -f "$t.s.$id.n"
+                }' "$t.s.$id" > "$t.s.$id.n" 2>/dev/null; then
+              rm -f "$t.s.$id.n"; echo '规则源例外读取失败，未发布规则' >&2; build_unlock; return 1
+            fi
+            [ -f "$t.s.$id" ] && [ ! -L "$t.s.$id" ] && mv -f "$t.s.$id.n" "$t.s.$id" || { echo '规则源例外写入失败，未发布规则' >&2; build_unlock; return 1; }
           fi
           ;;
       esac

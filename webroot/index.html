@@ -416,7 +416,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
     background:var(--glass2);color:var(--tx)
   }
 }
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.122 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.123 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -647,7 +647,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
   <div class="btns"><button class="sec" id="sApply">立即全部锁定</button><button class="sec" id="sDisc">扫描新候选</button></div>
   <div id="spcand"></div>
   </div>
-  <details class="note"><summary>ⓘ 说明</summary><div class="mut">尝试锁定空的开屏缓存路径，阻止写入广告素材。为保护数据，非空路径不会清空，部分路径可能无法锁定。<br><b>需要手动「开启锁定」才生效</b>。更新或重装 App 前请先关闭并解锁；旧版记录若不能安全恢复会保留并提示。</div></details>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut">尝试锁定空的开屏缓存路径，阻止写入广告素材。非空路径不会清空，但锁定可能影响正常缓存、联网或应用功能，且不保证拦截广告。<br>「开启锁定」启用开机自动补锁；即使开关关闭，单条锁定、立即全部锁定和添加候选仍会立即执行。单条锁定和添加候选会尝试处理该应用的全部规则，而不只是所选路径。更新或重装 App 前请先关闭并解锁；旧版记录若不能安全恢复会保留并提示。</div></details>
 </div>
 
 <div class="card" id="obCard"><h2>实时域名观察</h2>
@@ -817,8 +817,8 @@ const SRCDESC={
   vivo:'Hagezi vivo 系统广告规则，按品牌选用。',
   samsung:'Hagezi 三星系统广告规则，按品牌选用。',
   httpdns:'拦截广告 SDK 的 HTTPDNS 域名，防止绕过 hosts；开了京东/阿里系 App 可能转圈，默认关闭。',
-  xsof:'XSOF 相关域名规则源，19 条，默认开启；它与小米 XSOF 组件开关不同。',
-  monitor:'系统内置监控/反诈组件的上报域名，多品牌通用，默认开启。',
+  xsof:'XSOF 相关域名规则源；新安装默认关闭。启用可能影响反诈或系统功能，与小米 XSOF 组件开关不同。',
+  monitor:'系统监控/反诈相关域名规则源；新安装默认关闭，启用可能影响系统安全功能或正常联网。',
   gov:'工信部/公安部官网域名 + 小米/OPPO 应用安装校验域名。拦了会影响备案查询、政务办理，甚至装不上 APK，默认关闭。',
   splashdom:'开屏广告 SDK 的服务器域名，XGuard 实机观察整理，默认开启。',
   wechat_ads:'腾讯广点通系广告域名（全部取自内置基线，非推测）。\n⚠ 只能拦第三方广告：公众号文末/文中的「微信自有广告」和正文同域名（mp.weixin.qq.com），广告图与正文图同在 mmbiz.qpic.cn，hosts 拦不到，硬拦会让文章打不开、图片全裂。\n彻底去公众号广告请用微信净化类 Xposed 模块。'
@@ -1468,10 +1468,12 @@ $('#src').addEventListener('change',async e=>{const i=e.target;if(!i.dataset||!i
   // 打开 gov 源会连应用安装校验一起拦，装不上 APK，先给更详细的确认
   if(i.dataset.id==='gov'&&i.checked){
     if(!await ask('「政务+安装校验」源会拦掉工信部/公安部官网，以及小米/OPPO 的应用安装校验域名。\n\n拦了可能：备案查询打不开、装 APK 失败、应用商店异常。\n\n确实不需要这些功能再开。')){i.checked=false;return}
+  }else if(['xsof','monitor'].includes(i.dataset.id)&&i.checked){
+    if(!await ask('这组规则包含系统安全或反诈相关域名，不只是广告。\n\n开启可能影响反诈预警、系统功能或部分应用联网；关闭后也可能仍有其他规则或强制名单拦截相同域名。\n\n确认继续开启？')){i.checked=false;return}
   }else{
     // 其他源也统一确认：用户要求任何改动前都先问一句
     const nm=SRC[i.dataset.id]||i.dataset.name||i.dataset.id;
-    if(!await ask((i.checked?'开启':'关闭')+'「'+nm+'」？\n\n'+(i.checked?'会重新生成规则，未下载的会先下载。':'关闭后这个源的规则不再生效。'))){i.checked=!i.checked;return}
+    if(!await ask((i.checked?'开启':'关闭')+'「'+nm+'」？\n\n'+(i.checked?'会重新生成规则，未下载的会先下载。':'将尝试重建规则；其他来源或强制名单可能仍拦截相同域名，挂载失败时变化也可能尚未生效。'))){i.checked=!i.checked;return}
   }
   // 点击立刻给反馈：以前从确认框关掉到「已完成」之间几秒到几十秒什么都没有，
   // 用户不知道点没点上（反馈「点开关没有任何提醒」）。
@@ -1481,17 +1483,19 @@ $('#src').addEventListener('change',async e=>{const i=e.target;if(!i.dataset||!i
   pillOn(_needDl?('正在下载「'+_nmv+'」…'):('正在'+(i.checked?'开启':'关闭')+'「'+_nmv+'」并重新生成规则…'));
   await paint();                       // 先把浮条画出来，再说长活
   const _seq=__toastSeq;
+  let sourceSaved=false;
   try{
     await adb.sourceSet(i.dataset.id,i.checked?1:0);
+    sourceSaved=true;
     if(_needDl){
-      const out=(await adb.fetch(i.dataset.id)).trim();
+      const rr=await execR(`${SH} fetch ${i.dataset.id}`,120000),out=(rr.out||'').trim();
       await loadSources();await refresh();
-      toast(out.indexOf('✗')<0?'已下载并生效':'这个源没有下载下来（开关已保留），稍后可点「下载最新规则」重试',out.indexOf('✗')<0?'ok':'warn');
+      toast(rr.code||out.includes('✗')?'开关已保存，但下载或应用未完成，请检查状态':out.includes('apply-deferred')?'规则已生成；当前暂停或禁用，生效待确认':'规则已生成；实际挂载和联网状态仍需确认','warn');
     }else{
-      await adb.rebuild();
-      if(__toastSeq===_seq)toast((i.checked?'已开启':'已关闭')+'「'+_nmv+'」，规则已更新','ok');
+      const rr=await execR(`${SH} rebuild`,120000);
+      if(__toastSeq===_seq)toast(rr.code?'开关已保存，但规则生成或应用未完成，请检查状态':rr.out.includes('apply-deferred')?'开关已保存；当前暂停或禁用，生效待确认':'开关已保存并生成规则；实际挂载和联网状态仍需确认','warn');
     }
-  }catch(x){toast('操作失败');i.checked=!i.checked}
+  }catch(x){toast(sourceSaved?'开关已保存，但后续结果未知，请检查状态':'规则源设置结果未知，请刷新核查','warn')}
   finally{pillOff()}
   try{await refresh();await loadSources()}catch(x){}});
 $('#tEn').addEventListener('change',async e=>{const t=e.target;
@@ -2843,7 +2847,7 @@ if($('#apkStat'))setTimeout(apkRefresh,300);
 // ---- 开屏广告缓存锁定 ----
 async function splashStatus(){
   const k=kv(await exec(`${SP} status`));
-  $('#sstat').textContent=(k.enabled==='1'?'已开启（开机自动补锁）':'未开启')
+  $('#sstat').textContent=(k.enabled==='1'?'开机自动补锁已开启':'开机自动补锁未开启（手动操作仍可锁定）')
     +' · '+(k.chattr==='1'?'chattr 可用':'⚠ chattr 不可用，锁定会退回空文件占位')
     +' · 规则 '+(k.rules||0)+' 条 · 已锁定 '+(k.locked||0)+' 个 · 上次锁定：'+(k.applied==='never'||!k.applied?'从未':k.applied);
 }
@@ -2887,13 +2891,13 @@ $('#splist').addEventListener('click',async e=>{
       toast(r.code?'解除失败，记录已保留':'已解除 '+b.dataset.r,r.code?'warn':'ok')
     }
     else{
-      // 回读真实状态再提示：以前不看结果，锁不上也说「已锁定」
-      await exec(`${SP} apply ${b.dataset.p}`);
+      if(!await ask('立即尝试锁定该应用的全部缓存规则？\n\n不只是所选路径；即使开机自动补锁关闭也会立即执行。可能影响正常缓存、联网或应用功能。'))return;
+      const result=await execR(`${SP} apply ${b.dataset.p}`,120000);
       const t=await exec(`${SP} list`,60000);
       const pre=b.dataset.p+'|'+b.dataset.r+'|';
       const row=t.split('\n').find(l=>l.startsWith(pre));
       const st=row?row.slice(pre.length).split('|')[0]:'';
-      toast(st==='已锁定'||st==='已锁定·弱'?'已锁定 '+b.dataset.r:('没能锁定 '+b.dataset.r+'（'+(st||'状态未知')+'）'),st==='已锁定'||st==='已锁定·弱'?'ok':'warn');
+      toast(result.code?'该应用部分规则未能安全锁定；所选路径状态：'+(st||'未知'):(st==='已锁定'||st==='已锁定·弱'?'已尝试该应用全部规则；所选路径：'+st:'已尝试该应用全部规则；所选路径：'+(st||'状态未知')),result.code||!(st==='已锁定'||st==='已锁定·弱')?'warn':'ok');
     }
     if(_spOpen)await loadSplash();await splashStatus()})});
 // 通用折叠：点按钮直接展开/收起，不弹确认；展开时才加载数据
@@ -2935,26 +2939,26 @@ $('#sToggle').onclick=e=>{
   if(_spOpen&&!_spLoaded){_spLoaded=true;loadSplash().catch(()=>{_spLoaded=false})}
 };
 $('#sEnable').onclick=e=>busy(e.currentTarget,async()=>{
-  if(!await ask('开启开屏缓存锁定？\n\n只尝试锁定空路径，不清空已有内容。非空或无法安全验证的路径会跳过。'))return;
+  if(!await ask('开启开机自动补锁，并立即尝试全部缓存规则？\n\n只尝试锁定空路径，不清空已有内容；可能影响正常缓存、联网或应用功能。'))return;
   const r=await execR(`${SP} enable`,180000);
-  if(_spOpen)await loadSplash();await splashStatus();
+  await loadSplash();await splashStatus();
   toast(r.code?'部分路径未能安全锁定，请查看状态':'已开启；'+(r.out||'').trim(),r.code?'warn':'ok')});
 $('#sDisable').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('关闭开屏缓存锁定并解锁全部目录？'))return;
   const r=await execR(`${SP} disable`,180000);if(_spOpen)await loadSplash();await splashStatus();
   toast(r.code?'部分路径未解锁，记录已保留':'已关闭并解锁登记路径',r.code?'warn':'ok')});
 $('#sApply').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('立即尝试锁定所有应用的全部缓存规则？\n\n即使开机自动补锁关闭也会立即执行；可能影响正常缓存、联网或应用功能。'))return;
   const before=Number(kv(await exec(`${SP} status`,30000)).locked||0);
   const result=await execR(`${SP} apply`,120000),r=(result.out||'').trim();
   const n=Number((r.replace('locked=','')||0).trim())||0;
-  if(_spOpen)await loadSplash();await splashStatus();
+  await loadSplash();await splashStatus();
   if(result.code){toast('部分路径未能安全锁定，请查看状态','warn');return}
-  // 「已锁定 N 个」是现在锁着的目录总数（App 装了但目录还没建的，会建一个空目录锁上，也算）。
-  // 只有总数为 0 才是规则里的 App 本机都没装；总数没变只是说明本来就都在锁定中
+  // 这里是登记数，不等于回读确认仍然锁定的路径数。
   const added=Math.max(0,n-before);
-  toast(n===0?'规则里的 App 本机都没装，没有可锁的目录。可以点「扫描新增候选」找本机的广告缓存目录'
-    :added>0?'已锁定 '+n+' 个缓存目录（这次新锁上 '+added+' 个）'
-    :n+' 个缓存目录本来就在锁定中',
+  toast(n===0?'没有登记的锁定记录；请查看各路径状态'
+    :added>0?'已尝试全部规则；登记 '+n+' 条（新增 '+added+' 条），请查看各路径状态'
+    :'已尝试全部规则；登记 '+n+' 条，请查看各路径状态',
     n>0?'ok':'warn')});
 $('#sDisc').onclick=e=>busy(e.currentTarget,async()=>{
   const box=$('#spcand');box.innerHTML='<div class="mut" style="padding:8px 0">正在扫描（只扫规则表里的 App，最多 1 分钟）…</div>';
@@ -2969,10 +2973,15 @@ $('#sDisc').onclick=e=>busy(e.currentTarget,async()=>{
 $('#spcand').addEventListener('click',async e=>{const b=e.target;if(!b.dataset||!b.dataset.add)return;
   await busy(b,async()=>{
     if(!/^[A-Za-z0-9._]+$/.test(b.dataset.add)){toast('包名不合法','bad');return}
+    if(!await ask('添加此候选并立即尝试锁定该应用的全部缓存规则？\n\n不只是所选路径；即使开机自动补锁关闭也会立即执行。候选仅按名称猜测，可能影响正常缓存、联网或应用功能。'))return;
     const rel=`"$(printf '%s' '${b64(b.dataset.rel||'')}' | base64 -d)"`;
     const add=await execR(`${SP} add ${b.dataset.add} ${rel}`);
     const applied=add.code?add:await execR(`${SP} apply ${b.dataset.add}`);
-    toast(applied.code?'未能安全锁定，请查看状态':'已添加，已尝试锁定',applied.code?'warn':'ok');
+    const t=add.code?'':await exec(`${SP} list`,60000);
+    const pre=b.dataset.add+'|'+(b.dataset.rel||'')+'|';
+    const row=t.split('\n').find(l=>l.startsWith(pre));
+    const st=row?row.slice(pre.length).split('|')[0]:'';
+    toast(add.code?'添加失败，未执行锁定':applied.code?'已添加，但部分规则未能安全锁定；所选路径状态：'+(st||'未知'):'已添加并尝试该应用全部规则；所选路径：'+(st||'状态未知'),add.code||applied.code||!(st==='已锁定'||st==='已锁定·弱')?'warn':'ok');
     $('#spcand').innerHTML='';if(_spOpen)await loadSplash();await splashStatus()})});
 
 // ---- 实时域名观察 ----
