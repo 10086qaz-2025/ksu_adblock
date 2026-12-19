@@ -48,24 +48,52 @@ app_uid() {
 #   ① 已启用的无障碍服务里有别人的（这个最准：真的在跑才会抢点击）
 #   ② 装了已知包名的（GKD）
 detect() {
-  _me="$PKG/"
-  _cur=$(settings get secure enabled_accessibility_services 2>/dev/null)
-  case "$_cur" in
-    ''|null) ;;
-    *)
-      echo "$_cur" | tr ':' '\n' | while IFS= read -r _x; do
-        [ -n "$_x" ] || continue
-        case "$_x" in
-          "$_me"*) ;;                                  # 自己，跳过
-          *) echo "${_x%%/*}" ;;                        # 输出包名
+  _unknown=0; _found=0; _apps=
+  if _cur=$(settings get secure enabled_accessibility_services 2>/dev/null) && [ -n "$_cur" ]; then
+    if [ "$_cur" != null ]; then
+      _rest=$_cur
+      while :; do
+        _part=${_rest%%:*}
+        case "$_part" in
+          ''|*[!a-zA-Z0-9_./\$]*) _unknown=1 ;;
+          */*)
+            _pkg=${_part%%/*}; _cls=${_part#*/}
+            case "$_pkg:$_cls" in
+              :*|*:|*/*) _unknown=1 ;;
+              *) if [ "$_pkg" != "$PKG" ]; then
+                   _found=1; _apps="${_apps}app=$_pkg
+"
+                 fi ;;
+            esac ;;
+          *) _unknown=1 ;;
         esac
+        case "$_rest" in *:*) _rest=${_rest#*:} ;; *) break ;; esac
       done
-      ;;
-  esac
-  # 装了但没启用的已知应用也算（用户可能随时打开）
-  for p in $KNOWN_APPS; do
-    pm list packages 2>/dev/null | grep -qx "package:$p" && echo "$p"
-  done
+    fi
+  else _unknown=1; fi
+  # 装了但没启用的已知应用也算；保留有效命中，即使其他行不明。
+  if _packages=$(pm list packages 2>/dev/null) && [ -n "$_packages" ]; then
+    while IFS= read -r _line; do
+      case "$_line" in
+        package:*)
+          _name=${_line#package:}
+          case "$_name" in
+            ''|*[!a-zA-Z0-9_.]*) _unknown=1 ;;
+            *) for p in $KNOWN_APPS; do
+                 if [ "$_name" = "$p" ]; then _found=1; _apps="${_apps}app=$p
+"; fi
+               done ;;
+          esac ;;
+        *) _unknown=1 ;;
+      esac
+    done <<EOF
+$_packages
+EOF
+  else _unknown=1; fi
+  if [ "$_found" = 1 ]; then echo conflict=1
+  elif [ "$_unknown" = 1 ]; then echo conflict=unknown
+  else echo conflict=0; fi
+  [ -z "$_apps" ] || printf '%s' "$_apps"
 }
 
 # 把模块规则同步到 APK 能读的位置（应用自己的外部目录）
@@ -174,36 +202,64 @@ case "$1" in
     esac
     echo opened ;;
 
-  enable)
-    is_installed || { echo "notinstalled"; exit 1; }
-    _svc=$(service_name)
-    _cur=$(settings get secure enabled_accessibility_services 2>/dev/null)
-    case "$_cur" in
-      null|"") _new="$_svc" ;;
-      *"$_svc"*) echo already; exit 0 ;;
-      *) _new="$_cur:$_svc" ;;
-    esac
-    settings put secure enabled_accessibility_services "$_new" 2>&1
-    settings put secure accessibility_enabled 1 2>&1
-    sleep 1
-    if is_enabled; then echo enabled; else echo "fail:setting"; fi ;;
-
-  disable)
-    _svc=$(service_name)
+  enable|disable)
+    # 同一模块的操作串行；系统设置及其他进程不受此锁保护。
+    _lock="$DATA/skipapk.settings.lock"
+    mkdir "$_lock" 2>/dev/null || { echo 'fail:busy'; exit 1; }
+    trap 'rmdir "$_lock" 2>/dev/null' EXIT
+    trap 'exit 1' HUP INT TERM
+    if [ "$1" = enable ]; then
+      _packages=$(pm list packages 2>/dev/null) || { echo 'fail:package-query'; exit 1; }
+      printf '%s\n' "$_packages" | grep -qxF "package:$PKG" || { echo 'notinstalled'; exit 1; }
+    fi
     _cur=$(settings get secure enabled_accessibility_services 2>/dev/null) || { echo 'fail:setting-read'; exit 1; }
-    case "$_cur" in
-      *"$_svc"*)
-        _new=$(echo "$_cur" | tr ':' '\n' | grep -vxF "$_svc" | tr '\n' ':' | sed 's/:*$//')
-        if [ -z "$_new" ]; then
-          settings delete secure enabled_accessibility_services 2>/dev/null || { echo 'fail:setting-write'; exit 1; }
-        else
-          settings put secure enabled_accessibility_services "$_new" 2>/dev/null || { echo 'fail:setting-write'; exit 1; }
-        fi
-        _cur=$(settings get secure enabled_accessibility_services 2>/dev/null) || { echo 'fail:setting-read'; exit 1; }
-        case "$_cur" in *"$_svc"*) echo 'fail:still-enabled'; exit 1 ;; esac
-        echo disabled ;;
-      *) echo notenabled ;;
-    esac ;;
+    case "$_cur" in null|'') _cur= ;; esac
+    _new=; _found=0; _rest=$_cur
+    if [ -n "$_rest" ]; then
+      while :; do
+        _part=${_rest%%:*}
+        case "$_part" in
+          ''|*[!a-zA-Z0-9_./\$]*) echo 'fail:invalid-setting'; exit 1 ;;
+          */*) _pkg=${_part%%/*}; _cls=${_part#*/}
+               case "$_pkg:$_cls" in :*|*:|*/*) echo 'fail:invalid-setting'; exit 1 ;; esac ;;
+          *) echo 'fail:invalid-setting'; exit 1 ;;
+        esac
+        case "$_part" in
+          "$PKG/io.ksuadblock.skip.SkipService"|"$PKG/.SkipService")
+            _found=1
+            if [ "$1" = enable ]; then _new="${_new:+$_new:}$_part"; fi ;;
+          *) _new="${_new:+$_new:}$_part" ;;
+        esac
+        case "$_rest" in *:*) _rest=${_rest#*:} ;; *) break ;; esac
+      done
+    fi
+    if [ "$1" = enable ] && [ "$_found" = 0 ]; then
+      _new="${_new:+$_new:}$(service_name)"
+    fi
+    # Narrow the race window, but settings has no compare-and-swap.
+    _check=$(settings get secure enabled_accessibility_services 2>/dev/null) || { echo 'fail:setting-read'; exit 1; }
+    case "$_check" in null|'') _check= ;; esac
+    [ "$_check" = "$_cur" ] || { echo 'fail:concurrent-change'; exit 1; }
+    if [ "$_new" != "$_cur" ]; then
+      if [ -n "$_new" ]; then
+        settings put secure enabled_accessibility_services "$_new" >/dev/null 2>&1 || { echo 'fail:setting-write'; exit 1; }
+      else
+        settings delete secure enabled_accessibility_services >/dev/null 2>&1 || { echo 'fail:setting-write'; exit 1; }
+      fi
+    fi
+    _check=$(settings get secure enabled_accessibility_services 2>/dev/null) || { echo 'fail:verify-read'; exit 1; }
+    case "$_check" in null|'') _check= ;; esac
+    [ "$_check" = "$_new" ] || { echo 'fail:verify-list'; exit 1; }
+    if [ "$1" = enable ]; then
+      settings put secure accessibility_enabled 1 >/dev/null 2>&1 || { echo 'fail:accessibility-write'; exit 1; }
+      _flag=$(settings get secure accessibility_enabled 2>/dev/null) || { echo 'fail:accessibility-read'; exit 1; }
+      [ "$_flag" = 1 ] || { echo 'fail:accessibility-verify'; exit 1; }
+      _check=$(settings get secure enabled_accessibility_services 2>/dev/null) || { echo 'fail:verify-read'; exit 1; }
+      [ "$_check" = "$_new" ] || { echo 'fail:verify-list'; exit 1; }
+      echo enabled
+    else
+      echo disabled
+    fi ;;
 
   sync)
     _result=$(sync 2>&1); _rc=$?
@@ -217,18 +273,45 @@ case "$1" in
     exit "$_rc" ;;
 
   detect)
-    _d=$(detect)
-    if [ -n "$_d" ]; then echo "conflict=1"; echo "$_d" | while read -r p; do [ -n "$p" ] && echo "app=$p"; done
-    else echo "conflict=0"; fi ;;
+    detect ;;
 
   status)
-    is_installed && echo installed=1 || echo installed=0
-    is_enabled && echo enabled=1 || echo enabled=0
+    _installed=unknown
+    if _packages=$(pm list packages 2>/dev/null) && [ -n "$_packages" ]; then
+      _installed=0
+      while IFS= read -r _line; do
+        case "$_line" in
+          package:*) _name=${_line#package:}; case "$_name" in ''|*[!a-zA-Z0-9_.]*) _installed=unknown; break ;; *) [ "$_name" = "$PKG" ] && _installed=1 ;; esac ;;
+          *) _installed=unknown; break ;;
+        esac
+      done <<EOF
+$_packages
+EOF
+    fi
+    echo "installed=$_installed"
+    _enabled=unknown
+    if _cur=$(settings get secure enabled_accessibility_services 2>/dev/null) && [ -n "$_cur" ]; then
+      if [ "$_cur" = null ]; then _enabled=0
+      else
+        _enabled=0; _rest=$_cur
+        while :; do
+          _part=${_rest%%:*}
+          case "$_part" in
+            ''|*[!a-zA-Z0-9_./\$]*) _enabled=unknown; break ;;
+            */*) _pkg=${_part%%/*}; _cls=${_part#*/}; case "$_pkg:$_cls" in :*|*:|*/*) _enabled=unknown; break ;; esac ;;
+            *) _enabled=unknown; break ;;
+          esac
+          case "$_part" in "$(service_name)"|"$PKG/.SkipService") _enabled=1 ;; esac
+          case "$_rest" in *:*) _rest=${_rest#*:} ;; *) break ;; esac
+        done
+      fi
+    fi
+    echo "enabled=$_enabled"
     [ -f "$DATA/skipapk.install_error" ] && echo install_error=1 || echo install_error=0
     [ -f "$DATA/skipapk.sync_error" ] && echo sync_error=1 || echo sync_error=0
     [ -s "$RULES" ] && echo rules=$(grep -c '|' "$RULES" 2>/dev/null) || echo rules=0
     _d=$(detect)
-    if [ -n "$_d" ]; then echo conflict=1; else echo conflict=0; fi
+    case "$_d" in conflict=1*) echo conflict=1 ;; conflict=0*) echo conflict=0 ;; *) echo conflict=unknown ;; esac
     [ -f "$EXT/skip_off" ] && echo moduleoff=1 || echo moduleoff=0
     # 包内清单是二进制的，unzip -p 读出来也是 aapt 压缩过的，这里不再瞎猜版本，
     # 只报「包里有没有 APK」和文件大小，够定位问题

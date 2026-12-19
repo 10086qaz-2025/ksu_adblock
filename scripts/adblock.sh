@@ -957,7 +957,10 @@ case "$1" in
     touch "$DATA/paused" || { echo '暂停失败：无法保存暂停状态' >&2; exit 1; }
     flush_dns
     # 暂停期间让无障碍 APK 也停手（写 skip_off 标记，APK 读它决定是否点击）
-    sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1 || { echo '暂停未完成：无法停用跳过组件' >&2; exit 1; }
+    _skip_ext=${ADB_EXT:-/data/media/0/Android/data/io.ksuadblock.skip/files}
+    if ! sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1 || [ ! -f "$_skip_ext/skip_off" ] || [ -L "$_skip_ext/skip_off" ]; then
+      echo '暂停未完成：无法确认跳过组件的暂停标记；暂停状态可能已改变' >&2; exit 1
+    fi
     mount_clear || { echo '暂停未完成：挂载状态已改变' >&2; exit 1; }
     echo "suspended=$_min"
     # 立即刷新 KSU 模块页描述（以前不刷，用户看到「已生效」以为没暂停成功）

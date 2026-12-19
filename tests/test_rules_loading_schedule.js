@@ -1,0 +1,85 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const html=fs.readFileSync(path.join(__dirname,'../webroot/index.html'),'utf8');
+const rules=html.slice(html.indexOf('let RULESET=[], CURSRC='),html.indexOf("bindFold('#fdToggle'"));
+const schedule=html.slice(html.indexOf('  const APP_JOBS={'),html.indexOf('  // sessionStorage 的恢复发生在注册之前'));
+assert(rules.includes('async function rulesLoad()')&&schedule.includes('window.__tabHooks.apps='));
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+
+async function test(){
+  let rejectList=false,releaseStatus;
+  const calls=[],dom={
+    '#srcSwitch':{},'#srcHint':{},'#ruleSourceStatus':{},'#ruleList':{innerHTML:''}
+  };
+  const context=vm.createContext({
+    $:s=>dom[s],esc:s=>String(s),SR:'skiprules',window:{},
+    execR:async cmd=>{
+      calls.push(cmd);
+      if(cmd==='skiprules list'){
+        if(rejectList)throw Error('bridge rejected');
+        return {code:0,out:'r1|李跳跳|jtj|1|482\n'};
+      }
+      if(cmd==='skiprules src')return {code:0,out:'jtj'};
+      throw Error('unexpected '+cmd);
+    },
+    skipStatus:()=>{calls.push('skip status');return new Promise(r=>{releaseStatus=r})},
+    apkRefresh:async()=>{calls.push('apk status')},
+    loadSkipRules:()=>vm.runInContext('rulesLoad()',context),
+    loadApps:()=>calls.push('apps'),sleep:async()=>{},
+    monStatus:async()=>{},loadCands:async()=>{},splashStatus:async()=>{},
+    observeStatus:async()=>{},loadObserve:async()=>{},sysStatus:async()=>{},
+    impStatus:async()=>{},plStatus:async()=>{},fwStatus:async()=>{},
+    loadPlExc:async()=>{},loadPathlock:async()=>{}
+  });
+  vm.runInContext(rules,context);
+  vm.runInContext('(function(){'+schedule+'})()',context);
+  context.window.__tabHooks.apps();
+  for(let i=0;i<5;i++)await tick();
+  assert(calls.indexOf('skiprules list')<calls.indexOf('apps'));
+  assert(calls.indexOf('skiprules list')<calls.indexOf('skip status'));
+  assert(dom['#ruleList'].innerHTML.includes('482 个关键词'),'慢状态未返回也能显示列表');
+  assert(calls.includes('apk status'),'APK 状态不应等待慢速兜底状态');
+  releaseStatus();await tick();await tick();
+  assert.equal(calls.filter(x=>x==='apk status').length,1);
+  context.window.__tabHooks.apps();await tick();
+  assert.equal(calls.filter(x=>x==='skiprules list').length,1,'同一页面不重复读取成功任务');
+  assert(!calls.some(x=>/\b(apply|sync)\b/.test(x)));
+
+  // 新页面读取失败不伪装为空列表，重新进入应用页可重试。
+  const before=calls.length;
+  vm.runInContext('(function(){'+schedule+'})()',context);
+  rejectList=true;context.window.__tabHooks.apps();await tick();await tick();
+  assert(dom['#srcHint'].textContent.includes('读取失败'));
+  assert(dom['#ruleList'].innerHTML.includes('482 个关键词'),'失败保留旧内容');
+  rejectList=false;context.window.__tabHooks.apps();
+  for(let i=0;i<5;i++)await tick();
+  assert.equal(calls.slice(before).filter(x=>x==='skiprules list').length,2);
+  assert(dom['#srcHint'].textContent.includes('482 个关键词'));
+  assert(!calls.some(x=>/\b(apply|sync)\b/.test(x)));
+  assert(!html.includes('setTimeout(apkRefresh,300)'),'不重复启动 APK 状态');
+  // 使用真实启动 IIFE，模拟首页 refresh 永远不返回。
+  const start=html.indexOf('(async()=>{\n  try{await F.init()}');
+  const end=html.indexOf('\n</script>',start);
+  assert(start>=0&&end>start);
+  const pending=new Promise(()=>{}),bootCalls=[];
+  const boot=vm.createContext({
+    window:{},curTab:'home',HOMEK:{},F:{init:async()=>{}},
+    pillOn(){},pillOff(){},paint:async()=>{},refresh:()=>{bootCalls.push('refresh');return pending},
+    loadStats:async()=>{},$:(s)=>s==='#skel'?null:{},
+    loadSkipRules:async()=>{bootCalls.push('rules');if(bootCalls.filter(x=>x==='rules').length===1)throw Error('reject')},
+    apkRefresh:async()=>bootCalls.push('apk'),loadApps(){},sleep:async()=>{},
+    monStatus:async()=>{},loadCands:async()=>{},skipStatus:async()=>{},splashStatus:async()=>{},
+    observeStatus:async()=>{},loadObserve:async()=>{},sysStatus:async()=>{},impStatus:async()=>{},
+    plStatus:async()=>{},fwStatus:async()=>{},loadPlExc:async()=>{},loadPathlock:async()=>{},setTimeout
+  });
+  vm.runInContext(html.slice(start,end),boot);
+  for(let i=0;i<3;i++)await tick();
+  assert(bootCalls.includes('refresh'));
+  assert.equal(typeof boot.window.__tabHooks.apps,'function','首页 refresh 未返回时已注册');
+  boot.window.__tabHooks.apps();for(let i=0;i<3;i++)await tick();
+  assert(bootCalls.includes('apk'));
+  boot.window.__tabHooks.apps();for(let i=0;i<3;i++)await tick();
+  assert.equal(bootCalls.filter(x=>x==='rules').length,2,'首页挂起时失败可回页重试');
+  console.log('规则优先加载、失败重试与只读调度: OK');
+}
+test().catch(e=>{console.error(e);process.exitCode=1});

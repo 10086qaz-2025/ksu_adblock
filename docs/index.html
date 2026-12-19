@@ -385,18 +385,18 @@ footer a{color:var(--muted);text-decoration:underline}
   <h1 class="rise d1">规则拦截，谨慎共存</h1>
   <p class="sub rise d2">以 hosts 域名拦截为主的去广告模块，不接管 53 端口；还提供可选的开屏跳过、缓存锁定和后台监测。</p>
   <div class="badges rise d2">
-    <span class="badge">v3.9.123 测试版</span>
+    <span class="badge">v3.9.124 测试版</span>
     <span class="badge">可选后台功能</span>
     <span class="badge">离线可用</span>
     <span class="badge">3 MB</span>
     <span class="badge">76,758 条内置基线</span>
   </div>
   <div class="cta2 rise d3">
-    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.123-test.zip">下载安装包</a>
-    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.123-test/ksu_adblock-v3.9.123-test.zip">备用线路</a>
+    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.124-test.zip">下载安装包</a>
+    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.124-test/ksu_adblock-v3.9.124-test.zip">备用线路</a>
     <a class="btn ghost" href="#changes">版本更新</a>
   </div>
-  <p class="note">当前下载为 v3.9.123 测试版：遇到归属不明的挂载会拒绝自动操作，防火墙切换暂不可用；未经真机验证，请谨慎选择。</p>
+  <p class="note">当前下载为 v3.9.124 测试版：遇到归属不明的挂载会拒绝自动操作，防火墙切换暂不可用；未经真机验证，请谨慎选择。</p>
 </div>
 
 <div class="shots rise d3">
@@ -548,7 +548,7 @@ footer a{color:var(--muted);text-decoration:underline}
   <p class="lead">展示最近 5 个版本（含当前版）的更新记录和下载；更早版本仍保留在发布记录中。</p>
   <div id="verlist"></div>
   <p class="note" style="margin-top:20px">
-    最新版提供 <a href="./ksu_adblock-v3.9.123-test.zip.sha256">校验</a> 值，下载后建议核对。
+    最新版提供 <a href="./ksu_adblock-v3.9.124-test.zip.sha256">校验</a> 值，下载后建议核对。
     主下载按钮走 jsDelivr CDN，域名不含 github.com，不会被「GitHub 加速」类插件改写。
     更早的完整历史见 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。
   </p>
@@ -625,11 +625,11 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <script>
 const VERSIONS=[
+{v:`v3.9.124-test`,h:`<h4>无障碍开关与加载修复</h4><p>恢复经确认后的 Web 直接启停，显示系统中的真实服务名称；规则列表优先加载，不因状态检查延迟显示。直接启停会修改系统设置，其他程序并发修改时无法保证原子性。</p><p>仍需在 Android 真机核验；组件读取规则失败后的内部重试问题尚未修复。</p>`},
 {v:`v3.9.123-test`,h:`<h4>降低误伤与缓存风险</h4><p>新安装默认关闭两组系统安全相关域名规则，不预置强制拦截；旧用户的配置和强制名单保持不变，手动开启仍可能影响联网或安全功能。</p><p>修复一类例外过滤被错误忽略的问题；缓存锁操作明确告知作用范围并增加确认。具体设备网络问题仍需结合日志核查。</p>`},
 {v:`v3.9.122-test`,h:`<h4>界面与小米自检</h4><p>简化李跳跳入口，调整黑白主题。小米 XSOF 组件与域名规则分开说明，不再仅凭组件缺失判断手机品牌。</p><p>系统广告品牌按钮按当前品牌显示；尚未确认所有机型升级后状态异常的根因，需真实设备核验。</p>`},
 {v:`v3.9.121-test`,h:`<h4>自动更新失败退避</h4><p>自动更新失败后至少间隔一小时再尝试，避免每次守护循环都联网；单独记录尝试时间，不将首次调度记作成功。</p><p>异常锁会保留并可能阻止本次开机周期继续调度；真实 Android 后台行为仍需验证。</p>`},
 {v:`v3.9.120-test`,h:`<h4>名单、测速和自愈保护</h4><p>名单读取失败不再当成空值保存，黑名单先写临时文件；白名单多文件事务仍未解决，操作前请备份。</p><p>线路测速不再删除固定目录；自愈失败不再报告挂载成功。进程身份、重试及真实 Android 兼容性仍待验证。</p>`},
-{v:`v3.9.119-test`,h:`<h4>来源导入和后台保护</h4><p>扫描失败、来源消失或结果异常时保留已导入规则；保护自定义源清单和缓存，失败不再误报生效。</p><p>省电配置原子保存，后台通知增加身份核验；真实 Android 兼容性和剩余进程竞态尚待验证。</p>`},
 ];
 (function(){
   var box = document.getElementById('verlist');

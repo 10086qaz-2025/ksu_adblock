@@ -41,6 +41,19 @@ class Transactions(unittest.TestCase):
         self.assertEqual(len((self.data / 'skip_rules.txt').read_text().splitlines()), 12)
         self.assertEqual((self.data / 'ruleset' / 'seq').read_text().strip(), '12')
 
+    def test_list_zero_keywords_is_one_valid_line(self):
+        source = SCRIPT.read_text()
+        for prefix in ('/data', '/system', '/sdcard', '/storage', '/proc'):
+            source = source.replace(prefix, str(self.root / ('shadow-' + prefix[1:])))
+        (self.root / 'scripts' / 'skiprules.sh').write_text(source)
+        rules = self.data / 'ruleset'
+        rules.mkdir(parents=True)
+        (rules / 'r1.meta').write_text('旧规则|jtj|1|now\n')
+        (rules / 'r1.txt').write_text('# 暂无有效关键词\n')
+        result = self.run_cmd('list')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ['r1|旧规则|jtj|1|0'])
+
     def test_versioned_pair_survives_merge_and_can_be_disabled(self):
         pair = '#PAIRv1|com.jingdong.app.mall|开屏广告|跳过\n'
         result = self.run_cmd('add', 'jtj', 'pair', input=pair)

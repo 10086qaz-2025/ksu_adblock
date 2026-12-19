@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const html=fs.readFileSync(require('node:path').join(__dirname,'../webroot/index.html'),'utf8');
-const a=html.indexOf("$('#apkInstall')&&"),b=html.indexOf('// 开关只引导用户进入系统设置',a);
+const a=html.indexOf("$('#apkInstall')&&"),b=html.indexOf('// 显示状态始终以系统实际状态为准。',a);
 assert(a>=0&&b>a);
 async function scenario(install,sync,hide){
   const button={},calls=[],messages=[];let refreshed=0;

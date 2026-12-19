@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const html=fs.readFileSync(path.join(__dirname,'../webroot/index.html'),'utf8');
+const a=html.indexOf('<section class="tab" id="tab-lists">');
+const b=html.indexOf('</section>',a);assert(a>=0&&b>a);
+const text=html.slice(a,b);
+assert.doesNotMatch(text,/白名单（永不拦截）|网址永远不会被拦|一定会被拦|会把该域及子域全部指向/);
+assert.match(text,/旧版强制拦截项可能优先/);
+assert.match(text,/hosts 规则是精确域名/);
+assert.match(text,/不代表广告/);
+console.log('名单范围与优先级说明: OK');

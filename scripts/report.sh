@@ -22,6 +22,58 @@ esac
 case "$OUT" in /*) ;; *) OUT=/sdcard/Download/$OUT ;; esac
 
 _sz() { [ -f "$1" ] && du -k "$1" 2>/dev/null | cut -f1 || echo 0; }
+# 与 adblock.sh brand 的判断顺序一致；属性读取失败时不猜测品牌。
+_report_brand() {
+  _miui=$(getprop ro.miui.ui.version.name 2>/dev/null) || return 1
+  [ -z "$_miui" ] || { echo xiaomi; return; }
+  _brand=$(getprop ro.product.brand 2>/dev/null) || return 1
+  _brand=$(printf '%s' "$_brand" | tr 'A-Z' 'a-z')
+  case "$_brand" in
+    xiaomi|redmi|poco|blackshark) echo xiaomi; return ;;
+    honor) echo huawei; return ;;
+    realme|oneplus) echo oppo; return ;;
+    iqoo) echo vivo; return ;;
+  esac
+  _manufacturer=$(getprop ro.product.manufacturer 2>/dev/null) || return 1
+  _manufacturer=$(printf '%s' "$_manufacturer" | tr 'A-Z' 'a-z')
+  case "$_manufacturer" in
+    xiaomi*|redmi*|poco*|blackshark*) echo xiaomi ;;
+    huawei*|honor*) echo huawei ;;
+    oppo*|realme*|oneplus*) echo oppo ;;
+    vivo*|iqoo*) echo vivo ;;
+    samsung*) echo samsung ;;
+  esac
+}
+# 在 sources 命令可能初始化文件之前采集；缺失和无法确认读取须区分。
+_force_count=未知
+_force_file=$DATA/force_block.txt
+if [ ! -e "$_force_file" ] && [ ! -L "$_force_file" ]; then
+  [ -d "$DATA" ] && [ -r "$DATA" ] && [ -x "$DATA" ] && _force_count=0
+elif [ -f "$_force_file" ] && [ ! -L "$_force_file" ] && [ -r "$_force_file" ]; then
+  _force_count=$(awk '
+    BEGIN {
+      wanted["flash.sec.miui.com"]=1; wanted["api.sec.miui.com"]=1
+      wanted["srv.sec.miui.com"]=1; wanted["data.sec.miui.com"]=1
+    }
+    {
+      gsub(/\r/, ""); gsub(/^[ \t]+|[ \t]+$/, "")
+      if ($0 == "" || $0 ~ /^[!\[@\/]/ || $0 ~ /##|#@#|#\?#|#\$#/) next
+      if ($0 ~ /^\|\|/) {
+        if ($0 !~ /^\|\|[A-Za-z0-9._-]+\^(\$important)?$/) next
+        d=$0; sub(/^\|\|/, "", d); sub(/\^.*/, "", d)
+      } else {
+        sub(/#.*/, ""); gsub(/[ \t]+$/, ""); if ($0 == "") next
+        n=split($0, a, /[ \t]+/)
+        if (n>=2) { if (a[1] !~ /^(0\.0\.0\.0|127\.0\.0\.1|::1?|::)$/) next; d=a[2] } else d=a[1]
+        if (d ~ /^-/) next
+        sub(/^\+\./, "", d)
+      }
+      d=tolower(d); if (d in wanted) seen[d]=1
+    }
+    END { for (d in seen) count++; print count+0 }
+  ' "$_force_file" 2>/dev/null) || _force_count=未知
+  case "$_force_count" in 0|1|2|3|4) ;; *) _force_count=未知 ;; esac
+fi
 {
   echo "=================== 净网 · 去广告 反馈报告 ==================="
   echo "生成时间：$(date '+%F %T %Z')"
@@ -53,13 +105,32 @@ _sz() { [ -f "$1" ] && du -k "$1" 2>/dev/null | cut -f1 || echo 0; }
   echo
   echo "【规则来源】（序号|开关|条数；隐藏网址和名称）"
   _src_index=0
-  sh "$MODDIR/scripts/adblock.sh" sources 2>/dev/null | while IFS='|' read -r _id _enabled _name _count _url; do
+  _src_ok=1
+  _sources=$(sh "$MODDIR/scripts/adblock.sh" sources 2>/dev/null) || _src_ok=0
+  printf '%s\n' "$_sources" | while IFS='|' read -r _id _enabled _name _count _url; do
     case "$_id" in ''|*[!A-Za-z0-9_-]*) continue ;; esac
     case "$_enabled" in 0|1) ;; *) continue ;; esac
     case "$_count" in ''|*[!0-9]*) continue ;; esac
     _src_index=$((_src_index+1))
     printf '  来源%s|%s|%s\n' "$_src_index" "$_enabled" "$_count"
   done
+  echo
+  _brand_id=$(_report_brand) || _brand_id=
+  case "$_brand_id" in xiaomi|huawei|oppo|vivo|samsung) ;; *) _brand_id=未知 ;; esac
+  _brand_switch=未知
+  if [ "$_src_ok" = 1 ] && [ "$_brand_id" != 未知 ]; then
+    _brand_switch=$(printf '%s\n' "$_sources" | awk -F'|' -v id="$_brand_id" '
+      $1 == id { n++; value=$2 }
+      END { if (n == 1 && (value == "0" || value == "1")) print value; else print "未知" }
+    ') || _brand_switch=未知
+    case "$_brand_switch" in 0|1) ;; *) _brand_switch=未知 ;; esac
+  fi
+  echo "【品牌规则诊断】"
+  echo "  检测品牌ID = $_brand_id"
+  echo "  该品牌规则开关 = $_brand_switch"
+  echo "  仅为当前状态，不能证明升级前后变化或实际网络效果。"
+  echo "  旧版预置安全域名强制名单命中条数 = $_force_count"
+  echo "  仅为 force_block.txt 登记数，不代表实际拦截；手动例外、挂载和其他来源均可能影响结果。"
   echo
   echo "【已下载的规则文件】"
   _files=0; for _file in "$DATA/lists"/*.txt; do [ -f "$_file" ] && _files=$((_files+1)); done

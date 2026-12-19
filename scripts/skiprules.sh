@@ -53,7 +53,11 @@ meta_set() { # id name source enabled added
   printf '%s|%s|%s|%s\n' "$2" "$3" "$4" "$5" > "$TX/meta" && mv -f "$TX/meta" "$RS/$1.meta"
 }
 
-count_of() { [ -s "$RS/$1.txt" ] && grep -c '|' "$RS/$1.txt" 2>/dev/null || echo 0; }
+count_of() {
+  if [ ! -s "$RS/$1.txt" ]; then echo 0; return; fi
+  _count=$(grep -c '|' "$RS/$1.txt" 2>/dev/null); _rc=$?
+  case "$_rc:$_count" in 0:[0-9]*|1:0) printf '%s\n' "$_count" ;; *) return 1 ;; esac
+}
 
 # 订阅内容解析：只认「包名|关键词」这一种（本模块格式）。
 # 允许 # 注释行和空行；其他格式（hosts、纯域名）跳过，因为它们对「点哪个按钮」没有意义。

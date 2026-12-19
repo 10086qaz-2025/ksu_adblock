@@ -416,7 +416,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
     background:var(--glass2);color:var(--tx)
   }
 }
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.123 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.124 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -582,7 +582,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
     <button class="sec sm" data-nc="1" id="srcSwitch" hidden>切换到李跳跳</button>
     <button class="sm" data-nc="1" id="bImp" style="flex:none">导入</button>
   </div>
-  <div class="mut" id="srcHint" style="margin-bottom:8px"></div>
+  <div class="mut" id="srcHint" style="margin-bottom:8px">正在读取规则列表…</div>
   <div id="ruleList"></div>
 
   <!-- 无障碍跳过：同一件事的另一种做法（规则一样，只是谁来点）。
@@ -599,6 +599,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
         <span class="apksw-lbl">无障碍</span>
       </label>
     </div>
+    <div class="mut" style="margin-top:6px">🛡️ 系统设置中的服务名：净网 · 开屏跳过（应用：净网跳过）</div>
     <div class="btns"><button class="sec sm" data-nc="1" id="bApkLog">查看点击记录</button></div>
     <pre id="apklog" hidden></pre>
   </div>
@@ -698,12 +699,12 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 
 </section>
 <section class="tab" id="tab-lists">
-<div class="card"><h2>白名单（永不拦截）</h2>
+<div class="card"><h2>白名单</h2>
   <div class="mut" style="margin-bottom:6px;line-height:1.6">
-    <b>这是什么：</b>写在这里的网址永远不会被拦，优先级最高（FCM 推送、应用商店这些关键域名模块已自带放行）。<br>
-    <b>什么时候用：</b>某个 App 图片裂了、登录转圈、收不到推送，把它的网址加进来。<br>
-    <b>怎么写：</b>每行一个域名；<code>example.com</code> 含所有子域，<code>*.example.com</code> 只含子域。<br>
-    <b>怎么找网址：</b>去「应用」页开「实时域名观察」，用一会目标 App，看反复出现的网址。<br>
+    <b>这是什么：</b>用于过滤普通域名规则；旧版强制拦截项可能优先于已有默认白名单，单纯保存已有条目不一定改变该状态。其他模块或 DNS 也可能拦截。<br>
+    <b>什么时候用：</b>确认某个域名被误拦后，可考虑放行；此操作影响所有应用。<br>
+    <b>怎么写：</b>每行一个域名；域名及通配形式可能同时放行其子域，具体结果需核查。<br>
+    <b>怎么找网址：</b>「实时域名观察」只能提供线索，重复出现不代表广告，也可能看不到已拦截或加密 DNS 请求。<br>
     <b>框里现在的内容哪来的：</b>首次安装时由模块自带的默认清单铺入（<code>rules/whitelist.default</code>，
     约 205 条，覆盖支付/推送/应用商店/网盘/政务等关键域名），之后只跟随你自己的编辑，
     升级不会覆盖，也不会被自动加回去。
@@ -713,9 +714,9 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 
 <div class="card"><h2>自定义黑名单</h2>
   <div class="mut" style="margin-bottom:6px;line-height:1.6">
-    <b>这是什么：</b>写在这里的域名<b>一定会被拦</b>，但让位给上面的白名单。<br>
+    <b>这是什么：</b>写在这里的域名会参与规则合并，仍可能被白名单过滤；实际是否拦截取决于挂载和 DNS。<br>
     <b>什么时候用：</b>发现广告域名不在任何规则源里，手动补一条。<br>
-    <b>怎么写：</b>每行一个域名，<code>example.com</code> 会把该域及子域全部指向 0.0.0.0。
+    <b>怎么写：</b>每行一个具体域名；hosts 规则是精确域名，不能保证自动覆盖所有子域。
   </div>
   <textarea id="bl" placeholder="每行一个域名，例如 ads.example.com"></textarea>
   <div class="btns"><button id="sBl">保存黑名单</button></div></div>
@@ -1669,9 +1670,9 @@ $('#bSuspend').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('临时暂停拦截 '+human+'？\n\n归属不明的挂载不会被卸载，此时暂停可能失败；也不能保证通过应用环境检测。'))return;
   const result=await execR(`${SH} suspend ${min}`,60000),r=(result.out||'').trim();
   await suspendStatus();await refresh();
-  if(result.code||r.indexOf('suspended')<0){toast('暂停未完成：可能存在无法确认归属的挂载，请检查状态','warn');return}
+  if(result.code||r.indexOf('suspended')<0){toast('暂停未完成，标记可能已更改；请核查挂载和跳过组件状态','warn');return}
   if(r.indexOf('warn=')>=0){toast('已记录暂停，但挂载没能卸掉，拦截仍在生效','warn');return}
-  toast('已暂停，'+human+'后自动恢复','ok')});
+  toast('已记录暂停，'+human+'后尝试恢复；实际挂载与无障碍状态请核查','warn')});
 async function genReport(share){
   const ph=$('#reportPath');
   if(ph)ph.textContent=share?'正在生成报告并调起分享…':'正在生成报告…';
@@ -2260,15 +2261,15 @@ async function skipStatus(){
   const k=kv(await exec(`${KS} status`));
   // 把「跳过一直是 0」的真实原因直接说清楚，别让用户猜
   const WHY={
-    'no-apps':'还没勾选要跳过的应用，先在上面选几个再点「保存」',
+    'no-apps':'手势兜底尚未选择应用；无障碍规则按规则包中的应用独立运行',
     'not-triggered':'已选应用但从没触发过：前台监听没起来，重启一次或检查是否被系统省电限制',
     'not-found':'能触发，但没在界面上找到「跳过」按钮；可尝试添加可见文字关键词。为防误触，不执行盲坐标规则',
     'working':'正常工作',
     'unknown':'状态未知，点「查看最近记录」看日志'
   };
-  let s=(k.daemon==='1'?'兜底运行中':'兜底未开启')
-    +' · 已选 '+(k.apps||0)+' 个应用'
-    +' · 已跳过 '+(k.skips||0)+' 次';
+  let s=(k.daemon==='1'?'手势兜底运行中':'手势兜底未开启')
+    +' · 兜底已选 '+(k.apps||0)+' 个应用'
+    +' · 兜底已跳过 '+(k.skips||0)+' 次';
   if(k.events==='0') s+=' · ⚠ 无法读取前台事件';
   if(k.ui==='0') s+=' · ⚠ 缺少 uiautomator';
   const w=WHY[k.why];
@@ -2279,12 +2280,18 @@ async function loadSkipRules(){ if(typeof rulesLoad==='function') await rulesLoa
 $('#sSkip').onclick=e=>busy(e.currentTarget,async()=>{
   if(!APP_SETS_READY){toast('应用列表仍在加载，请稍后重试','warn');return}
   const body=SKIP.size?[...SKIP].join('\n')+'\n':'';
-  // 开屏跳过与「应用排除」共用同一条 logcat 事件流（fgwatch），交给 guard 统一拉起
-  await exec(`echo '${b64(body)}' | base64 -d > ${DATA}/skip_apps.txt && sh ${MOD}/scripts/guard.sh ensure`);
-  // sync 是按 skip_apps.txt 过滤后写给 APK 的：改了应用选择必须重同步，
-  // 否则「先存规则、后勾应用」这个顺序会让 APK 一直拿到空规则。
-  try{await exec(`sh ${MOD}/scripts/skipapk.sh sync`)}catch(x){}
-  await sleep(600);await skipStatus();toast('已保存（'+SKIP.size+' 个应用）')});
+  const cmd=`umask 077; tmp=$(mktemp '${DATA}/.skip_apps.XXXXXXXXXX') || exit 1; trap 'rm -f "$tmp"' EXIT; printf '%s' '${b64(body)}' | base64 -d > "$tmp" || exit 1; target='${DATA}/skip_apps.txt'; if [ -L "$target" ] || { [ -e "$target" ] && [ ! -f "$target" ]; }; then exit 1; fi; mv -fT "$tmp" "$target"`;
+  if(cmd.length>100000){toast('应用名单过大，未保存；请缩小选择后重试','warn');return}
+  let saved;try{saved=await execR(cmd)}catch(x){toast('应用名单保存结果未知，请检查文件后再操作；未通知守护或同步','warn');return}
+  if(saved.code){toast('应用名单保存失败；未通知守护或同步，请检查文件','warn');return}
+  // 名单仅约束兜底；APK 规则使用规则自身的包名。
+  let guard='成功',sync='成功';
+  try{if((await execR(`sh ${MOD}/scripts/guard.sh ensure`)).code)guard='失败'}catch(x){guard='结果未知'}
+  try{if((await execR(`sh ${MOD}/scripts/skipapk.sh sync`)).code)sync='失败'}catch(x){sync='结果未知'}
+  if(guard!=='成功'||sync!=='成功')toast('应用名单已保存；守护请求'+guard+'，APK 规则同步'+sync+'，请核查','warn');
+  else toast('已保存（'+SKIP.size+' 个应用）；守护请求和 APK 规则同步已完成，无障碍运行状态请核查','ok');
+  try{await sleep(600);await skipStatus()}catch(x){}
+});
 // 规则集：来源二选一 + 每条独立开关/改名/删除
 const SR=`sh ${MOD}/scripts/skiprules.sh`;
 // 把转换出来的规则直接存成一条规则集（内容只落本地，界面不显示）
@@ -2338,14 +2345,23 @@ async function saveRuleSet(lines, src, name, applyNow){
 }
 let RULESET=[], CURSRC='';
 async function rulesLoad(){
-  let t='';
-  try{t=(await exec(`${SR} list`,20000))||''}catch(x){}
-  RULESET=String(t).split('\n').filter(Boolean).map(l=>{
-    const a=l.split('|');
-    return {id:a[0],name:a[1]||a[0],src:a[2]||'',on:a[3]==='1',n:Number(a[4]||0)};
-  });
-  try{CURSRC=(await exec(`${SR} src`,15000)).trim()}catch(x){CURSRC=''}
-  rulesRender();
+  try{
+    const list=await execR(`${SR} list`,20000);
+    if(list.code)throw new Error('list');
+    const rows=String(list.out||'').split('\n').filter(Boolean).map(l=>{
+      const a=l.split('|');
+      if(a.length!==5||!/^r\d+$/.test(a[0])||!['jtj','gkd'].includes(a[2])||!['0','1'].includes(a[3])||!/^\d+$/.test(a[4]))throw new Error('list format');
+      return {id:a[0],name:a[1]||a[0],src:a[2],on:a[3]==='1',n:Number(a[4])};
+    });
+    const source=await execR(`${SR} src`,15000);
+    if(source.code)throw new Error('source');
+    const src=String(source.out||'').trim();
+    if(!['','jtj','gkd'].includes(src))throw new Error('source format');
+    RULESET=rows;CURSRC=src;rulesRender();
+  }catch(x){
+    const hint=$('#srcHint');if(hint)hint.textContent='规则列表读取失败，请重新进入应用页重试。';
+    throw x;
+  }
 }
 function rulesRender(){
   const sb=$('#srcSwitch');
@@ -2763,24 +2779,28 @@ const APK=`sh ${MOD}/scripts/skipapk.sh`;
 async function apkRefresh(){
   const el=$('#apkStat'); if(!el)return;
   let k={};
-  try{k=kv(await exec(`${APK} status`,25000))}catch(x){ el.textContent='读取状态失败'; return }
+  try{const r=await execR(`${APK} status`,25000); if(r.code!==0)throw new Error('status'); k=kv(r.out||'')}catch(x){ k={} }
   const on=k.installed==='1', en=k.enabled==='1', cf=k.conflict==='1';
-  let t = on?'已安装':'未安装';
-  t += ' · ' + (en?'无障碍已开启':'无障碍未开启');
-  t += ' · 规则 '+(k.rules||0)+' 条';
+  const unknown=!['0','1'].includes(k.installed)||!['0','1'].includes(k.enabled);
+  let t = on?'已安装':(k.installed==='0'?'未安装':'安装状态未知');
+  t += ' · ' + (en?'无障碍已开启':(k.enabled==='0'?'无障碍未开启':'无障碍状态未知'));
+  t += ' · 规则 '+(/^\d+$/.test(k.rules||'')?k.rules:'未知')+' 条';
   if(Number(k.hits||0)>0) t += ' · 已点 '+k.hits+' 次';
-  if(k.moduleoff==='1') t += ' · 模块已暂停，APK 同时停手';
+  if(k.moduleoff==='1') t += ' · 检测到暂停标记，组件是否停手待确认';
   if(k.install_error==='1') t += '\n⚠ 最近一次组件安装失败；请点安装查看详情。';
   if(k.sync_error==='1') t += '\n⚠ 规则同步失败，请重试安装或同步。';
   if(cf) t += '\n⚠ 检测到同类无障碍应用，建议只启用一个';
+  const conflictUnknown=!['0','1'].includes(k.conflict);
+  if(conflictUnknown) t += '\n⚠ 无法确认是否存在同类无障碍应用，请手动检查。';
+  if(unknown) t += '\n⚠ 读取状态失败，请检查系统权限后重试。';
   el.textContent=t;
-  el.style.color = cf||k.install_error==='1'||k.sync_error==='1'?'var(--warn)':(en?'var(--ok)':'');
+  el.style.color = unknown||conflictUnknown||cf||k.install_error==='1'||k.sync_error==='1'?'var(--warn)':(en?'var(--ok)':'');
   // 同步开关：勾选态 = 已开启；未安装时禁用开关，避免点了报错
   const tg=$('#apkToggle');
   if(tg){
     tg.checked=en;
-    tg.disabled=!on;
-    const sw=$('#apkSw'); if(sw)sw.style.opacity=on?'1':'.5';
+    tg.disabled=!on||unknown;
+    const sw=$('#apkSw'); if(sw)sw.style.opacity=tg.disabled?'.5':'1';
   }
 }
 $('#apkInstall')&&($('#apkInstall').onclick=e=>busy(e.currentTarget,async()=>{
@@ -2802,12 +2822,14 @@ $('#apkInstall')&&($('#apkInstall').onclick=e=>busy(e.currentTarget,async()=>{
   }
   await apkRefresh();
 }));
-// 开关只引导用户进入系统设置；显示状态始终以系统实际状态为准。
-let apkSettingsPending=false, apkSettingsOpening=false;
+// 显示状态始终以系统实际状态为准。
+let apkSettingsOpening=false, apkReturnTimer=0;
 function apkSettingsReturn(){
-  if(!apkSettingsPending||document.visibilityState==='hidden')return;
-  apkSettingsPending=false;
-  apkRefresh();
+  if(document.visibilityState==='hidden'||apkSettingsOpening)return;
+  const tab=$('#tab-apps');
+  if(!tab||!tab.classList||!tab.classList.contains('active'))return;
+  clearTimeout(apkReturnTimer);
+  apkReturnTimer=setTimeout(()=>{apkRefresh().catch(()=>{})},250);
 }
 document.addEventListener('visibilitychange',apkSettingsReturn);
 window.addEventListener('focus',apkSettingsReturn);
@@ -2816,19 +2838,21 @@ $('#apkToggle')&&($('#apkToggle').addEventListener('change',async e=>{
   e.target.checked=!want;
   if(apkSettingsOpening)return;
   apkSettingsOpening=true;
+  e.target.disabled=true;
   try{
+    let conflict='';
     if(want){
-      const d=kv(await exec(`${APK} detect`,20000));
-      const conflict=d.conflict==='1'?'检测到同类无障碍应用。多个服务同时开启可能重复点击，建议只启用一个。\n\n':'';
-      if(!await ask(conflict+'开启无障碍服务？\n\n授权后，这个 APK 能读取屏幕上的文字、并替你点击。\n它只做一件事：匹配到「跳过」类按钮就点掉。不联网、不上传、不读输入框。\n\n将请求系统无障碍设置，请自己确认开启（模块不会偷偷打开）。'))return;
+      let conflictState='unknown';
+      try{const r=await execR(`${APK} detect`,20000); if(r.code===0){const d=kv(r.out||''); if(d.conflict==='0'||d.conflict==='1')conflictState=d.conflict}}catch(x){}
+      conflict=conflictState==='1'?'检测到同类无障碍应用。多个服务同时开启可能重复点击，建议只启用一个。\n\n':(conflictState==='unknown'?'无法确认是否存在同类无障碍应用，请手动检查；多个服务同时开启可能重复点击。\n\n':'');
     }
-    apkSettingsPending=true;
-    const r=await execR(`${APK} open-settings`,30000);
-    if(r.code){apkSettingsPending=false;toast('无法启动无障碍设置，请手动打开系统设置','bad')}
+    if(!await ask(conflict+(want?'开启':'关闭')+'无障碍服务？\n\n将直接修改系统无障碍授权。授权后服务可读取界面并代为点击。关闭仅移除此服务。\n\n会尽力保留其他服务，但其他应用同时修改时无法保证原子性，请操作后检查。'))return;
+    const r=await execR(`${APK} ${want?'enable':'disable'}`,30000);
+    if(r.code!==0||(r.out||'').trim()!==(want?'enabled':'disabled'))throw new Error('unconfirmed');
+    toast(want?'已写入无障碍授权，请确认服务正常运行':'已关闭该无障碍服务','ok');
   }catch(x){
-    apkSettingsPending=false;
-    toast('无法启动无障碍设置，请手动打开系统设置','bad');
-  }finally{apkSettingsOpening=false}
+    toast('操作失败或状态未确认，可能已部分更改。请前往系统无障碍设置检查「净网 · 开屏跳过」（应用「净网跳过」）','warn');
+  }finally{apkSettingsOpening=false; await apkRefresh()}
 }));
 $('#apkUninstall')&&($('#apkUninstall').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('卸载无障碍组件？\n\n会移除那个独立小 App。规则本身还在（存在本模块里），以后要用了再「安装组件」即可。'))return;
@@ -2842,8 +2866,6 @@ $('#bApkLog')&&($('#bApkLog').onclick=e=>busy(e.currentTarget,async()=>{
   p.textContent=t||'暂无记录（可能无障碍没被触发，或还没点过任何「跳过」）';
   p.scrollIntoView({block:'nearest'});
 }));
-if($('#apkStat'))setTimeout(apkRefresh,300);
-
 // ---- 开屏广告缓存锁定 ----
 async function splashStatus(){
   const k=kv(await exec(`${SP} status`));
@@ -3260,6 +3282,36 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
 
 (async()=>{
   try{await F.init()}catch(e){return}
+  // 应用页不应等待首页的绘制、状态或统计请求。
+  const APP_JOBS={
+    rules:()=>loadSkipRules(),apk:()=>apkRefresh(),mon:()=>monStatus().then(()=>loadCands()),skip:()=>skipStatus(),
+    splash:()=>splashStatus(),observe:()=>observeStatus().then(()=>loadObserve()),
+    sys:()=>sysStatus(),imp:()=>impStatus(),pl:()=>plStatus(),fw:()=>fwStatus(),exc:()=>loadPlExc()};
+  const AJ_DONE={},AJ_RUN={};
+  const runJob=k=>{
+    if(AJ_DONE[k]||AJ_RUN[k])return;AJ_RUN[k]=1;
+    let task;
+    try{task=APP_JOBS[k]()}catch(e){delete AJ_RUN[k];return}
+    Promise.resolve(task).then(()=>{AJ_DONE[k]=1},()=>{}).then(()=>{delete AJ_RUN[k]});
+  };
+  window.__tabHooks=window.__tabHooks||{};
+  let plistLoaded=false;
+  window.__tabHooks.apps=()=>{
+    runJob('rules');
+    loadApps();
+    (async()=>{
+      const keys=Object.keys(APP_JOBS);
+      for(let i=0;i<keys.length;i+=3){
+        keys.slice(i,i+3).forEach(runJob);
+        await sleep(200);
+      }
+    })();
+    if(plistLoaded)return;
+    plistLoaded=true;
+    (async()=>{try{await loadPathlock()}catch(e){plistLoaded=false}})();
+  };
+  // sessionStorage 的恢复发生在注册之前，只补当前应用页一次。
+  if(curTab==='apps'){try{window.__tabHooks.apps()}catch(e){}}
   // 只有「没有缓存、真的要从零读」时才显示浮条；
   // 有缓存的话第一帧就能把数字画出来，再挂个"正在读取"只会让人以为卡住（用户反馈）
   const _hasCache=(HOMEK&&HOMEK.rules!==undefined);
@@ -3346,41 +3398,6 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
   });
   // 白名单/黑名单：等进「名单」页再载（启动时又省 2 条命令）。
   // 保存前有 __listsLoaded 护栏，不会把没载入的空内容存进去（不会丢数据）。
-  // 应用页各项状态：启动后先在后台各拉一次；进页面时只补「还没成功的」，不重复起进程。
-  // （以前每次进应用页都把这 9 个状态命令重跑一遍，和应用列表抢 CPU，页面下方一片空白）
-  const APP_JOBS={
-    mon:()=>monStatus().then(()=>loadCands()),skip:()=>skipStatus().then(()=>loadSkipRules()).then(()=>apkRefresh()),
-    splash:()=>splashStatus(),observe:()=>observeStatus().then(()=>loadObserve()),
-    sys:()=>sysStatus(),imp:()=>impStatus(),pl:()=>plStatus(),fw:()=>fwStatus(),exc:()=>loadPlExc()};
-  const AJ_DONE={},AJ_RUN={};
-  const runJob=k=>{
-    if(AJ_DONE[k]||AJ_RUN[k])return;AJ_RUN[k]=1;
-    Promise.resolve().then(()=>APP_JOBS[k]()).then(()=>{AJ_DONE[k]=1},()=>{}).then(()=>{delete AJ_RUN[k]});
-  };
-  // 【关键】启动时不拉应用页的状态。
-  // 这些任务加起来约 11 条命令，每条都会阻塞 JS 线程几十~几百毫秒，
-  // 全在启动时跑就是「打开后好几秒点不动」（v2.5 没这么多功能，所以没这问题）。
-  // 现在只在真正切到「应用」页时才拉；用户停在首页时一条都不跑。
-  // 应用列表：折叠状态下不主动加载（省一条命令），展开时才拉。
-  // 但「排除的应用」卡的勾选数需要 APPS，所以有缓存时它仍能立刻显示。
-  // 延迟加载：第一次打开「应用」页时才调用耗时的包列表接口，首屏保持流畅
-  window.__tabHooks=window.__tabHooks||{};
-  let plistLoaded=false;
-  window.__tabHooks.apps=()=>{
-    loadApps();
-    // 切到应用页才拉这些状态（启动时不拉）。分批 3 个、间隔 200ms，
-    // 避免一次塞 9 条命令把队列占满、用户点卡片时没反应。
-    (async()=>{
-      const keys=Object.keys(APP_JOBS);
-      for(let i=0;i<keys.length;i+=3){
-        keys.slice(i,i+3).forEach(runJob);
-        await sleep(200);
-      }
-    })();
-    if(plistLoaded)return;
-    plistLoaded=true;
-    (async()=>{try{await loadPathlock()}catch(e){plistLoaded=false}})();
-  };
   window.__tabHooks.rules=()=>{loadSources().catch(()=>{})};
   window.__tabHooks.home=()=>{refresh().then(()=>loadStats()).catch(()=>{})};
   // 兜底：万一首屏那次没成功，进名单页时再补载一次
@@ -3408,7 +3425,7 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
   };
   // 启动时恢复的标签页发生在 __tabHooks 定义之前，那一跳的钩子没跑到。
   // 这里按当前页补一次（以前只补了 lists/apps，漏了 rules → 停在规则页时列表空白）。
-  if(curTab&&curTab!=='home'&&window.__tabHooks&&window.__tabHooks[curTab]){
+  if(curTab&&curTab!=='home'&&curTab!=='apps'&&window.__tabHooks&&window.__tabHooks[curTab]){
     try{window.__tabHooks[curTab]()}catch(e){}
   }
 
