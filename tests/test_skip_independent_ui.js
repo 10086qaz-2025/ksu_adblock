@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../webroot/index.html'),'utf8');
 const card=html.slice(html.indexOf('<div class="card" id="skipCard">'),html.indexOf('<div class="card" id="spCard">'));
-for(const text of ['开启独立控制后','这个总开关只管自动点击','旧配置需先确认一次','规则已启用只代表配置开启','另一个可选的辅助方案','默认关','重复点击','无障碍服务','安装组件','卸载组件','点击记录'])assert(card.includes(text),text);
+for(const text of ['开屏跳过总开关','说明这个开关的作用','另一个可选的辅助方案','默认关','重复点击','无障碍服务','安装组件','卸载组件','点击记录'])assert(card.includes(text),text);
 assert(card.includes('id="skipToggle"'),'开屏跳过总开关应改为单个开关');
 assert(!card.includes('id="skipEnable"')&&!card.includes('id="skipDisable"'),'不应再有开启/关闭两个文字按钮');
 const start=html.indexOf('const SKIP_CONTROL='),end=html.indexOf('async function skipStatus()',start);

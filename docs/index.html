@@ -385,18 +385,18 @@ footer a{color:var(--muted);text-decoration:underline}
   <h1 class="rise d1">规则拦截，谨慎共存</h1>
   <p class="sub rise d2">以 hosts 域名拦截为主的去广告模块，不接管 53 端口；还提供可选的开屏跳过、缓存锁定和后台监测。</p>
   <div class="badges rise d2">
-    <span class="badge">v3.9.128 测试版</span>
+    <span class="badge">v3.9.129 测试版</span>
     <span class="badge">可选后台功能</span>
     <span class="badge">离线可用</span>
     <span class="badge">3 MB</span>
     <span class="badge">76,758 条内置基线</span>
   </div>
   <div class="cta2 rise d3">
-    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.128-test.zip">下载安装包</a>
-    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.128-test/ksu_adblock-v3.9.128-test.zip">备用线路</a>
+    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.129-test.zip">下载安装包</a>
+    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.129-test/ksu_adblock-v3.9.129-test.zip">备用线路</a>
     <a class="btn ghost" href="#changes">版本更新</a>
   </div>
-  <p class="note">当前下载为 v3.9.128 测试版：遇到归属不明的挂载会拒绝自动操作，防火墙切换暂不可用；未经真机验证，请谨慎选择。</p>
+  <p class="note">当前下载为 v3.9.129 测试版：遇到归属不明的挂载会拒绝自动操作，防火墙切换暂不可用；未经真机验证，请谨慎选择。</p>
 </div>
 
 <div class="shots rise d3">
@@ -548,7 +548,7 @@ footer a{color:var(--muted);text-decoration:underline}
   <p class="lead">展示最近 5 个版本（含当前版）的更新记录和下载；更早版本仍保留在发布记录中。</p>
   <div id="verlist"></div>
   <p class="note" style="margin-top:20px">
-    最新版提供 <a href="./ksu_adblock-v3.9.128-test.zip.sha256">校验</a> 值，下载后建议核对。
+    最新版提供 <a href="./ksu_adblock-v3.9.129-test.zip.sha256">校验</a> 值，下载后建议核对。
     主下载按钮走 jsDelivr CDN，域名不含 github.com，不会被「GitHub 加速」类插件改写。
     更早的完整历史见 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。
   </p>
@@ -625,6 +625,7 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <script>
 const VERSIONS=[
+{v:`v3.9.129-test`,h:`<h4>交互修复与页面精简</h4><p>修复首页状态确认、确认弹窗后修复不执行；规则启用改开关并新增重命名；无障碍状态分行展示，反馈卡移至首页底部。</p><p>仍需真机验证。</p>`},
 {v:`v3.9.128-test`,h:`<h4>黑白背景层次</h4><p>深色背景增加柔和光晕和渐变分层，不再是纯黑；开屏开关与无障碍授权统一，品牌源下载失败后支持一键修复。</p><p>仍需真机验证。</p>`},
 {v:`v3.9.127-test`,h:`<h4>开屏开关统一与品牌源修复</h4><p>开屏跳过总开关与无障碍授权联动，去掉重复文字与独立无障碍开关；“按品牌”下载失败后可一键修复重试。</p><p>仍需真机验证。</p>`},
 {v:`v3.9.126-test`,h:`<h4>开屏跳过界面与主题优化</h4><p>开屏跳过改为单一总开关，无障碍服务独立成行，说明折叠，减少文字按钮堆叠。</p><p>黑白主题改为极淡纵向渐变背景与分层卡片，提升层次感。</p>`},

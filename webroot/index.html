@@ -432,7 +432,10 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
     background:var(--glass2);color:var(--tx)
   }
 }
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.128 测试版
+.ruleitem .sw{width:44px;height:26px}
+.ruleitem .sw i::before{width:20px;height:20px}
+.ruleitem .sw input:checked+i::before{transform:translateX(18px)}
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.129 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -488,21 +491,6 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
   <pre id="log" hidden></pre>
 </div>
 
-<div class="card" id="reportCard"><h2>遇到问题？一键反馈</h2>
-  <div class="mut" style="margin-bottom:6px;line-height:1.6">
-    点下面的按钮，会把<b>设备型号、系统版本、模块版本、规则数量和后台状态</b>生成文本文件，
-    存到手机 <code>Download</code> 目录。报告不包含规则网址、名单内容或原始日志，但仍可能含设备信息；<b>分享前请自行检查</b>。
-  </div>
-  <div class="btns"><button id="bShare">生成并分享</button><button class="sec" id="bReport">只生成文件</button></div>
-  <div class="mut" id="reportPath" style="margin-top:6px"></div>
-  <details class="note"><summary>ⓘ 报告里有什么</summary><div class="mut">
-    设备型号 / 系统版本 / 内核 / 管理器类型；模块版本与规则数量；hosts 是否挂载；
-    规则源的开关和下载条数；后台守护是否运行；更新失败数量和基本能力探测。<br>
-    规则网址、名单内容、原始日志与自检全文不收集；无法保证其他设备状态中没有敏感信息，分享前请检查。
-  </div></details>
-</div>
-
-
 <div class="card" id="statCard"><h2>拦截统计</h2>
   <div class="kpi"><div><div class="big" id="stTotal">–</div><div class="mut">本地连接计数（参考）</div></div>
     <div style="text-align:right"><div class="mid" id="stToday">–</div><div class="mut">今日</div></div>
@@ -531,6 +519,21 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
   <b>系统广告</b>：按手机品牌启用对应的系统广告/推送规则，与其他组合叠加。<br>
   ⚠ 局限：应用自家服务器下发的开屏、信息流广告与内容共用接口，无法靠域名拦截。</div></details></div>
 
+
+
+<div class="card" id="reportCard"><h2>遇到问题？一键反馈</h2>
+  <div class="mut" style="margin-bottom:6px;line-height:1.6">
+    点下面的按钮，会把<b>设备型号、系统版本、模块版本、规则数量和后台状态</b>生成文本文件，
+    存到手机 <code>Download</code> 目录。报告不包含规则网址、名单内容或原始日志，但仍可能含设备信息；<b>分享前请自行检查</b>。
+  </div>
+  <div class="btns"><button id="bShare">生成并分享</button><button class="sec" id="bReport">只生成文件</button></div>
+  <div class="mut" id="reportPath" style="margin-top:6px"></div>
+  <details class="note"><summary>ⓘ 报告里有什么</summary><div class="mut">
+    设备型号 / 系统版本 / 内核 / 管理器类型；模块版本与规则数量；hosts 是否挂载；
+    规则源的开关和下载条数；后台守护是否运行；更新失败数量和基本能力探测。<br>
+    规则网址、名单内容、原始日志与自检全文不收集；无法保证其他设备状态中没有敏感信息，分享前请检查。
+  </div></details>
+</div>
 
 </section>
 <section class="tab" id="tab-rules">
@@ -590,21 +593,18 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 
 
 <div class="card" id="skipCard"><h2>开屏广告跳过</h2>
-  <div class="row" style="border-top:0;padding-top:2px">
-    <div style="min-width:0">
+  <div class="row" style="border-top:0;padding-top:2px;align-items:flex-start">
+    <div style="min-width:0;flex:1">
       <div style="font-weight:650;font-size:var(--fs-lg)">开屏跳过总开关</div>
       <div class="mut" id="skipControlStatus" aria-live="polite" style="font-size:var(--fs-sm)">读取中…</div>
     </div>
-    <label class="sw" title="开屏跳过总开关">
-      <input type="checkbox" id="skipToggle" data-nc="1"><i></i>
-    </label>
-  </div>
-  <details class="note"><summary>ⓘ 这个开关管什么</summary>
-    <div class="mut" style="line-height:1.7">
-      开屏跳过用李跳跳规则，由无障碍组件按规则点击；规则已启用只代表配置开启，不代表服务已生效，系统无障碍授权需自行管理。<br>
-      开启独立控制后，首页开关和临时暂停只管域名；这个总开关只管自动点击，不影响 hosts。旧配置需先确认一次。
+    <div style="display:flex;align-items:center;gap:8px;flex:none">
+      <button class="sec sm" data-nc="1" id="skipHelpBtn" title="说明这个开关的作用">ⓘ</button>
+      <label class="sw" title="开屏跳过总开关">
+        <input type="checkbox" id="skipToggle" data-nc="1"><i></i>
+      </label>
     </div>
-  </details>
+  </div>
 
   <!-- 固定来源；旧配置可显式切换，不删除历史规则。 -->
   <div class="row" style="align-items:center;gap:10px;margin-bottom:2px">
@@ -760,7 +760,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 </nav>
 <div id="busybar">处理中，请稍等…</div>
 <div id="toast"></div>
-<div id="modal"><div class="box"><div id="mmsg" style="margin-bottom:6px"></div>
+<div id="modal" role="dialog" aria-modal="true"><div class="box"><div id="mmsg" style="margin-bottom:6px"></div>
   <div class="btns"><button class="sec" id="mcancel" style="display:none">取消</button><button class="sec" id="mno">取消</button><button id="mok">确定</button></div></div></div>
 
 <script>
@@ -981,7 +981,8 @@ const PWS=`sh ${MOD}/scripts/power.sh`;
 const b64=s=>btoa(unescape(encodeURIComponent(s)));
 function ask(m){return new Promise(r=>{
   __pauseBusy();                       // 先撤掉「处理中」浮条和按钮转圈
-  $('#mmsg').textContent=m;$('#modal').classList.add('show');
+  const box=$('#mmsg');
+  box.textContent=m;$('#modal').classList.add('show');
   const done=v=>{
     $('#modal').classList.remove('show');$('#mcancel').style.display='none';
     $('#mok').onclick=$('#mno').onclick=null;
@@ -1160,9 +1161,9 @@ async function refresh(){
   if(F.auto&&$('#tAuto'))$('#tAuto').checked=k.auto==='1';
   $('#upd').textContent='上次更新：'+(k.updated==='never'||!k.updated?'从未':k.updated);
   const live=Number(k.live||0);
-  const active=(k.enabled==='1'&&live>0&&k.hosts_match==='1');
+  const active=(k.enabled==='1'&&live>0&&k.hosts_match==='1'&&k.mounted==='1');
   const paused=k.paused==='1';
-  $('#pill').textContent=k.enabled==='0'?'已关闭':k.enabled!=='1'?'状态待确认':paused?'暂停状态待确认':active?'规则内容一致':'状态待确认';
+  $('#pill').textContent=k.enabled==='0'?'已关闭':k.enabled!=='1'?'状态待确认':paused?'暂停状态待确认':active?'已生效·规则一致':'状态待确认';
   $('#pill').className='pill '+(active?'on':'off');
   const w=$('#warn');
   if(paused){
@@ -1170,7 +1171,7 @@ async function refresh(){
     w.textContent='暂停标记已设置；实际挂载与拦截状态尚需确认。';
     w.style.display='block';
   }else{
-    const needMount=(k.enabled==='1'&&Number(k.rules)>0&&!(k.mounted==='1'||k.active==='1'));
+    const needMount=(k.enabled==='1'&&Number(k.rules)>0&&k.mounted!=='1');
     w.textContent=F.warn;w.style.display=needMount?'block':'none';
   }
   // 顺便检查有没有别的模块也在改 hosts（同时启用会互相覆盖），只在首页提示一次
@@ -2330,9 +2331,9 @@ $('#skipToggle')&&($('#skipToggle').addEventListener('change',async e=>{
   e.target.checked=!want;
   await busy(e.target,()=>changeSkipControl(want?'enable':'disable'));
 }));
+$('#skipHelpBtn')&&$('#skipHelpBtn').addEventListener('click',()=>ask('开屏跳过用李跳跳规则由无障碍组件点击。规则已启用只代表配置开启，不代表服务已生效，系统无障碍授权需自行管理。开启总开关会同时启用/关闭本模块的无障碍授权；首页开关和临时暂停只管域名，不影响这里。旧配置需先确认一次切换。'));
 async function skipStatus(){
-  const k=kv(await exec(`${KS} status`));
-  return k;
+  return kv(await exec(`${KS} status`));
 }
 async function loadSkipRules(){ if(typeof rulesLoad==='function') await rulesLoad(); }
 $('#sSkip').onclick=e=>busy(e.currentTarget,async()=>{
@@ -2446,11 +2447,17 @@ function rulesRender(){
   if(!visible.length){box.innerHTML='';return}
   box.innerHTML=visible.map(r=>{
     const cls = r.on?'ruleitem':'ruleitem off';
+    const renamed = r.src==='gkd'
+      ? '<span>'+esc(r.name)+'</span>'
+      : '<span class="rname" data-rid="'+r.id+'" title="点一下改名">'+esc(r.name)+'</span>';
+    const enabled = r.src==='gkd'
+      ? (r.on?'':'<span class="mut">已关闭</span>')
+      : '<label class="sw" title="启用这条规则"><input type="checkbox" data-nc="1" data-act="toggle" data-rid="'+r.id+'" '+(r.on?'checked':'')+'><i></i></label>';
     return '<div class="'+cls+'" data-rid="'+r.id+'">'+
-      '<div class="rn">'+(r.src==='gkd'?'<span>'+esc(r.name)+'</span>':'<span class="rname" data-rid="'+r.id+'" title="点一下改名">'+esc(r.name)+'</span>')+
-      '<span class="racts">'+
-        (r.src==='gkd'&&!r.on?'<span class="mut">已关闭</span>':'<button class="sec" data-nc="1" data-act="toggle" data-rid="'+r.id+'" data-on="'+(r.on?1:0)+'">'+(r.on?'已启用':'已关闭')+'</button>')+
-        '<button class="sec" data-nc="1" data-act="del" data-rid="'+r.id+'">删除</button>'+
+      '<div class="rn">'+renamed+
+      '<span class="racts">'+enabled+
+        '<button class="sec sm" data-nc="1" data-act="rename" data-rid="'+r.id+'" title="重命名">重命名</button>'+
+        '<button class="sec sm" data-nc="1" data-act="del" data-rid="'+r.id+'">删除</button>'+
       '</span></div>'+
       (r.src==='gkd'?'<div class="rmeta">历史规则（仅可停用或删除）</div>':'')+
     '</div>';
@@ -2522,6 +2529,18 @@ function ddAutoFlip(dd){
   };
 })();
 // 列表里的开关 / 删除
+$('#ruleList').addEventListener('change',async ev=>{
+  const i=ev.target;if(!i||!i.dataset||i.dataset.act!=='toggle')return;
+  const id=i.dataset.rid,item=RULESET.find(r=>r.id===id);
+  if(item&&item.src==='gkd'){i.checked=!i.checked;toast('历史规则不能重新启用','warn');return}
+  i.disabled=true;
+  const want=i.checked?1:0;
+  try{
+    const r=await execR(`${SR} toggle ${id} ${want}`,30000);
+    await rulesLoad();await skipStatus();await apkRefresh();
+    toast(r.code?'切换失败，请检查规则状态':(want?'已启用':'已停用'),r.code?'bad':'ok');
+  }finally{i.disabled=false}
+});
 $('#ruleList').addEventListener('click',async ev=>{
   const t=ev.target;
   const rn=t.closest('.rname');
@@ -2537,6 +2556,16 @@ $('#ruleList').addEventListener('click',async ev=>{
   const b=t.closest('button[data-act]');
   if(!b)return;
   const id=b.dataset.rid;
+  if(b.dataset.act==='rename'){
+    const item=RULESET.find(r=>r.id===id);
+    const cur=item?item.name:'';
+    const nv=await askText('给这条规则改个名字',cur);
+    if(nv===null)return;
+    const r=(await exec(`${SR} rename ${id} 'b64:${b64(nv)}'`,20000)).trim();
+    if(r.indexOf('ok')>=0){await rulesLoad();toast('已改名','ok')}
+    else toast('改名失败','bad');
+    return;
+  }
   const item=RULESET.find(r=>r.id===id);
   if(b.dataset.act==='toggle'){
     if(item&&item.src==='gkd'&&b.dataset.on!=='1'){toast('历史规则不能重新启用','warn');return}
@@ -2842,13 +2871,12 @@ async function apkRefresh(){
   const unknown=!['0','1'].includes(k.installed)||!['0','1'].includes(k.enabled);
   let t = on?'已安装':(k.installed==='0'?'未安装':'安装状态未知');
   t += ' · ' + (en?'无障碍已开启':(k.enabled==='0'?'无障碍未开启':'无障碍状态未知'));
-  if(Number(k.hits||0)>0) t += ' · 已点 '+k.hits+' 次';
-  if(k.moduleoff==='1') t += ' · 检测到暂停标记，组件是否停手待确认';
+  if(Number(k.hits||0)>0) t += '\n已点 '+k.hits+' 次';
+  if(k.moduleoff==='1') t += '\n检测到模块暂停标记，组件是否停用待确认';
   if(k.install_error==='1') t += '\n⚠ 最近一次组件安装失败；请点安装查看详情。';
   if(k.sync_error==='1') t += '\n⚠ 规则同步失败，请重试安装或同步。';
-  if(cf) t += '\n⚠ 检测到同类无障碍应用，建议只启用一个';
   const conflictUnknown=!['0','1'].includes(k.conflict);
-  if(conflictUnknown) t += '\n⚠ 无法确认是否存在同类无障碍应用，请手动检查。';
+  t += '\n' + (cf?'⚠ 检测到同类无障碍应用，建议只启用一个':conflictUnknown?'⚠ 无法确认是否存在同类无障碍应用，请手动检查。':'同类无障碍应用检查：未发现冲突');
   if(unknown) t += '\n⚠ 读取状态失败，请检查系统权限后重试。';
   el.textContent=t;
   el.style.color = unknown||conflictUnknown||cf||k.install_error==='1'||k.sync_error==='1'?'var(--warn)':(en?'var(--ok)':'');
@@ -3450,8 +3478,8 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
   });
   // 白名单/黑名单：等进「名单」页再载（启动时又省 2 条命令）。
   // 保存前有 __listsLoaded 护栏，不会把没载入的空内容存进去（不会丢数据）。
-  window.__tabHooks.rules=()=>{loadSources().catch(()=>{})};
-  window.__tabHooks.home=()=>{refresh().then(()=>loadStats()).catch(()=>{})};
+  window.__tabHooks.rules=()=>{if(!window.__rulesLoaded){loadSources().then(()=>{window.__rulesLoaded=true}).catch(()=>{})}};
+  window.__tabHooks.home=()=>{const now=Date.now();if(window.__homeFresh&&now-(window.__homeFreshAt||0)<15000)return;window.__homeFreshAt=now;refresh().then(()=>{window.__homeFresh=1;return loadStats()}).catch(()=>{})};
   // 兜底：万一首屏那次没成功，进名单页时再补载一次
   window.__tabHooks.lists=()=>{
     if((window.__wlLoaded&&window.__blLoaded)||window.__listsLoading)return;
