@@ -165,13 +165,58 @@ mount_watchdog() {
 
 auto_update() {
   [ -f "$DATA/auto_update" ] || return 0
-  [ "${P_UPD:-1}" = 0 ] && return 0                       # 省电档位允许关闭自动更新
-  now=$(date +%s); last=$(cat "$DATA/last_auto_ts" 2>/dev/null)
-  if [ -z "$last" ]; then echo "$now" > "$DATA/last_auto_ts"; return 0; fi
-  if [ $((now - last)) -ge $((${P_UPD:-1} * 86400)) ]; then
-    glog "自动更新规则（每 ${P_UPD:-1} 天）"
-    sh "$MODDIR/scripts/spawn.sh" /dev/null env ADB_UPDATE_LOG=1 ADB_AUTO_UPDATE=1 sh "$MODDIR/scripts/adblock.sh" update >/dev/null 2>&1
+  _au_period=${P_UPD:-1}
+  case "$_au_period" in *[!0-9]*|'') glog '自动更新间隔无效，未启动'; return 1 ;; esac
+  [ "${#_au_period}" -le 10 ] || { glog '自动更新间隔无效，未启动'; return 1; }
+  while [ "${_au_period#0}" != "$_au_period" ] && [ "$_au_period" != 0 ]; do _au_period=${_au_period#0}; done
+  [ "$_au_period" = 0 ] && return 0                       # 省电档位允许关闭自动更新
+  [ "$_au_period" -le 30 ] || { glog '自动更新间隔无效，未启动'; return 1; }
+  _au_boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+  case "$_au_boot" in ''|*[!A-Fa-f0-9-]*) _au_boot=unknown ;; esac
+  _au_lock=$DATA/auto-attempt.lock.$_au_boot
+  # 并发守护仅允许一个预约；不清理不明所有者的遗留目录。
+  (umask 077; mkdir "$_au_lock") 2>/dev/null || { glog '自动更新预约锁被占用或状态未知，未启动'; return 1; }
+  _au_rc=0
+  _au_now=$(date +%s 2>/dev/null)
+  _au_last=$(cat "$DATA/last_auto_ts" 2>/dev/null)
+  _au_attempt=$(cat "$DATA/last_auto_attempt" 2>/dev/null)
+  _au_start=
+  [ -n "$_au_last" ] || _au_start=$(cat "$DATA/auto_start_ts" 2>/dev/null)
+  case "$_au_now" in ''|*[!0-9]*) _au_rc=1 ;; esac
+  case "${_au_last:-0}" in *[!0-9]*) _au_rc=1 ;; esac
+  case "${_au_attempt:-0}" in *[!0-9]*) _au_rc=1 ;; esac
+  case "${_au_start:-0}" in *[!0-9]*) _au_rc=1 ;; esac
+  case "$_au_now:$_au_last:$_au_attempt" in 0[0-9]*:*:*|*:0[0-9]*:*|*:*:0[0-9]*) _au_rc=1 ;; esac
+  case "$_au_start" in 0[0-9]*) _au_rc=1 ;; esac
+  [ "${#_au_now}" -le 10 ] && [ "${#_au_last}" -le 10 ] && [ "${#_au_attempt}" -le 10 ] && [ "${#_au_start}" -le 10 ] || _au_rc=1
+  if [ "$_au_rc" = 0 ] && ! awk -v n="$_au_now" -v l="${_au_last:-0}" -v a="${_au_attempt:-0}" -v s="${_au_start:-0}" 'BEGIN{exit !(n<=2147483647 && l<=2147483647 && a<=2147483647 && s<=2147483647)}'; then _au_rc=1; fi
+  if { [ -e "$DATA/last_auto_ts" ] || [ -L "$DATA/last_auto_ts" ]; } && [ -z "$_au_last" ]; then _au_rc=1; fi
+  if { [ -e "$DATA/last_auto_attempt" ] || [ -L "$DATA/last_auto_attempt" ]; } && [ -z "$_au_attempt" ]; then _au_rc=1; fi
+  if [ -z "$_au_last" ] && { [ -e "$DATA/auto_start_ts" ] || [ -L "$DATA/auto_start_ts" ]; } && [ -z "$_au_start" ]; then _au_rc=1; fi
+  auto_store() {
+    [ ! -d "$1" ] && [ ! -L "$1" ] || return 1
+    _au_tmp=$(mktemp "$DATA/.auto-time.XXXXXXXX") || return 1
+    if printf '%s\n' "$2" > "$_au_tmp" && mv -fT "$_au_tmp" "$1"; then return 0; fi
+    rm -f "$_au_tmp"; return 1
+  }
+  if [ "$_au_rc" = 0 ]; then
+    if [ -z "$_au_last" ] && [ -z "$_au_start" ]; then
+      auto_store "$DATA/auto_start_ts" "$_au_now" || _au_rc=1
+    else
+      _au_base=${_au_last:-$_au_start}
+      if [ "$_au_now" -ge "$_au_base" ] && [ $((_au_now - _au_base)) -ge $((_au_period * 86400)) ]; then
+      # 下载任务可能失败、锁忙或无法启动；失败后至少等待一小时再尝试。
+      if [ -e "$DATA/update.lock" ] || [ -L "$DATA/update.lock" ]; then :
+      elif [ -n "$_au_attempt" ] && { [ "$_au_now" -lt "$_au_attempt" ] || [ $((_au_now - _au_attempt)) -lt 3600 ]; }; then :
+      elif auto_store "$DATA/last_auto_attempt" "$_au_now"; then
+        glog "请求自动更新规则（每 $_au_period 天；失败至少一小时后重试）"
+        sh "$MODDIR/scripts/spawn.sh" /dev/null env ADB_UPDATE_LOG=1 ADB_AUTO_UPDATE=1 sh "$MODDIR/scripts/adblock.sh" update >/dev/null 2>&1 || _au_rc=1
+      else _au_rc=1; fi
+      fi
+    fi
   fi
+  rmdir "$_au_lock" 2>/dev/null || { glog '自动更新预约锁未清除，请人工核查'; _au_rc=1; }
+  [ "$_au_rc" = 0 ] || { glog '自动更新未启动或状态未知'; return 1; }
 }
 
 status_lines() {

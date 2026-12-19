@@ -391,7 +391,7 @@ footer a{color:var(--muted);text-decoration:underline}
   <p class="sub rise d2">以 hosts 域名拦截为主的去广告模块，不接管 53 端口；还提供可选的开屏跳过、缓存锁定和后台监测。</p>
   <div class="badges rise d2">
     <span class="badge">v3.9.108 正式版</span>
-    <span class="badge">v3.9.120 测试版</span>
+    <span class="badge">v3.9.121 测试版</span>
     <span class="badge">可选后台功能</span>
     <span class="badge">离线可用</span>
     <span class="badge">3 MB</span>
@@ -400,10 +400,10 @@ footer a{color:var(--muted);text-decoration:underline}
   <div class="cta2 rise d3">
     <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.108.zip">下载安装包</a>
     <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.108/ksu_adblock-v3.9.108.zip">备用线路</a>
-    <a class="btn ghost" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.120-test.zip">下载测试版</a>
+    <a class="btn ghost" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.121-test.zip">下载测试版</a>
     <a class="btn ghost" href="#changes">版本与下载</a>
   </div>
-  <p class="note">正式版 v3.9.108 尚不含最新共存保护。v3.9.120 测试版遇到归属不明的挂载会拒绝自动操作，防火墙切换暂不可用；未经真机验证，请谨慎选择。</p>
+  <p class="note">正式版 v3.9.108 尚不含最新共存保护。v3.9.121 测试版遇到归属不明的挂载会拒绝自动操作，防火墙切换暂不可用；未经真机验证，请谨慎选择。</p>
 </div>
 
 <div class="shots rise d3">
@@ -555,7 +555,7 @@ footer a{color:var(--muted);text-decoration:underline}
   <p class="lead">展示最近 5 个版本（含当前版），按原方式展开下载；更早版本仍保留在发布记录中。</p>
   <div id="verlist"></div>
   <p class="note" style="margin-top:20px">
-    每个版本都同时提供 <a href="./ksu_adblock-v3.9.120-test.zip.sha256">校验</a> 值，下载后建议核对。
+    每个版本都同时提供 <a href="./ksu_adblock-v3.9.121-test.zip.sha256">校验</a> 值，下载后建议核对。
     主下载按钮走 jsDelivr Gcore 节点，域名不含 github.com，不会被「GitHub 加速」类插件改写。
     更早的完整历史见 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。
   </p>
@@ -632,11 +632,11 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <script>
 const VERSIONS=[
+{v:`v3.9.121-test`,h:`<h4>自动更新失败退避</h4><p>自动更新失败后至少间隔一小时再尝试，避免每次守护循环都联网；单独记录尝试时间，不将首次调度记作成功。</p><p>异常锁会保留并可能阻止本次开机周期继续调度；真实 Android 后台行为仍需验证。</p>`},
 {v:`v3.9.120-test`,h:`<h4>名单、测速和自愈保护</h4><p>名单读取失败不再当成空值保存，黑名单先写临时文件；白名单多文件事务仍未解决，操作前请备份。</p><p>线路测速不再删除固定目录；自愈失败不再报告挂载成功。进程身份、重试及真实 Android 兼容性仍待验证。</p>`},
 {v:`v3.9.119-test`,h:`<h4>来源导入和后台保护</h4><p>扫描失败、来源消失或结果异常时保留已导入规则；保护自定义源清单和缓存，失败不再误报生效。</p><p>省电配置原子保存，后台通知增加身份核验；真实 Android 兼容性和剩余进程竞态尚待验证。</p>`},
 {v:`v3.9.118-test`,h:`<h4>自检与路径锁提示</h4><p>自检不再将文件抽样或其他模块的防火墙规则误称为实际拦截；能力探针使用独立临时目录，避免覆盖已有文件。</p><p>旧路径锁可能影响被替换对象，操作前明确提示；未冻结已有功能，也未证明旧记录安全。请先备份核查。</p>`},
 {v:`v3.9.117-test`,h:`<h4>统计错误处理</h4><p>计数后端读取失败时不再按零值更新；重置前检查计数和启动标识，避免失败时误清历史，并修正界面失败提示。</p><p>多进程并发、异常中断和真实设备上的计数准确性仍未彻底验证；挂载与防火墙保护限制保持不变。</p>`},
-{v:`v3.9.116-test`,h:`<h4>功能逐项审计与共存保护</h4><p>防止未知 hosts 挂载被自动卸载；防火墙切换暂时冻结并保留既有规则。遇到归属未知时，暂停、关闭或更新可能无法生效。</p><p>反馈报告不再包含原始日志和规则网址；改善暂停、扫描清理及状态提示。隔离测试通过，仍需真机核验。</p>`},
 ];
 (function(){
   var box = document.getElementById('verlist');
