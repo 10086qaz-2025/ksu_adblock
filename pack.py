@@ -24,6 +24,12 @@ def read_version():
     raise SystemExit('module.prop 缺少 version=')
 
 
+def release_id(version):
+    """Keep published asset names stable while showing the test label in Chinese."""
+    suffix = ' 测试版'
+    return version[:-len(suffix)] + '-test' if version.endswith(suffix) else version
+
+
 def collect():
     files = []
     for root, dirs, names in os.walk(BASE):
@@ -117,7 +123,7 @@ def main():
         import shutil
         ddir = os.path.join(BASE, args.docsdir) if not os.path.isabs(args.docsdir) else args.docsdir
         os.makedirs(ddir, exist_ok=True)
-        en_name = f'ksu_adblock-{ver}.zip'
+        en_name = f'ksu_adblock-{release_id(ver)}.zip'
         dst = os.path.join(ddir, en_name)
         shutil.copyfile(out, dst)
         with open(dst + '.sha256', 'w', encoding='utf-8') as fp:

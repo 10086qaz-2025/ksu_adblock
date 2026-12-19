@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff">
 <title>净网 · 去广告 — KernelSU / Magisk / APatch 通用去广告模块</title>
-<meta name="description" content="纯 hosts 方案的去广告模块：域名拦截、开屏跳过、缓存锁定、系统监控屏蔽、组件上传拦截。不装 VPN、不占 53 端口、零常驻服务。">
+<meta name="description" content="以 hosts 域名拦截为主，提供可选开屏跳过、缓存锁定和后台监测；不接管 53 端口。">
 <style>
 :root{
   color-scheme:light dark;
@@ -388,17 +388,17 @@ footer a{color:var(--muted);text-decoration:underline}
 <div class="hero">
   <div class="eyebrow rise">KernelSU · Magisk · APatch</div>
   <h1 class="rise d1">装好就拦，随时可关</h1>
-  <p class="sub rise d2">纯 hosts 方案的去广告模块。不装 VPN、不占 53 端口、不跑常驻服务，改的只是系统里那个 hosts 文件。</p>
+  <p class="sub rise d2">以 hosts 域名拦截为主的去广告模块，不接管 53 端口；还提供可选的开屏跳过、缓存锁定和后台监测。</p>
   <div class="badges rise d2">
-    <span class="badge">v3.9.114-test 测试版</span>
-    <span class="badge">零常驻服务</span>
+    <span class="badge">v3.9.115 测试版</span>
+    <span class="badge">可选后台功能</span>
     <span class="badge">离线可用</span>
     <span class="badge">3 MB</span>
-    <span class="badge">76,761 条内置规则</span>
+    <span class="badge">76,758 条内置基线</span>
   </div>
   <div class="cta2 rise d3">
-    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.114-test.zip">下载测试版</a>
-    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.114-test/ksu_adblock-v3.9.114-test.zip">备用线路</a>
+    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.115-test.zip">下载测试版</a>
+    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.115-test/ksu_adblock-v3.9.115-test.zip">备用线路</a>
     <a class="btn ghost" href="#changes">版本与下载</a>
   </div>
 </div>
@@ -512,10 +512,10 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <section>
   <div class="nums">
-    <div class="num"><b data-count="76761">76,761</b><span>内置基线规则</span></div>
+    <div class="num"><b data-count="76758">76,758</b><span>内置基线规则</span></div>
     <div class="num"><b data-count="28">28</b><span>可选规则源</span></div>
     <div class="num"><b data-count="3558">3,558</b><span>广告缓存路径</span></div>
-    <div class="num"><b data-count="0">0</b><span>第三方二进制</span></div>
+    <div class="num"><b>按需</b><span>后台监测</span></div>
   </div>
 </section>
 
@@ -534,25 +534,25 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <section>
   <h2>为什么选它</h2>
-  <p class="lead">和「塞一整个 DNS 服务进去」的路线不同，这个模块只做一件事：改 hosts。</p>
+  <p class="lead">与本地 DNS 服务路线不同，本模块以 hosts 为主，另有可选辅助功能。</p>
   <table>
     <tr><th>项目</th><th>本模块</th><th>常见本地 DNS 方案</th></tr>
     <tr><td>包大小</td><td class="ok">3 MB</td><td>15–20 MB</td></tr>
-    <tr><td>第三方二进制</td><td class="ok">0</td><td>数十 MB（DNS 引擎）</td></tr>
-    <tr><td>常驻服务 / 端口</td><td class="ok">无</td><td>需占 53 或本机端口</td></tr>
+    <tr><td>附带组件</td><td>含辅助二进制与可选无障碍 APK</td><td>依具体方案而定</td></tr>
+    <tr><td>后台 / 端口</td><td>有后台守护，不接管 53 端口</td><td>通常使用本机 DNS 端口</td></tr>
     <tr><td>离线可用</td><td class="ok">内置 7.6 万条</td><td>多数需先联网拉规则</td></tr>
     <tr><td>与 VPN 共存</td><td class="ok">不改路由和 DNS，不抢 53</td><td>抢 53 端口，需专门避让</td></tr>
-    <tr><td>卸载残留</td><td class="ok">自动还原挂载与锁定</td><td>视实现而定</td></tr>
+    <tr><td>卸载恢复</td><td>尝试恢复；无法确认时保留记录</td><td>视实现而定</td></tr>
   </table>
   <p class="note" style="margin-top:18px">代价：hosts 方案对「同域广告」「自有 API 广告」「加密 DNS」无效。<a href="#faq">见下方限制</a>。</p>
 </section>
 
 <section id="changes">
   <h2>版本更新与下载</h2>
-  <p class="lead">每个版本改了什么、要下哪个包，都在一起。倒序排列，最新的在最上面；要退回旧版，展开对应版本直接下载即可。</p>
+  <p class="lead">展示最近 5 个版本（含当前版），按原方式展开下载；更早版本仍保留在发布记录中。</p>
   <div id="verlist"></div>
   <p class="note" style="margin-top:20px">
-    每个版本都同时提供 <a href="./ksu_adblock-v3.9.114-test.zip.sha256">校验</a> 值，下载后建议核对。
+    每个版本都同时提供 <a href="./ksu_adblock-v3.9.115-test.zip.sha256">校验</a> 值，下载后建议核对。
     主下载按钮走 jsDelivr Gcore 节点，域名不含 github.com，不会被「GitHub 加速」类插件改写。
     更早的完整历史见 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。
   </p>
@@ -566,19 +566,19 @@ footer a{color:var(--muted);text-decoration:underline}
     <div class="step"><div><b>打开 WebUI</b><p>KernelSU / APatch 从管理器直接打开；Magisk 需兼容 <code>ksu.exec</code> 的 WebUI 宿主。</p></div></div>
     <div class="step"><div><b>拉规则 + 自检</b><p>点「下载最新规则」等日志出现 <code>DONE</code>，再点「一键自检」确认 9 项全绿。</p></div></div>
   </div>
-  <p class="note" style="margin-top:18px">首次安装只有内置 191 条基础规则。拉完规则约 17 万条。升级会触发一次后台重建，<b>重启后等几十秒</b>规则数才稳定，属正常现象。</p>
+  <p class="note" style="margin-top:18px">首次启用的基础规则约 190 条；启用和下载更多规则源后，数量随选择变化。升级后若安排后台重建，需等待完成。</p>
 </section>
 
 <section>
   <h2>安全设计</h2>
-  <p class="lead">去广告模块最怕两件事：装不上 App、卸载留垃圾。这两条都做了硬约束。</p>
+  <p class="lead">尽量降低误拦截和恢复风险；不同设备和其他模块仍可能产生冲突。</p>
   <div class="grid c2">
-    <div class="card"><h3>安装校验域名永不拦截</h3><p>9 个应用安装校验域名最后统一剔除，不管哪个规则源出错都不会导致装不上 APK。</p></div>
-    <div class="card"><h3>双层白名单</h3><p>你手动加的 + 模块自带 205 条（FCM 推送 / 支付 / 应用商店）。改动先确认，不静默改。</p></div>
+    <div class="card"><h3>安装校验域名保护</h3><p>构建时保护已知安装校验域名，但其他模块、网络设置或未知域名仍可能影响安装。</p></div>
+    <div class="card"><h3>白名单保护</h3><p>支持默认及手动白名单，可用于保护推送、支付和应用商店相关域名。</p></div>
     <div class="card"><h3>规则骤降护栏</h3><p>新规则比现有少 30% 且差额超 1000 条时拒绝覆盖，防上游返回错误页把所有规则冲没。</p></div>
     <div class="card"><h3>共享 UID 保护</h3><p>系统 uid 小于 10000 的组件永不按 UID 拦截，避免掐断整个系统出口。</p></div>
-    <div class="card"><h3>原子写入</h3><p>统计与配置都写临时文件后原子替换，断电不会写坏，历史统计不会丢。</p></div>
-    <div class="card"><h3>可回滚</h3><p>规则有备份可一键恢复；锁定的目录有回收站保留 7 天；所有开关都能关。</p></div>
+    <div class="card"><h3>数据保护</h3><p>部分配置使用临时文件替换，异常退出或断电仍需核查，不能保证所有状态原子恢复。</p></div>
+    <div class="card"><h3>恢复与限制</h3><p>规则提供回滚；缓存锁定只处理安全确认的空路径，旧记录或恢复失败会保留供核查。</p></div>
   </div>
 </section>
 
@@ -592,13 +592,10 @@ footer a{color:var(--muted);text-decoration:underline}
   DNS 层只看到域名、看不到内容。DoH / DoT / HTTPDNS 不走系统解析，会绕过 hosts。</p></details>
 
   <details><summary>开屏跳过能处理所有弹窗吗？</summary>
-  <p><b>不能。</b>只覆盖「应用刚切到前台那几秒」——最多读 5 次界面、8 秒内。用了几分钟后才弹的、游戏内的、
-  二级页面的都抓不到。这类需要常驻无障碍（GKD、李跳跳本体）；本模块不用无障碍，所以能和它们共存不抢。</p></details>
+  <p><b>不能。</b>主要在应用切到前台后的短时间尝试；本模块提供可选无障碍组件及手势兜底。同类自动点击服务同时启用可能重复点击。</p></details>
 
-  <details><summary>导进来的李跳跳 / GKD 规则是完整能力吗？</summary>
-  <p><b>不是。</b>它们原本是「在含 A 的弹窗里点 B」的成对判断，这里简化成「关键词命中就点」，
-  有误点可能；再叠加上面那条时间窗，实际只在开屏和启动瞬间有效。内置危险词黑名单
-  （支付 / 购买 / 删除 / 卸载 / 注销等）不会点。</p></details>
+  <details><summary>导入的李跳跳规则是完整能力吗？</summary>
+  <p><b>不是。</b>目前只支持少量受限规则；资源 ID、复杂条件、坐标等不会完整执行。为减少误点，不支持的动作会跳过；实际效果需在设备上验证。</p></details>
 
   <details><summary>和 VPN、私人 DNS 冲突吗？</summary>
   <p><b>不抢。</b>只改 <code>/system/etc/hosts</code>，不动路由表、不改系统 DNS、不接管 53 端口；
@@ -610,15 +607,14 @@ footer a{color:var(--muted);text-decoration:underline}
   它真正卸载挂载，支持 0.1 分钟到 12 小时，到点自动恢复，也能手动点按钮立即恢复。</p></details>
 
   <details><summary>耗电吗？规则越多越好吗？</summary>
-  <p>默认只有两个 60 秒的 shell 循环，每分钟几十毫秒 CPU，一天约 1–2 分钟。
-  规则建议 15 万条以内，太多会拖慢解析。</p></details>
+  <p>后台检查、监测和规则数量都会影响资源使用；实际耗电与设备、配置和使用场景有关，建议按需开启并在设备上观察。</p></details>
 </section>
 
 <section>
   <h2>数据只存在本机</h2>
   <p class="lead">没有账号、没有云端、没有统计上报。</p>
   <div class="card">
-    <p>所有运行数据在 <code>/data/adb/ksu_adblock/</code>，卸载时整个删除。模块本身不发起任何网络请求——<b>唯一联网行为是下载你选中的规则源</b>。反馈报告在你主动点「生成并分享」时才生成，白名单域名会自动打码。</p>
+    <p>配置主要保存在 <code>/data/adb/ksu_adblock/</code>，可选跳过组件也会使用其应用目录。卸载后保留配置与恢复记录；规则更新等功能需要联网。反馈报告需用户主动生成和分享。</p>
   </div>
 </section>
 
@@ -634,72 +630,22 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <script>
 const VERSIONS=[
+{v:`v3.9.115-test`,h:`<h4>界面与升级状态</h4><p>统一黑白主题的按钮和选中状态；优化品牌规则状态读取与重试，历史订阅入口不再显示。</p><p>官网仅展示最近五个版本，并修复历史下载路径；规则跳过效果仍需在真实设备验证。</p>`},
 {v:`v3.9.114-test`,h:`<h4>状态与恢复安全</h4><p>品牌源读取、下载、重建和挂载失败时不再误报成功；修复重建锁误删风险，组件安装签名冲突时保留旧应用。</p><p>李跳跳导入会跳过无法安全支持的动作并如实提示，需重新导入；仍未完全兼容，尚待真机验证。</p>`},
-{v:`v3.9.113-test`,h:`<h4>品牌开关和跳过规则</h4><p>防止并发读写覆盖品牌源开关，并修正首页状态显示；移除不可用的 GKD 订阅入口，历史条目可停用或删除。</p><p>李跳跳仅新增受限的「开屏广告→跳过」配对，需重新导入；其他规则并不完全兼容，尚无真机验证，可能漏跳。</p>`},
+{v:`v3.9.113-test`,h:`<h4>品牌开关和跳过规则</h4><p>防止并发读写覆盖品牌源开关，并修正首页状态显示；移除不可用的旧订阅入口，历史条目可停用或删除。</p><p>李跳跳仅新增受限的「开屏广告→跳过」配对，需重新导入；其他规则并不完全兼容，尚无真机验证，可能漏跳。</p>`},
 {v:`v3.9.112-test`,h:`<h4>最新版快速复核修复</h4><p>修复缓存锁定状态显示和部分中断记录处理；修复系统组件重复操作导致的恢复记录冲突，以及防火墙未处理记录可能被忽略的问题。</p><p>仅经过隔离测试，尚需 Android 真机验证；旧弱锁、旧系统记录和京东、电信、美团外卖问题仍需核查。</p>`},
-{v:`v3.9.111-test`,h:`<h4>安全恢复与更新修复</h4><p>修复并发更新误报、暂停期间更新重新挂载等问题；缓存锁定不再清空非空路径，卸载只处理登记对象并保留失败记录。系统组件和防火墙恢复更加保守，旧记录缺少原状态时需要人工核查。</p><p>本版为测试版，京东、中国电信和美团外卖仍待真机验证；GKD 原生订阅请使用 GKD 官方应用。旧版锁定记录可能需要人工恢复，请先阅读更新日志。</p>`},
-{v:`v3.9.110-test`,h:`<h4>安全审计测试版</h4><p>修复暂停重建、规则回滚和白名单状态问题；保护规则并发导入，避免路径锁定清空非空数据。界面应用列表分批加载，无障碍组件改为更保守的广告按钮识别。</p><p>GKD 原生订阅请使用 GKD 官方应用。路径锁定覆盖范围减少，不再盲坐标点击；京东、中国电信、美团外卖及真机挂载尚待验证。应用排除会在前台期间暂停全局 hosts 拦截。</p>`},
-{v:`v3.9.109-test`,h:`<h4>测试版：开屏跳过与导入修复</h4><p>修复仅有「跳过」规则时无法识别，更新无障碍组件的节点和安全检查；为防误触暂不执行盲坐标点击。修复 GKD 大规则集导入失败，转换不等同于完整支持 GKD。</p><h4>美团兼容与暂停修复</h4><p>放行有误杀记录的 analytics.meituan.net，外卖店铺问题仍需实测；修复切换应用可能提前结束定时暂停。京东、中国电信与美团外卖尚未真机验证，界面卡顿优化未包含在本版。</p>`},
-{v:`v3.9.108`,h:`<h4>🔴 修：无障碍「乱点」——把弹窗的识别条件当成了要点的按钮</h4><p>李跳跳规则 <code>popup_rules</code> 里 <code>id</code> 是弹窗识别条件（可能是资源 ID，如 <code>com.coolapk.market:id/coolapk_card_view</code>），<code>action</code> 才是要点的按钮文案。导入时把两者都当成了点击关键词，APK/cue 的关键词又拿资源 ID 去比对，结果列表里任意一张卡片都中招反复点击。现在导入只取 <code>action</code>；APK 与 <code>skip.sh</code> 的关键词只比对可见文字和 contentDescription。APK 1.4→1.5（versionCode 5→6）。</p><h4>🔴 修：升级后软重启，模块从 KernelSU 列表消失</h4><p>两处根因都在<strong>每次软重启都会重跑</strong>的启动脚本里：<code>post-fs-data.sh</code> 的「连续 3 次没开机成功就禁用模块」会因软重启也累加 boot_count，连着两次软重启就 <code>touch disable</code>，模块在管理器里变成停用/看不到；现在改用 <code>boot_id</code> 判断，同一次内核启动（软重启）不再计数。另一处 <code>status-desc</code> 重写 <code>module.prop</code> 是先截断再写，恰好撞上管理器读文件时内容为空、id 读不到，模块就「消失」；现在改为临时文件 + 校验 + 原子替换，并保留 <code>.bak</code>，<code>post-fs-data.sh</code> 发现损坏自动恢复。安装阶段不再 <code>pm install</code> APK（挪到开机后后台升级），避免安装被包管理器拖住/拦截。APK versionCode 6 / APKVER 6。</p>`},
-{v:`v3.9.107`,h:`<h4>新增：无障碍跳过「点击记录」+ 计数</h4><p>以前 APK 点了多少次完全没有可见证据：统计卡「已跳过开屏」只统计手势兜底（skip.sh），APK 的点击只写 logcat（tag KsuSkip），会被轮转清掉。现在 APK 点击时追加一行到 <code>skip_hits.log</code>（保留最近 200 行），应用页新增「查看点击记录」按钮；状态行显示 <code>已点 N 次</code>。</p><h4>修：log 子命令各种 logcat 参数兼容</h4><p>优先读持久化的 <code>skip_hits.log</code>；旧 APK 才退回读 logcat（-t 与 -s 组合在个别 toybox 上不生效，做了两级兜底）。</p>`},
-{v:`v3.9.106`,h:`<h4>修：模块更新后无障碍 APK 不跟着升级</h4><p><code>customize.sh</code> 原来只看「APK 装没装」——装了就直接跳过。结果老用户从旧模块升级后，APK 还是旧版（含误触 bug、甚至未对齐装不上的版本），必须手动点一次「安装组件」才会更新。现在安装时比对 <code>APKVER</code> 与 <code>skipapk.ver</code>，版本不一致就自动装新的（签名变化时自动卸了重装并提示要重新开无障碍）。</p>`},
-{v:`v3.9.105`,h:`<h4>🔴 修：无障碍组件装不上（点「安装组件」没反应）</h4><p>重编译 APK 时 <code>resources.arsc</code> 未 4 字节对齐（v3.9.102 的 dex 变大后偏移从 1464 变 1463，差 1 字节）。Android 11+ 对 targetSdk≥30 强制要求 <code>resources.arsc</code> 未压缩且 4 字节对齐，否则拒装（<code>INSTALL_PARSE_FAILED_…</code>），错误被 toast 一瞬带过，用户看到的就是「点了没反应」。已用纯 Python 的 zipalign 重新对齐并签名（证书未变），<code>pack.py</code> 加打包前硬校验。APK versionCode 3→4 / APKVER 3→4。</p><h4>修：「安装组件」把「已装过」误报成「安装失败」</h4><p><code>already</code> 返回值不含 <code>install</code> 子串，落到 else 分支提示「安装失败: already」。已补分支；失败时提示改为提取关键错误码。</p>`},
-{v:`v3.9.104`,h:`<h4>改：黑白主题默认，删紫色主题</h4><p>紫色与黑白观感冲突，删掉。现在两套配色：黑白（默认）、极光。黑白主按钮改蓝色（浅 <code>#2563EB</code>/深 <code>#3B82F6</code>），解决「浅色按钮与背景同色看不清、深色白按钮刺眼」。</p><h4>改：导入三合一</h4><p>「添加订阅链接」并入「导入」，一个弹窗支持填订阅地址、粘贴 JSON 或纯文本、选本地文件，自动识别后保存并启用；规则本体仍只存本机、界面只显名称。</p><h4>改：无障碍开关化</h4><p>开启/关闭两个按钮合成一个开关；新增「卸载组件」；移除「同步规则」按钮（开关时自动同步）。</p><h4>改：切换来源时隐藏另一套规则</h4><p>切到 GKD 时李跳跳的规则一并隐藏（脚本层本来就只落盘当前来源，此处对齐界面）。</p><h4>改：组件上传拦截并入系统广告卡</h4><p>「组件上传拦截」不再是独立卡片，并入「系统广告与隐私组件」作为第三小节。</p>`},
-{v:`v3.9.100`,h:`<h4>修：极光主题下卡片发白、按钮「看不见」</h4><p>根因是 <code>:root</code> 始终匹配 <code>&lt;html&gt;</code>，Material 3 那组令牌（<code>--m3-surface:#FFFFFF</code> 等）会泄漏到极光主题，把玻璃卡片冲成纯白 —— 白底 + 白色半透明按钮，看起来就像按钮不存在。现在极光主题显式重置这组令牌，卡片/按钮恢复原本的玻璃质感。</p><h4>修：浅色主题底部导航一片黑、黄字看不清</h4><p>浅色下补上底部导航的浅色玻璃配色（以前只有深色那套）；无障碍状态那行原来写死 <code>#ffc760</code>，在白卡上几乎看不见，改用主题变量 <code>--warn</code>/<code>--ok</code>。</p><h4>修：卡片背景改用各主题显式色</h4><p>卡片背景从「依赖 backdrop-filter 兜底」改为三套主题各自显式的 <code>--card-bg/--card-bd/--card-sh</code>，不再出现「不支持模糊就变灰紫」的兜底串色。</p><h4>界面</h4><ul><li>无障碍四个按钮改成 2×2 等宽网格（原来 flex 折成 3+1 会歪）；「关闭」→「关闭无障碍」</li><li>规则为空时列表留空，文案统一由上方提示，同一屏不再出现两句「还没有规则」</li><li>增加底部留白，避免最后一行被导航栏压住</li></ul><h4>修：品牌过滤「看起来被自动关掉」</h4><p>界面问题而非数据：品牌/组合按钮的高亮原来只在 <code>loadSources()</code>（仅「规则」页调用）里算，升级重启后停在首页时按钮一直不亮，看着像被关了 —— 其实开关一直在。现拆成独立的 <code>paintPresetState()</code> 并在启动时也跑一次，冷启动也能正确点亮。</p><h4>修：配色菜单选中项文字看不清</h4><p>下拉里选中项等实心强调色背景上的文字写死 <code>#fff</code>，在浅紫/浅青强调色上发虚。每套主题补显式 <code>--on-ac</code> 前景色统一处理。</p><h4>改：导入框支持手写纯文本</h4><p>除粘贴 JSON 外，可每行写 <code>包名|关键词</code> 直接存好并启用；按钮改名「导入并启用」。</p><h4>改：主题按钮改为中文「主题」</h4><p>🎨 图标太抽象，改为「主题」文字按钮并自适应宽度；菜单项更直白（紫色/黑白/极光）。</p><h4>修：下拉框收起时多出一个空胶囊</h4><p><code>max-height:0</code> 只压内容高度，<code>padding</code> 与 <code>border</code> 仍画出 14px 空壳，「暂停时长」按钮下方一直挂着一截。收起时补 <code>visibility:hidden</code>。</p><h4>修：暂停时长下拉被底部导航挡住</h4><p>下拉往下展开会被固定底栏盖住，只露第一项。现在打开时量一次下方空间，不够就自动向上翻。</p><h4>改：数字与图表加轻量动画</h4><p>拦截数改成滚动计数（单 rAF、450ms，值不变不动），柱状图从 0 生长；只在变大时滚动，变小立刻显示真值；尊重系统「减少动态效果」。</p><h4>改：无障碍并进「规则」区</h4><p>以前无障碍是卡片底部虚线隔开的独立一段，和规则/导入分成两块 —— 其实做的是同一件事（同一套规则，区别只是谁来点「跳过」）。现在四个按钮直接跟在规则列表下面。</p><h4>改：圆角与字号收成设计令牌</h4><p>审计发现同界面散着 13 种圆角、12 种字号，按钮/输入框/卡片/弹窗各写各的。统一成 5 档圆角 + 7 档字号，硬编码数值全部换成变量（改完残留 0 处）。</p><h4>修：「导入」「最近记录」误弹确认框</h4><p>全局「点击即确认」把只展开面板的按钮也拦了。这类按钮统一标 <code>data-nc</code>，点开面板不再多一步。</p>`},
-{v:`v3.9.99`,h:`<h4>补：WebUI 主题改造最终版入包</h4>
-<p>上一版发布的界面是早期主题稿：无障碍还混在开屏卡里、自动明暗也没铺全。本版换成最终版——无障碍独立成卡、开屏卡精简，Material 3 / 中性黑白 / 极光三套配色，明暗完整自动跟随系统。</p>
-<h4>官网</h4>
-<p>版本更新与历史下载合并到一处：最新版直接下，旧版展开即取。浅色模式下界面示意图改白底，不再刺眼。</p>`},
-{v:`v3.9.98`,h:`<h4>🔴 修：装了新版仍然「规则 0 条，必须一键修复」</h4>
-<p>上一个版本只处理了「有待重建标记」的分支，漏了更常见的一种：<b>包里自带的 <code>system/etc/hosts</code> 是 3 行模板</b>（<code>pack.py</code> 打包时写死的），而 <code>customize.sh</code> 只有在 <code>hosts.full</code> ≥10 条时才会用它覆盖模板。于是 <code>hosts.full</code> 空的时候，KSU 直接把模板挂上去 —— 界面就是 0 条。</p>
-<p>修法：<code>service.sh</code> 在 mount 之前加最后一道保险——<b>模块 hosts 和 hosts.full 都只有模板时，先同步重建一次再挂</b>，成功了顺手清掉 <code>rebuild.pending</code>。</p>
-<h4>修：规则来源（李跳跳 / GKD）点了没反应</h4>
-<p>数据层一直是好的（实测能切、规则跟着换），问题在界面：切换后要等第二条 <code>exec</code> 回来才重绘。网关卡顿时看起来就是「点不动」。现在拿到 <code>ok</code> 立刻本地改 <code>CURSRC</code> 并重绘，再去后台刷新。</p>
-<h4>新增：配色主题</h4>
-<p>右上角 🎨 下拉可选 <b>Material 3（默认）</b> / <b>中性黑白</b> / <b>极光（旧配色，原样保留）</b>。明暗<b>自动跟随系统</b>，不设手动档，不会出现「手动档和系统档打架」；选择存 localStorage，下次打开首帧就应用，只换 CSS 变量、不动任何布局与逻辑。</p>
-<h4>澄清文案</h4>
-<p>「订阅和手写规则互斥」是误解：它们存的是同一种东西（<code>ruleset/</code> 下的一条记录），都按来源分组、都能单独开关。界面文案已写明。</p>`},
-{v:`v3.9.97`,h:`<p>基于 v3.9.96 重做（v3.9.97 之前那几次实验性改动已整体丢弃）。</p>
-<h4>🔴 修：每次升级后首页规则变 0，必须点「一键修复」</h4>
-<p>根因两处，叠加起来必然复现：</p>
-<ul><li><b>顺序错</b>：<code>service.sh</code> 先 <code>mount</code>、再排后台重建。这时模块自带的 hosts 还是 3 行模板，挂上去就是「0 条」。</li>
-<li><b>后台重建活不下来</b>：用的是裸 <code>( … ) &amp;</code> 子 shell，会跟着 <code>service.sh</code> 一起被系统杀掉。</li></ul>
-<p>于是重建永远跑不完、<code>rebuild.pending</code> 一直留着、<code>hosts.full</code> 一直是空的。</p>
-<p>修法分三路：</p>
-<p>自愈的四条防误触发：已禁用 / 暂停中 / 还有 pending / 已有 build 锁，任一成立就跳过。</p>
-<p>实测：同步重建 1171 条、脱离重建 971 条、自愈 871 条；四种不该触发的场景全部未触发。</p>
-<h4>修：订阅链接下载失败</h4>
-<p>catbox 那个链接本身没问题（HTTP 200、62 KB、333 条）。失败是两件事：</p>
-<ul><li>手机常常既没有 <code>curl</code> 也没有 <code>wget</code>；</li>
-<li>它是 JSON（李跳跳格式），shell 端没有 JSON 解析器。</li>
-</ul><p>改成<b>浏览器 fetch 优先</b>（不需要下载器，走手机自己的网络和 VPN），拿到文本直接进</p>
-<p>「转换并保存」；fetch 被拦才退回 shell。shell 侧补了 busybox wget 与 UA，并区分四种失败原因：</p>
-<p>没有下载器 / JSON 只能用浏览器 / 下载失败 / 下载到但没有可识别规则。</p>
-<h4>界面</h4>
-<p>去掉了 <code>①②③</code> 圆形序号，改成「标题 + 灰色说明」两行；系统广告那两处编号也删了。</p>
-<h4>官网</h4>
-<ul><li>四个按钮改 2×2 等宽网格，只有「直接下载」用实心底色</li>
-<li>已知限制 11 条压到 6 条，能力卡 7 张并到 6 张，正文 4136 → 3711 字</li>
-<li>「三步开始」改成「怎么装」，去掉数字</li>
-<li>留白收紧（section 42→32px，hero 56→40px）</li></ul>`},
-{v:`v3.9.96`,h:`<p>规则改成「规则集」：李跳跳 / GKD 二选一，每条规则可独立开关、改名、删除。</p>
-<p>规则内容只存本机 <code>ruleset/</code> 目录，界面只显示名字与关键词数；支持订阅链接导入。</p>
-<p>兜底跳过默认收起、标注不推荐。修掉「同步按应用选择裁剪 → 导入 219 条规则却没勾应用 →</p>
-<p>同步出空文件 → 规则永远不生效」的静默 bug。</p>`},
-{v:`v3.9.95`,h:`<p>「开屏兜底」和「无障碍」合并成单卡，导入后自动把规则框滚进视野并高亮。</p>`},
-{v:`v3.9.94`,h:`<p>修：改「应用选择」后没有重新同步规则，导致「先存规则、后勾应用」时 APK 一直拿到空规则。</p>`},
-{v:`v3.9.93`,h:`<p>李跳跳导入剥掉 <code>+</code> / <code>=</code> 操作符前缀；过滤 base64 图片数据、纯十六进制与正则碎片；无障碍 APK 加 8 秒时间窗，避免宽泛关键词在日常使用中误点。</p>`},
-{v:`v3.9.92`,h:`<p>增强冲突检测（原来只查 3 个固定路径）；修 mksh 把 <code>|</code> 当「或」导致取值为空；修 proot / 容器环境误报。</p>`}
+{v:`v3.9.111-test`,h:`<h4>安全恢复与更新修复</h4><p>修复并发更新误报、暂停期间更新重新挂载等问题；缓存锁定不再清空非空路径，卸载只处理登记对象并保留失败记录。系统组件和防火墙恢复更加保守，旧记录缺少原状态时需要人工核查。</p><p>本版为测试版，京东、中国电信和美团外卖仍待真机验证；旧版锁定记录可能需要人工恢复，请先阅读更新日志。</p>`},
 ];
 (function(){
   var box = document.getElementById('verlist');
   if (!box) return;
-  box.innerHTML = VERSIONS.map(function (x, i) {
+  box.innerHTML = VERSIONS.slice(0, 5).map(function (x, i) {
     var f = 'ksu_adblock-' + x.v + '.zip';
     var dir = (i === 0) ? './' : './history/';
-    return '<details><summary><b>' + x.v + '</b>' +
+    var label = x.v.replace(/-test$/, ' 测试版');
+    return '<details><summary><b>' + label + '</b>' +
       (i === 0 ? '<span class="tag">最新</span>' : '') + '</summary>' +
-      '<div class="vdl"><a class="dl" href="' + dir + f + '" download>下载 ' + x.v + '</a>' +
+      '<div class="vdl"><a class="dl" href="' + dir + f + '" download>下载 ' + label + '</a>' +
       '<a class="sha" href="' + dir + f + '.sha256" download>SHA-256 校验</a></div>' +
       x.h + '</details>';
   }).join('');

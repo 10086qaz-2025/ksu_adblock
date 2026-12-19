@@ -57,7 +57,7 @@ html[data-skin="aurora"]{--tab-bg:linear-gradient(140deg,rgba(40,44,62,.92),rgba
   --glass:#F5F5F7; --glass2:#EFEFF2;
   --edge:#E3E3E8;
   --tx:#18181b; --mut:#5F6368;
-  --ac:#2563EB; --on-ac:#FFFFFF; --ok:#0A8F5B; --bad:#B3261E; --warn:#835516;
+  --ac:#202124; --on-ac:#FFFFFF; --ok:#0A8F5B; --bad:#B3261E; --warn:#835516;
   --shadow:rgba(24,24,27,.10);
   --m3-bg:#FFFFFF; --m3-surface:#FFFFFF; --m3-surface-high:#EFEFF2;
   --m3-on:#18181b; --m3-on-var:#5F6368; --m3-outline:#8E8E93; --m3-outline-var:#E3E3E8;
@@ -76,7 +76,7 @@ html[data-skin="aurora"]{--tab-bg:linear-gradient(140deg,rgba(40,44,62,.92),rgba
   --glass:#1A1A1E; --glass2:#242429;
   --edge:#33353B;
   --tx:#F4F5F7; --mut:#A1A1AA;
-  --ac:#3B82F6; --on-ac:#FFFFFF; --ok:#9ED5AF; --bad:#F2B8B5; --warn:#F3C27A;
+  --ac:#E8EAED; --on-ac:#141518; --ok:#9ED5AF; --bad:#F2B8B5; --warn:#F3C27A;
   --shadow:rgba(0,0,0,.40);
   --m3-bg:#0E0E10; --m3-surface:#1A1A1E; --m3-surface-high:#242429;
   --m3-on:#F4F5F7; --m3-on-var:#A1A1AA; --m3-outline:#6E6E76; --m3-outline-var:#33353B;
@@ -378,7 +378,35 @@ transition:none!important;animation:none!important}
 .cust input::placeholder{color:var(--mut)}
 button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--radius-lg);font-size:var(--fs-lg);font-weight:700}
 #suspendNote{margin-top:8px;font-size:var(--fs-sm);line-height:1.5;color:var(--warn)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.114-test
+/* 黑白主题的交互状态：保持其他主题及原有尺寸不变。 */
+html:is(:not([data-skin]),[data-skin="neutral"]){
+  --tab-bg:linear-gradient(140deg,rgba(255,255,255,.96),rgba(245,245,247,.97));
+  --tab-bd:rgba(0,0,0,.14);
+  --tab-ind:linear-gradient(180deg,#E8E8EB,#DEDEE2);
+  --tab-ind-bd:rgba(0,0,0,.12);
+}
+@media(prefers-color-scheme:dark){
+  html:is(:not([data-skin]),[data-skin="neutral"]){
+    --tab-bg:linear-gradient(140deg,rgba(38,38,42,.97),rgba(26,26,30,.98));
+    --tab-bd:rgba(255,255,255,.16);
+    --tab-ind:linear-gradient(180deg,#414147,#35353B);
+    --tab-ind-bd:rgba(255,255,255,.16);
+  }
+  html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:checked+i::before{background:#202124}
+}
+html:is(:not([data-skin]),[data-skin="neutral"]) #busybar::before{border-top-color:#F4F5F7}
+html:is(:not([data-skin]),[data-skin="neutral"]) :is(button,summary,input,textarea):focus-visible{
+  outline:2px solid var(--ac);outline-offset:2px
+}
+html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
+  outline:2px solid var(--ac);outline-offset:2px
+}
+@media(hover:hover){
+  html:is(:not([data-skin]),[data-skin="neutral"]) :is(button.sec:not(.on),.skinbtn,.dd .menu button:not(.on),#skinDd .menu button:not(.on),.custom-link:not(.on),#tabbar button:not(.on)):hover{
+    background:var(--glass2);color:var(--tx)
+  }
+}
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.115 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -469,8 +497,8 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--
 
 <div class="card"><h2>规则组合</h2>
   <div class="mut">一键切换一组规则来源并自动下载。不确定就用「均衡」；「系统广告」可以和任意组合叠加。<span id="wxhint" style="display:none"></span></div>
-  <div class="btns three"><button class="sec" data-nc="1" id="pLite">轻量</button><button data-nc="1" id="pBal">均衡</button><button class="sec" data-nc="1" id="pStrong">强力</button></div>
-  <div class="btns two"><button class="sec" data-nc="1" id="pBrand">系统广告（按品牌）</button><button class="sec" data-nc="1" id="pDef">恢复默认</button></div>
+  <div class="btns three"><button class="sec" data-nc="1" id="pLite">轻量</button><button class="sec" data-nc="1" id="pBal">均衡</button><button class="sec" data-nc="1" id="pStrong">强力</button></div>
+  <div class="btns two"><button class="sec" data-nc="1" data-state="unknown" id="pBrand">系统广告（待确认）</button><button class="sec" data-nc="1" id="pDef">恢复默认</button></div>
   <details class="note"><summary>ⓘ 说明</summary><div class="mut">
   <b>轻量</b>：只留秋风 + 10007，约 2 万条。hosts 最小、解析最快，适合只想去国内 App 广告、在意续航。<br>
   <b>均衡</b>：秋风 + anti-AD + GOODBYEADS + 10007 + AdAway，约 16 万条，覆盖够用、误杀少。<br>
@@ -592,9 +620,8 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--
   <details class="note" style="margin-top:12px"><summary>ⓘ 手势兜底（默认关，只在规则没生效时用）</summary>
     <div class="mut" style="line-height:1.7">
       靠系统手势点屏幕，只覆盖切前台后 8 秒，默认关闭，只在没网或上面规则没生效时用。<br>
-      和上面的「无障碍组件」、以及李跳跳 / GKD 本体都是同一类方案（<b>谁来点这个「跳过」</b>）：
-      同一时刻只建议开一个，否则同一个按钮被点两次可能点错位置。装过 GKD / 李跳跳本体的，
-      保持那个开着，这里用「开启无障碍」就够了。
+      这与无障碍组件或其他自动跳过应用属于同类方案（<b>谁来点这个「跳过」</b>）：
+      同一时刻建议只启用一个，避免同一个按钮被重复点击。
       <div class="btns"><button class="sec sm" data-nc="1" id="fdToggle">兜底应用</button>
         <button class="sec sm" data-nc="1" id="bKLog2">最近记录</button></div>
       <div id="fdBody" hidden style="margin-top:8px">
@@ -1059,9 +1086,16 @@ function execR(cmd,ms=40000){return new Promise((res,rej)=>{
   try{ksu.exec(cmd,'{}',cb)}catch(x){clearTimeout(h);delete window[cb];rej(x)}})}
 const F={auto:true,apps:true,pending:'待生效',warn:'规则尚未生效，请重启一次手机以挂载模块的 hosts 文件。',
   async init(){if(typeof ksu==='undefined'){const b=$('#bad');b.textContent='请在支持 WebUI 的管理器中打开此页面（如 KernelSU 管理器：模块 → WebUI）。若你的管理器不支持 WebUI，可点模块的「操作」按钮更新规则，或在 root 终端执行 sh /data/adb/modules/ksu_adblock/scripts/adblock.sh update';b.style.display='block';throw 0}}};
+function invalidateSourceState(){
+  delete window.__srcOn;window.__srcEpoch=(window.__srcEpoch||0)+1;
+  const b=$('#pBrand');if(!b)return;
+  b.dataset.label='系统广告（按品牌）';b.dataset.state='unknown';
+  if(!b.classList.contains('busy'))b.textContent='系统广告（待确认）';
+  b.classList.remove('on');b.removeAttribute('aria-pressed');
+}
 const adb={
-  status:()=>exec(`${SH} status`),sources:()=>exec(`${SH} sources`),
-  sourceSet:async(i,v)=>{const r=await execR(`${SH} source_set ${i} ${v}`);if(r.code)throw new Error('规则源设置失败：'+(r.out||'请重试'));return r.out},rebuild:()=>exec(`${SH} rebuild`),mount:()=>exec(`${SH} mount`),
+  status:()=>exec(`${SH} status`),sources:async()=>{const r=await execR(`${SH} sources`);if(r.code)throw new Error('读取规则源失败');return r.out},
+  sourceSet:async(i,v)=>{invalidateSourceState();try{const r=await execR(`${SH} source_set ${i} ${v}`);if(r.code)throw new Error('规则源设置失败：'+(r.out||'请重试'));return r.out}finally{invalidateSourceState()}},rebuild:()=>exec(`${SH} rebuild`),mount:()=>exec(`${SH} mount`),
   enable:async()=>{const r=await execR(`${SH} enable`);if(r.code)throw new Error(r.out||'启用未完成，请检查状态');return r.out},
   disable:async()=>{const r=await execR(`${SH} disable`);if(r.code)throw new Error(r.out||'关闭未完成，请检查状态');return r.out},auto:v=>exec(`${SH} auto ${v}`),
   update:(mode,id)=>exec(`(nohup sh -c '${SH} update ${mode||''}; r=$?; echo UPDATE_EXIT=$r' > ${DATA}/update-ui-${id}.log 2>&1 </dev/null &)`),
@@ -1133,7 +1167,15 @@ function focusRow(id){
   setTimeout(()=>row.classList.remove('hl'),2800);
 }
 async function loadSources(){
-  const raw=(await adb.sources()).trim().split('\n').filter(Boolean);
+  const epoch=window.__srcEpoch||0,seq=window.__srcReadSeq=(window.__srcReadSeq||0)+1;
+  let text;
+  try{text=await adb.sources()}
+  catch(e){
+    if(epoch===(window.__srcEpoch||0)&&seq===window.__srcReadSeq){invalidateSourceState();paintPresetState().catch(()=>{})}
+    throw e;
+  }
+  if(epoch!==(window.__srcEpoch||0)||seq!==window.__srcReadSeq)return;
+  const raw=text.trim().split('\n').filter(Boolean);
   // 哪些是自定义源、链接是什么、哪些行不合法，全由脚本 sources 报出来（自定义源多一栏链接，
   // 不合法的行以 _ghost 开头）——界面不再自己读清单、自己编号，列表和实际生效的永远是同一条
   const rows=raw.filter(l=>!l.startsWith('_ghost|')).map(l=>{const a=l.split('|');
@@ -1143,9 +1185,12 @@ async function loadSources(){
   window.__cline=cline;
   // 顺手记下每个源的开关：首页「规则组合」按钮的高亮直接读这份状态，
   // 不用再为了一次上色去跑 adb.sources()（那是逐条串行命令，能省一条是一条）
-  try{if(rows.some(r=>['xiaomi','huawei','oppo','vivo','samsung'].includes(r.id))){
-    const st={};rows.forEach(r=>{st[r.id]=r.en==='1'});window.__srcOn=st
-  }}catch(e){}
+  try{
+    const ids=['xiaomi','huawei','oppo','vivo','samsung'];
+    if(ids.every(id=>rows.filter(r=>r.id===id&&['0','1'].includes(r.en)).length===1&&rows.filter(r=>r.id===id).length===1)){
+      const st={};rows.forEach(r=>{st[r.id]=r.en==='1'});window.__srcOn=st
+    }else delete window.__srcOn;
+  }catch(e){delete window.__srcOn}
   // 自然顺序：自定义源由脚本排在列表底部（和清单顺序一致）
   const o=rows;
   $('#src').innerHTML=o.map(r=>{
@@ -1226,29 +1271,38 @@ async function loadSources(){
 // 停在首页时按钮永远是未选中态，看起来就像「品牌过滤被自动关掉了」。
 async function paintPresetState(){
   // 顺带更新「规则组合」按钮的激活态：一眼看出当前在用哪套
+  const labels={'#pLite':'轻量','#pBal':'均衡','#pStrong':'强力','#pDef':'恢复默认','#pBrand':'系统广告（按品牌）'};
+  let request=null;
   try{
     // 优先用 loadSources() 记下的状态；没去过「规则」页时（冷启动停在首页）
     // 才跑一次 adb.sources()，之后记住，不再重复请求
     let on=window.__srcOn;
     if(!on){
       on={};
+      request={epoch:window.__srcEpoch||0,seq:window.__srcReadSeq=(window.__srcReadSeq||0)+1};
       const lines=(await adb.sources()).trim().split('\n').filter(Boolean);
+      if(request.epoch!==(window.__srcEpoch||0)||request.seq!==window.__srcReadSeq)return;
       // 空响应或未返回品牌项时状态未知，不能缓存成全部关闭。
-      if(!lines.some(l=>/^(xiaomi|huawei|oppo|vivo|samsung)\|[01]\|/.test(l)))return;
+      const brandIds=['xiaomi','huawei','oppo','vivo','samsung'];
+      const parts=lines.map(l=>l.split('|'));
+      if(!brandIds.every(id=>parts.filter(a=>a[0]===id&&['0','1'].includes(a[1])).length===1&&parts.filter(a=>a[0]===id).length===1))throw new Error('品牌规则状态不可用');
       lines.forEach(function(l){
         if(l.startsWith('_ghost|'))return;
         const a=l.split('|');on[a[0]]=a[1]==='1';
       });
       window.__srcOn=on;
     }
+    window.__presetRetryCount=0;
+    if(window.__presetRetryTimer){clearTimeout(window.__presetRetryTimer);window.__presetRetryTimer=null}
     const onv=id=>on[id]===true||on[id]==='1';
     const setOn=(sel,active)=>{
       const b=$(sel);if(!b)return;
       // 原文存进 data-label：busy() 会把按钮文字临时改成「处理中…」，
       // 反复用 textContent 加减 ✓ 会让文字越叠越乱（用户反馈"上色不对"）
-      if(!b.dataset.label)b.dataset.label=b.textContent.replace(/^✓\s*/,'');
+      if(!b.dataset.label)b.dataset.label=labels[sel];
       b.textContent=(active?'✓ ':'')+b.dataset.label;
       b.classList.toggle('on',!!active);
+      if(sel==='#pBrand'){b.dataset.state=active?'on':'off';b.setAttribute('aria-pressed',String(!!active))}
     };
     setOn('#pLite',PRESET_SOURCES.every(id=>onv(id)===!!PRESETS.lite.on[id]));
     setOn('#pBal',PRESET_SOURCES.every(id=>onv(id)===!!PRESETS.balance.on[id]));
@@ -1256,7 +1310,20 @@ async function paintPresetState(){
     setOn('#pDef',PRESET_SOURCES.every(id=>onv(id)===!!PRESETS.def.on[id]));
     // 品牌按钮：只要任一品牌源开着就点亮，不再依赖 __brand 是否取到
     setOn('#pBrand',BRAND_SOURCES.some(id=>onv(id)));
-  }catch(e){}
+  }catch(e){
+    if(request&&(request.epoch!==(window.__srcEpoch||0)||request.seq!==window.__srcReadSeq))return;
+    const b=$('#pBrand');
+    if(b){
+      if(!b.dataset.label)b.dataset.label=labels['#pBrand'];
+      if(!b.classList.contains('busy'))b.textContent='系统广告（待确认）';
+      b.dataset.state='unknown';b.classList.remove('on');b.removeAttribute('aria-pressed');
+    }
+    // 锁占用或启动早期的短暂空响应不可当作关闭；有限重试，避免持续刷命令。
+    if(!window.__presetRetryTimer&&(window.__presetRetryCount||0)<3){
+      window.__presetRetryCount=(window.__presetRetryCount||0)+1;
+      window.__presetRetryTimer=setTimeout(()=>{window.__presetRetryTimer=null;paintPresetState().catch(()=>{})},2500);
+    }
+  }
 }
 async function runUpdate(btn){
   // 更新要让用户选全量/快速，这一步在 busy 之外（选完才进入处理中）
@@ -1737,7 +1804,7 @@ const BUILTIN_NAMES={
 'com.xiaomi.scanner':'AI扫描','com.xiaomi.smarthome':'米家','com.xiaomi.shop':'小米商城','com.xiaomi.youpin':'小米有品','com.xiaomi.vipaccount':'小米社区','com.xiaomi.router':'小米WiFi',
 'com.miui.notes':'笔记','com.miui.calculator':'计算器','com.miui.compass':'指南针','com.miui.voiceassistProxy':'超级小爱','com.miui.virtualsim':'全球上网','com.miui.miservice':'服务与反馈','com.duokan.reader':'多看阅读',
 // ===== 玩机工具（root/模块用户常用） =====
-'me.weishu.kernelsu':'KernelSU','org.lsposed.manager':'LSPosed','moe.shizuku.privileged.api':'Shizuku','li.songe.gkd':'GKD','li.songe.gkd.plus':'GKD-Plus',
+'me.weishu.kernelsu':'KernelSU','org.lsposed.manager':'LSPosed','moe.shizuku.privileged.api':'Shizuku',
 'com.github.metacubex.clash.meta':'Clash Meta','com.omarea.vtools':'Scene','github.tornaco.android.thanos':'Thanox','io.github.qauxv':'QAuxiliary','com.sevtinge.hyperceiler':'HyperCeiler',
 'com.rosan.dhizuku':'Dhizuku','com.rosan.installer.x.revived':'InstallerX','com.paget96.batteryguru':'Battery Guru','com.primatelabs.geekbench6':'Geekbench 6','com.tencent.wemeet.app':'腾讯会议','com.tencent.docs':'腾讯文档','com.tencent.androidqqmail':'QQ邮箱','com.tencent.wetype':'微信输入法',
 // ===== 海外常用 =====
@@ -2144,7 +2211,7 @@ const SR=`sh ${MOD}/scripts/skiprules.sh`;
 // 保存一条规则集。applyNow=true 时额外确认「已切到该来源并生效」，
 // 让导入真正是一条龙：落盘 → 启用 → 立刻生效（以前导完还要自己去点/切）。
 async function saveRuleSet(lines, src, name, applyNow){
-  if(src!=='jtj'&&src!=='gkd'){toast('规则来源无效','bad');return}
+  if(src!=='jtj'){toast('规则来源无效','bad');return}
   const body=lines.join('\n')+'\n';
   const b=b64(body);
   // 大规则集（如 GKD 订阅，几千条 → 100KB+ base64）不能整条塞进 shell 命令：
@@ -2214,7 +2281,7 @@ function rulesRender(){
     const on=mine.filter(r=>r.on).reduce((a,b)=>a+b.n,0);
     if(hint)hint.textContent=(CURSRC==='jtj'?'李跳跳':'历史规则')+'：'+mine.length+' 条规则，启用中合计 '+on+' 个关键词。';
   }
-  if(hint&&CURSRC==='gkd')hint.textContent+=' 注意：历史转换规则不等同于 GKD 原规则，可能误点；建议关闭并使用 GKD 官方应用。';
+  if(hint&&CURSRC==='gkd')hint.textContent+=' 注意：历史规则可能不完整，建议停用或删除后切换来源。';
   const box=$('#ruleList');
   if(!box)return;
   // 无规则时列表留空：文案由上面的 #srcHint 统一说，避免同一屏出现两句「还没有规则」
@@ -2230,7 +2297,7 @@ function rulesRender(){
         (r.src==='gkd'&&!r.on?'<span class="mut">已关闭</span>':'<button class="sec" data-nc="1" data-act="toggle" data-rid="'+r.id+'" data-on="'+(r.on?1:0)+'">'+(r.on?'已启用':'已关闭')+'</button>')+
         '<button class="sec" data-nc="1" data-act="del" data-rid="'+r.id+'">删除</button>'+
       '</span></div>'+
-      '<div class="rmeta">'+r.n+' 个关键词 · '+(r.src==='jtj'?'李跳跳':'历史 GKD（仅可停用或删除）')+'</div>'+
+      '<div class="rmeta">'+r.n+' 个关键词 · '+(r.src==='jtj'?'李跳跳':'历史规则（仅可停用或删除）')+'</div>'+
     '</div>';
   }).join('');
 }
@@ -2279,7 +2346,7 @@ function ddAutoFlip(dd){
     const prev=CURSRC;
     btn.classList.add('busy');
     btn.textContent='切换中…';
-    pillOn('正在切换到'+(want==='jtj'?'李跳跳':'GKD')+'规则…');
+    pillOn('正在切换到李跳跳规则…');
     await paint();
     try{
       const r=(await exec(`${SR} src ${want}`,30000)).trim();
@@ -2293,7 +2360,7 @@ function ddAutoFlip(dd){
       CURSRC=want; rulesRender();                       // 立刻本地生效，不等第二次读盘
       await rulesLoad();await skipStatus();await apkRefresh();
       rulesRender();                                    // 二次确认按钮文字＝实际来源
-      toast('已切换到'+(want==='jtj'?'李跳跳':'GKD')+'规则，另一套自动停用','ok');
+      toast('已切换到李跳跳规则，其他来源暂不生效','ok');
     }catch(x){
       toast('切换失败：'+((x&&x.message)||x||'未知错误'),'bad');
       CURSRC=prev; rulesRender();
@@ -2461,12 +2528,12 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
     const got=await subFetch(raw,90000);
     if(!got.ok){
       if((($('#jtjBox')&&$('#jtjBox').dataset.mode)||'jtj')==='gkd'){
-        toast('GKD 原生订阅无法安全转换，请在 GKD 官方应用中导入','warn');return;
+        toast('不支持此订阅格式，未导入','warn');return;
       }
       // 浏览器取不到 → 退回后台 shell 下载（有 curl/wget 时）
       const nm=await askText('浏览器取不到（'+got.why+'）。改用后台下载，给这条规则起个名字','订阅规则');
       if(nm===null)return;
-      const src=CURSRC==='gkd'?'gkd':'jtj';
+      const src='jtj';
       const r=(await exec(`${SR} add ${src} 'b64:${b64(nm)}' "$(printf '%s' '${b64(raw)}' | base64 -d)"`,180000)).trim();
       if(r.indexOf('added:')>=0){
         await rulesLoad();await skipStatus();await apkRefresh();
@@ -2502,7 +2569,7 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
     box0.textContent='已识别 '+p.lines.length+' 条：\n'+p.lines.slice(0,40).join('\n')+
       (p.lines.length>40?('\n…共 '+p.lines.length+' 条'):'')+
       (p.bad.length?('\n\n⚠ 跳过 '+p.bad.length+' 行（格式不对）'):'');
-    const nm0=await askText('给这条规则起个名字',(mode0==='gkd'?'GKD':'李跳跳')+' 手写规则');
+    const nm0=await askText('给这条规则起个名字','李跳跳手写规则');
     if(nm0===null)return;
     await saveRuleSet(p.lines, mode0, nm0, true);   // applyNow=true
     return;
@@ -2517,11 +2584,10 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
 
   // ---------- GKD ----------
   if(mode==='gkd'){
-    if(Array.isArray(arr)||!arr||typeof arr!=='object'){box.textContent='这不是 GKD 订阅格式（需要含 categories/apps/groups 的对象）';toast('格式不对','bad');return}
-    box.textContent='为避免误点，暂不把 GKD 原生订阅转换成关键词。\n'+
-      '本模块不能等价执行 GKD 的层级、页面条件、排除条件、动作和全局规则。\n'+
-      '请在 GKD 官方应用中导入原订阅，并避免与本模块的跳过服务同时开启。';
-    toast('GKD 原生规则请使用 GKD 官方应用','warn');
+    if(Array.isArray(arr)||!arr||typeof arr!=='object'){box.textContent='规则格式不受支持';toast('格式不对','bad');return}
+    box.textContent='为避免误点，暂不转换此订阅格式。\n'+
+      '其中的页面条件、排除条件和动作无法被当前模块等价执行。';
+    toast('不支持此订阅格式，未导入','warn');
     return;
   }
 
@@ -2611,7 +2677,7 @@ $('#jtjDo').onclick=e=>busy(e.currentTarget,async()=>{
     '⚠ 仅支持安全限制内的配对和广告按钮文字，不等同完整李跳跳规则。\n'+
     '⚠ 只在开屏和 App 启动瞬间生效，App 内后续弹窗拦不到。确认后再保存。';
   // 直接落盘成一条规则（内容不进界面）
-  const nm=await askText('给这条规则起个名字',(mode==='gkd'?'GKD':'李跳跳')+' 规则');
+  const nm=await askText('给这条规则起个名字','李跳跳规则');
   if(nm===null)return;
   await saveRuleSet(out, 'jtj', nm,true);
 });
@@ -2629,7 +2695,7 @@ async function apkRefresh(){
   if(k.moduleoff==='1') t += ' · 模块已暂停，APK 同时停手';
   if(k.install_error==='1') t += '\n⚠ 最近一次组件安装失败；请点安装查看详情。';
   if(k.sync_error==='1') t += '\n⚠ 规则同步失败，请重试安装或同步。';
-  if(cf) t += '\n⚠ 检测到同类无障碍应用（GKD/李跳跳），建议只保留一个';
+  if(cf) t += '\n⚠ 检测到同类无障碍应用，建议只启用一个';
   el.textContent=t;
   el.style.color = cf||k.install_error==='1'||k.sync_error==='1'?'var(--warn)':(en?'var(--ok)':'');
   // 同步开关：勾选态 = 已开启；未安装时禁用开关，避免点了报错
@@ -2659,7 +2725,7 @@ $('#apkToggle')&&($('#apkToggle').addEventListener('change',async e=>{
   if(want){
     const d=kv(await exec(`${APK} detect`,20000));
     if(d.conflict==='1'){
-      if(!await ask('检测到你已经装了同类无障碍应用（GKD 或李跳跳）。\n\n两个都开启的话，同一个「跳过」按钮可能被点两次，反而点错位置。\n\n建议：保持那个开着，这个只用来做开屏兜底，不要开无障碍。\n\n仍然要开启吗？')){e.target.checked=false;return}
+      if(!await ask('检测到同类无障碍应用。\n\n多个服务同时开启可能重复点击，建议只启用一个。\n\n仍然要开启吗？')){e.target.checked=false;return}
     }else{
       if(!await ask('开启无障碍服务？\n\n授权后，这个 APK 能读取屏幕上的文字、并替你点击。\n它只做一件事：匹配到「跳过」类按钮就点掉。不联网、不上传、不读输入框。\n\n系统会跳到无障碍设置页，请自己确认开启（模块不会偷偷打开）。')){e.target.checked=false;return}
     }
