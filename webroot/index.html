@@ -49,44 +49,48 @@ html[data-skin="aurora"]{--tab-bg:linear-gradient(140deg,rgba(40,44,62,.92),rgba
 --tab-bd:rgba(255,255,255,.20);
 --tab-ind:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.12));
 --tab-ind-bd:rgba(255,255,255,.26)}
-/* ---------- neutral（默认黑白）· 浅色 ---------- */
+/* ---------- neutral（默认黑白灰）· 浅色 ----------
+   背景不用纯平色，改「顶部微亮 → 底部微收」的极淡纵向渐变，拉开画布层次；
+   卡片用多层柔和投影 + 极细描边 + 顶部内高光，做出轻微悬浮而非一块白板。 */
 :root,html[data-skin="neutral"]{
   color-scheme:light dark;
-  --bg1:#F2F2F4; --bg2:#F2F2F4; --bg3:#F2F2F4; --b1:#F2F2F4; --b2:#F2F2F4; --b3:#F2F2F4;
+  --bg1:#F8F9FB; --bg2:#F3F4F7; --bg3:#EDEFF4; --b1:#F8F9FB; --b2:#F3F4F7; --b3:#EDEFF4;
   --panel:#FFFFFF; --menu-bg:#FFFFFF;
-  --glass:#F5F5F7; --glass2:#EFEFF2;
-  --edge:#E3E3E8;
-  --tx:#18181b; --mut:#5F6368;
+  --glass:#F6F7F9; --glass2:#EDEFF4;
+  --edge:#E5E7EC;
+  --tx:#1B1C20; --mut:#5F6369;
   --ac:#202124; --on-ac:#FFFFFF; --ok:#0A8F5B; --bad:#B3261E; --warn:#835516;
-  --shadow:rgba(24,24,27,.10);
-  --m3-bg:#FFFFFF; --m3-surface:#FFFFFF; --m3-surface-high:#EFEFF2;
-  --m3-on:#18181b; --m3-on-var:#5F6368; --m3-outline:#8E8E93; --m3-outline-var:#E3E3E8;
-  --m3-primary:#202124; --m3-on-primary:#FFFFFF; --m3-primary-container:#E8EAED;
-  --m3-on-primary-container:#141518; --m3-tonal:#ECEEF1; --m3-on-tonal:#18181b;
+  --shadow:rgba(23,27,34,.12);
+  --m3-bg:#FFFFFF; --m3-surface:#FFFFFF; --m3-surface-high:#EDEFF4;
+  --m3-on:#1B1C20; --m3-on-var:#5F6369; --m3-outline:#8B8E96; --m3-outline-var:#E5E7EC;
+  --m3-primary:#202124; --m3-on-primary:#FFFFFF; --m3-primary-container:#E9EBEF;
+  --m3-on-primary-container:#16171A; --m3-tonal:#ECEEF2; --m3-on-tonal:#1B1C20;
   --m3-green:#0A8F5B; --m3-error-container:#F9DEDC; --m3-on-error-container:#410E0B;
   --m3-warn-container:#FFF3DF; --m3-on-warn-container:#4A2F00;
-  --m3-card-border:color-mix(in srgb,var(--m3-outline-var) 70%,transparent);
-  --m3-card-shadow:0 1px 2px rgba(24,24,27,.05);
-  --card-bg:#FFFFFF; --card-bd:var(--m3-card-border); --card-sh:var(--m3-card-shadow);
+  --m3-card-border:rgba(23,27,34,.05);
+  --m3-card-shadow:0 1px 1px rgba(23,27,34,.02),0 6px 16px -8px rgba(23,27,34,.10),0 18px 44px -20px rgba(23,27,34,.14);
+  --card-bg:#FFFFFF; --card-bd:var(--m3-card-border);
+  --card-sh:var(--m3-card-shadow),inset 0 1px 0 rgba(255,255,255,.9);
 }
 @media(prefers-color-scheme:dark){
 :root,html[data-skin="neutral"]{
-  --bg1:#101012; --bg2:#101012; --bg3:#101012; --b1:#101012; --b2:#101012; --b3:#101012;
-  --panel:#1A1A1E; --menu-bg:#1A1A1E;
-  --glass:#1A1A1E; --glass2:#242429;
-  --edge:#33353B;
-  --tx:#F4F5F7; --mut:#A1A1AA;
+  --bg1:#16171B; --bg2:#111215; --bg3:#0C0D0F; --b1:#16171B; --b2:#111215; --b3:#0C0D0F;
+  --panel:#1C1D22; --menu-bg:#1C1D22;
+  --glass:#1B1C21; --glass2:#26272E;
+  --edge:#2E3038;
+  --tx:#F5F6F8; --mut:#9BA0A9;
   --ac:#E8EAED; --on-ac:#141518; --ok:#9ED5AF; --bad:#F2B8B5; --warn:#F3C27A;
-  --shadow:rgba(0,0,0,.40);
-  --m3-bg:#0E0E10; --m3-surface:#1A1A1E; --m3-surface-high:#242429;
-  --m3-on:#F4F5F7; --m3-on-var:#A1A1AA; --m3-outline:#6E6E76; --m3-outline-var:#33353B;
-  --m3-primary:#E8EAED; --m3-on-primary:#141518; --m3-primary-container:#33353B;
-  --m3-on-primary-container:#F4F5F7; --m3-tonal:#282A30; --m3-on-tonal:#F4F5F7;
+  --shadow:rgba(0,0,0,.55);
+  --m3-bg:#0E0F11; --m3-surface:#1C1D22; --m3-surface-high:#26272E;
+  --m3-on:#F5F6F8; --m3-on-var:#9BA0A9; --m3-outline:#6C6E76; --m3-outline-var:#2E3038;
+  --m3-primary:#E8EAED; --m3-on-primary:#141518; --m3-primary-container:#2E3038;
+  --m3-on-primary-container:#F5F6F8; --m3-tonal:#282A31; --m3-on-tonal:#F5F6F8;
   --m3-green:#9ED5AF; --m3-error-container:#8C1D18; --m3-on-error-container:#F9DEDC;
   --m3-warn-container:#3E2E14; --m3-on-warn-container:#F3C27A;
-  --m3-card-border:color-mix(in srgb,var(--m3-outline-var) 60%,transparent);
-  --m3-card-shadow:0 1px 3px rgba(0,0,0,.30);
-  --card-bg:#1A1A1E; --card-bd:var(--m3-card-border); --card-sh:var(--m3-card-shadow);
+  --m3-card-border:rgba(255,255,255,.06);
+  --m3-card-shadow:0 1px 1px rgba(0,0,0,.35),0 8px 20px -8px rgba(0,0,0,.55),0 22px 50px -22px rgba(0,0,0,.65);
+  --card-bg:#1C1D22; --card-bd:var(--m3-card-border);
+  --card-sh:var(--m3-card-shadow),inset 0 1px 0 rgba(255,255,255,.04);
 }
 }
 /* ---------- aurora（原配色，保留不动）· 深色 ---------- */
@@ -142,7 +146,15 @@ padding:calc(16px + env(safe-area-inset-top)) 14px calc(48px + env(safe-area-ins
 /* 背景放在独立的固定图层上（不用 background-attachment:fixed，滚动时不重绘） */
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;transform:translateZ(0);
 background:var(--bg1);opacity:1}
-/* 只有「极光」保留原来的三层径向光斑，其余两套是纯色底（Material 3 / 中性） */
+/* 中性主题用极淡纵向渐变拉开层次；极光保留原来的三层径向光斑 */
+html[data-skin="neutral"] body::before{
+background:
+  radial-gradient(120% 58% at 50% -12%,rgba(255,255,255,.55),transparent 60%),
+  linear-gradient(180deg,var(--bg1) 0%,var(--bg2) 44%,var(--bg3) 100%);opacity:1}
+@media(prefers-color-scheme:dark){html[data-skin="neutral"] body::before{
+background:
+  radial-gradient(120% 58% at 50% -12%,rgba(255,255,255,.05),transparent 60%),
+  linear-gradient(180deg,var(--bg1) 0%,var(--bg2) 46%,var(--bg3) 100%);opacity:1}}
 html[data-skin="aurora"] body::before{
 background:radial-gradient(55vmax 55vmax at 8% -8%,var(--b1),transparent 62%),radial-gradient(50vmax 50vmax at 105% 22%,var(--b2),transparent 60%),
 radial-gradient(60vmax 60vmax at -5% 105%,var(--b3),transparent 60%),linear-gradient(160deg,var(--bg1),var(--bg2) 55%,var(--bg3));opacity:.9}
@@ -416,7 +428,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
     background:var(--glass2);color:var(--tx)
   }
 }
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.125 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.126 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -574,15 +586,26 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 
 
 <div class="card" id="skipCard"><h2>开屏广告跳过</h2>
-  <div class="mut">开启独立控制后，首页开关和临时暂停只管域名；开屏跳过总开关只管自动点击，不影响 hosts。旧配置需先确认一次。</div>
-  <div id="skipControlStatus" class="mut" aria-live="polite">开屏跳过总开关：读取中…</div>
-  <div class="btns"><button class="sec" data-nc="1" id="skipEnable">开启开屏跳过</button><button class="sec" data-nc="1" id="skipDisable">关闭开屏跳过</button></div>
-  <div class="mut">李跳跳提供规则来源，由无障碍组件按规则点击；规则已启用只表示规则配置开启，不代表服务已生效。系统无障碍授权需自行管理。</div>
+  <div class="row" style="border-top:0;padding-top:2px">
+    <div style="min-width:0">
+      <div style="font-weight:650;font-size:var(--fs-lg)">开屏跳过总开关</div>
+      <div class="mut" id="skipControlStatus" aria-live="polite" style="font-size:var(--fs-sm)">读取中…</div>
+    </div>
+    <label class="sw" title="开屏跳过总开关">
+      <input type="checkbox" id="skipToggle" data-nc="1"><i></i>
+    </label>
+  </div>
+  <details class="note"><summary>ⓘ 这个开关管什么</summary>
+    <div class="mut" style="line-height:1.7">
+      开屏跳过用李跳跳规则，由无障碍组件按规则点击；规则已启用只代表配置开启，不代表服务已生效，系统无障碍授权需自行管理。<br>
+      开启独立控制后，首页开关和临时暂停只管域名；这个总开关只管自动点击，不影响 hosts。旧配置需先确认一次。
+    </div>
+  </details>
   <div class="mut" id="kstat" style="margin-bottom:8px">加载中…</div>
 
   <!-- 固定来源；旧配置可显式切换，不删除历史规则。 -->
-  <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-    <span style="flex:1;min-width:0;font-size:var(--fs-md)">规则来源：<b id="ruleSourceStatus">李跳跳（待确认）</b></span>
+  <div class="row" style="align-items:center;gap:10px;margin-bottom:2px">
+    <span style="flex:1;min-width:0;font-size:var(--fs-md)">规则来源：<b id="ruleSourceStatus">李跳跳</b></span>
     <button class="sec sm" data-nc="1" id="srcSwitch" hidden>切换到李跳跳</button>
     <button class="sm" data-nc="1" id="bImp" style="flex:none">导入</button>
   </div>
@@ -592,19 +615,24 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
   <!-- 无障碍跳过：同一件事的另一种做法（规则一样，只是谁来点）。
        以前它是卡片底下虚线隔开的独立分区，看着像两套功能；
        现在并到规则区里，按钮跟着规则走，不再分成两块。 -->
-  <div id="apkCard" style="margin-top:10px">
-    <div class="mut" id="apkStat" style="margin-bottom:6px">正在读取状态…</div>
-    <div class="btns" style="align-items:center">
-      <button class="sec" data-nc="1" id="apkInstall">安装组件</button>
-      <button class="sec" data-nc="1" id="apkUninstall">卸载组件</button>
-      <!-- 无障碍开关：单按钮开关形式，点一下开/关 -->
-      <label class="sw apksw" id="apkSw" title="无障碍服务开关" style="margin-left:auto">
+  <div id="apkCard" style="margin-top:12px">
+    <div class="row" style="border-top:0;padding-top:2px">
+      <div style="min-width:0">
+        <div style="font-weight:650;font-size:var(--fs-lg)">无障碍服务</div>
+        <div class="mut" id="apkStat" style="font-size:var(--fs-sm)">正在读取状态…</div>
+      </div>
+      <label class="sw" id="apkSw" title="无障碍服务开关">
         <input type="checkbox" id="apkToggle" data-nc="1"><i></i>
-        <span class="apksw-lbl">无障碍</span>
       </label>
     </div>
-    <div class="mut" style="margin-top:6px">🛡️ 系统设置中的服务名：净网 · 开屏跳过（应用：净网跳过）</div>
-    <div class="btns"><button class="sec sm" data-nc="1" id="bApkLog">查看点击记录</button></div>
+    <div class="btns">
+      <button class="sec sm" data-nc="1" id="apkInstall">安装组件</button>
+      <button class="sec sm" data-nc="1" id="apkUninstall">卸载组件</button>
+      <button class="sec sm" data-nc="1" id="bApkLog">点击记录</button>
+    </div>
+    <details class="note"><summary>ⓘ 系统里叫什么</summary>
+      <div class="mut">无障碍服务名：净网 · 开屏跳过（应用：净网跳过）。</div>
+    </details>
     <pre id="apklog" hidden></pre>
   </div>
 
@@ -2271,9 +2299,11 @@ async function skipControlStatus(){
     const modes=lines.filter(x=>x.startsWith('mode='));
     if(r.code||states.length!==1||modes.length!==1||!/^state=(on|off|unknown)$/.test(states[0])||!/^mode=(independent|legacy)$/.test(modes[0]))throw new Error('status');
     const state=states[0].slice(6),mode=modes[0].slice(5);
-    el.textContent='开屏跳过总开关：'+({on:'已开启',off:'已关闭',unknown:'状态未知'}[state])+(mode==='legacy'?'；检测到遗留状态，不会自动修改，请确认后操作。':'（独立控制）');
+    el.textContent=({on:'已开启',off:'已关闭',unknown:'状态未知'}[state])+(mode==='legacy'?' · 旧配置待确认':' · 独立控制');
+    const tg=$('#skipToggle');
+    if(tg){tg.checked=state==='on';tg.disabled=state==='unknown'}
     return state;
-  }catch(e){el.textContent='开屏跳过总开关：状态未知，请检查后重试。';return 'unknown'}
+  }catch(e){el.textContent='状态未知';const tg=$('#skipToggle');if(tg)tg.disabled=true;return 'unknown'}
 }
 async function changeSkipControl(action){
   const enable=action==='enable';
@@ -2284,8 +2314,11 @@ async function changeSkipControl(action){
   if(failed||state!==(enable?'on':'off'))toast('操作失败或状态未确认，可能已部分改变；已重新读取状态，请检查','warn');
   else toast('开屏跳过总开关已'+(enable?'开启':'关闭')+'；服务实际状态请检查','ok');
 }
-$('#skipEnable').onclick=e=>busy(e.currentTarget,()=>changeSkipControl('enable'));
-$('#skipDisable').onclick=e=>busy(e.currentTarget,()=>changeSkipControl('disable'));
+$('#skipToggle')&&($('#skipToggle').addEventListener('change',async e=>{
+  const want=e.target.checked;
+  e.target.checked=!want;
+  await busy(e.target,()=>changeSkipControl(want?'enable':'disable'));
+}));
 async function skipStatus(){
   const k=kv(await exec(`${KS} status`));
   // 把「跳过一直是 0」的真实原因直接说清楚，别让用户猜

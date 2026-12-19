@@ -3,7 +3,7 @@ const html=fs.readFileSync(path.join(__dirname,'../webroot/index.html'),'utf8');
 const start=html.indexOf("$('#apkToggle')&&"),end=html.indexOf("$('#apkUninstall')",start);
 assert(start>=0&&end>start);
 const handler=html.slice(start,end);
-assert.match(html,/系统设置中的服务名：净网 · 开屏跳过（应用：净网跳过）/);
+assert.match(html,/无障碍服务名：净网 · 开屏跳过（应用：净网跳过）/);
 assert.match(handler,/净网 · 开屏跳过/);
 assert.match(handler,/直接修改系统无障碍授权/);
 assert.match(handler,/apkRefresh\(\)/);
