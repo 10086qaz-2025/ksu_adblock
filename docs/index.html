@@ -95,9 +95,10 @@ header{padding:24px 0 6px;display:flex;align-items:center;justify-content:space-
   background:var(--surface);color:var(--muted);white-space:nowrap;font-weight:550;
 }
 .cta{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
-/* 下载和版本入口并排 */
+/* 下载线路并排，版本更新占满下一行 */
 .cta2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-width:400px;margin:0 auto}
 .cta2 .btn{width:100%;padding:13px 8px;font-size:14.5px}
+.cta2 .btn:nth-child(3){grid-column:1/-1}
 .btn{
   display:inline-flex;align-items:center;justify-content:center;gap:7px;
   padding:12px 24px;border-radius:12px;font-weight:650;font-size:14.5px;
@@ -347,6 +348,12 @@ code{
 #verlist p{margin:0 0 5px;color:var(--muted);font-size:13.6px;line-height:1.72}
 #verlist ul{margin:5px 0 9px;padding-left:19px;color:var(--muted);font-size:13.6px;line-height:1.75}
 #verlist li{margin:2px 0}
+#verlist .vdl{display:flex;gap:10px;align-items:stretch;margin:0 0 14px;font-size:13.6px}
+#verlist .vdl a{flex:1 1 0;min-width:0;display:inline-flex;align-items:center;justify-content:center;padding:10px 12px;border-radius:11px;text-decoration:none;font-weight:650}
+#verlist .vdl a.dl{background:var(--brand);color:var(--on);border:1px solid transparent;box-shadow:var(--shadow-sm)}
+#verlist .vdl a.dl:hover{transform:translateY(-1px);box-shadow:var(--shadow)}
+#verlist .vdl a.sha{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+#verlist .vdl a.sha:hover{background:var(--soft)}
 #verlist summary{cursor:pointer}
 footer{
   margin-top:32px;padding:30px 0 46px;border-top:1px solid var(--line);
@@ -386,6 +393,7 @@ footer a{color:var(--muted);text-decoration:underline}
   </div>
   <div class="cta2 rise d3">
     <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.122-test.zip">下载安装包</a>
+    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.122-test/ksu_adblock-v3.9.122-test.zip">备用线路</a>
     <a class="btn ghost" href="#changes">版本更新</a>
   </div>
   <p class="note">当前下载为 v3.9.122 测试版：遇到归属不明的挂载会拒绝自动操作，防火墙切换暂不可用；未经真机验证，请谨慎选择。</p>
@@ -537,7 +545,7 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <section id="changes">
   <h2>版本更新</h2>
-  <p class="lead">展示最近 5 个版本（含当前版）的更新记录；更早版本仍保留在发布记录中。</p>
+  <p class="lead">展示最近 5 个版本（含当前版）的更新记录和下载；更早版本仍保留在发布记录中。</p>
   <div id="verlist"></div>
   <p class="note" style="margin-top:20px">
     最新版提供 <a href="./ksu_adblock-v3.9.122-test.zip.sha256">校验</a> 值，下载后建议核对。
@@ -617,7 +625,7 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <script>
 const VERSIONS=[
-{v:`v3.9.122-test`,h:`<h4>界面与小米自检</h4><p>简化李跳跳入口，调整黑白主题；官网只提供最新版本下载。小米 XSOF 组件与域名规则分开说明，不再仅凭组件缺失判断手机品牌。</p><p>系统广告品牌按钮按当前品牌显示；尚未确认所有机型升级后状态异常的根因，需真实设备核验。</p>`},
+{v:`v3.9.122-test`,h:`<h4>界面与小米自检</h4><p>简化李跳跳入口，调整黑白主题。小米 XSOF 组件与域名规则分开说明，不再仅凭组件缺失判断手机品牌。</p><p>系统广告品牌按钮按当前品牌显示；尚未确认所有机型升级后状态异常的根因，需真实设备核验。</p>`},
 {v:`v3.9.121-test`,h:`<h4>自动更新失败退避</h4><p>自动更新失败后至少间隔一小时再尝试，避免每次守护循环都联网；单独记录尝试时间，不将首次调度记作成功。</p><p>异常锁会保留并可能阻止本次开机周期继续调度；真实 Android 后台行为仍需验证。</p>`},
 {v:`v3.9.120-test`,h:`<h4>名单、测速和自愈保护</h4><p>名单读取失败不再当成空值保存，黑名单先写临时文件；白名单多文件事务仍未解决，操作前请备份。</p><p>线路测速不再删除固定目录；自愈失败不再报告挂载成功。进程身份、重试及真实 Android 兼容性仍待验证。</p>`},
 {v:`v3.9.119-test`,h:`<h4>来源导入和后台保护</h4><p>扫描失败、来源消失或结果异常时保留已导入规则；保护自定义源清单和缓存，失败不再误报生效。</p><p>省电配置原子保存，后台通知增加身份核验；真实 Android 兼容性和剩余进程竞态尚待验证。</p>`},
@@ -627,9 +635,13 @@ const VERSIONS=[
   var box = document.getElementById('verlist');
   if (!box) return;
   box.innerHTML = VERSIONS.slice(0, 5).map(function (x, i) {
+    var f = 'ksu_adblock-' + x.v + '.zip';
+    var dir = (i === 0) ? './' : './history/';
     var label = /-test$/.test(x.v) ? x.v.replace(/-test$/, ' 测试版') : x.v + ' 正式版';
     return '<details><summary><b>' + label + '</b>' +
       (i === 0 ? '<span class="tag">最新</span>' : '') + '</summary>' +
+      '<div class="vdl"><a class="dl" href="' + dir + f + '" download>下载 ' + label + '</a>' +
+      '<a class="sha" href="' + dir + f + '.sha256" download>SHA-256 校验</a></div>' +
       x.h + '</details>';
   }).join('');
 })();
