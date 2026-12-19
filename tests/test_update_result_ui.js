@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const html=fs.readFileSync(path.join(__dirname,'../webroot/index.html'),'utf8');
+const start=html.indexOf('function updateResultMessage('),end=html.indexOf('async function runUpdate(',start);
+assert(start>=0&&end>start);
+const c=vm.createContext({});vm.runInContext(html.slice(start,end),c);
+const result=(code,text)=>Array.from(c.updateResultMessage(code,text));
+assert.match(result(null,'')[0],/未知/);
+assert.equal(result(1,'UPDATE_FAILED: 挂载失败')[1],'warn');
+assert.match(result(0,'UPDATE_EXIT=0')[0],/不完整/);
+assert.match(result(0,'✗ 下载失败，已保留旧规则\nDONE\n')[0],/部分规则源/);
+assert.match(result(0,'拦截仍处于临时暂停\nDONE\n')[0],/暂停/);
+assert.equal(result(0,'DONE\n')[1],'ok');
+console.log('update result UI: OK');

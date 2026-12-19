@@ -11,7 +11,7 @@ async function scenario(want,confirm,fail=false){
     toast:s=>messages.push(s),apkRefresh:async()=>{refresh++}});
   vm.runInContext(html.slice(start,end),ctx);await events.change({target:toggle});
   assert(prompts[0].includes('修改系统无障碍授权'));assert(prompts[0].includes('读取界面并代为点击'));
-  if(want)assert(prompts[0].includes('同类无障碍应用'));
+  if(want)assert(prompts[0].includes('其他已启用的无障碍服务或已安装 GKD'));
   assert.equal(calls.includes('apk '+(want?'enable':'disable')),confirm);
   assert.equal(refresh,1);if(fail&&confirm)assert(messages.some(s=>s.includes('净网 · 开屏跳过')));
 }

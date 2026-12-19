@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../webroot/index.html'),'utf8');
-const a=html.indexOf("$('#bRepair').onclick="),b=html.indexOf("$('#bRoll').onclick=",a);assert(a>=0&&b>a);
+const a=html.indexOf("$('#bReb').onclick="),b=html.indexOf("$('#bRoll').onclick=",a);assert(a>=0&&b>a);
 const nodes={},messages=[],calls=[];let state={code:0,out:'enabled=1'},operation={code:1,out:''};
 function $(s){return nodes[s]||(nodes[s]={hidden:true,textContent:''})}
 const c=vm.createContext({$,SH:'adblock',MOD:'/module',busy:async(_b,f)=>f(),ask:async()=>true,paint:async()=>{},
@@ -13,6 +13,10 @@ const click=async id=>$(id).onclick({currentTarget:{}}),reset=()=>{messages.leng
  reset();state={code:0,out:'enabled=1'};operation={code:1,out:'ok'};await click('#bMount');assert.equal(messages.at(-1)[1],'warn');
  reset();operation={code:1,out:'挂载归属未知'};await click('#bRepair');assert.match(messages.at(-1)[0],/未完成/);assert.match($('#repairResult').textContent,/挂载归属未知/);assert(calls.includes('adblock repair 2>&1'));
  reset();operation={code:0,out:'repaired=1\nfailed=1\n'};await click('#bRepair');assert.match(messages.at(-1)[0],/未全部完成/);
+ reset();operation={code:1,out:'规则已生成\nmount-failed\n'};await click('#bReb');assert.match(messages.at(-1)[0],/未能应用/);assert.equal(messages.at(-1)[1],'warn');assert.match($('#log').textContent,/mount-failed/);
+ reset();operation={code:0,out:'apply-deferred\nRules: 100\n'};await click('#bReb');assert.match(messages.at(-1)[0],/延后/);
+ reset();operation={code:0,out:''};await click('#bReb');assert.match(messages.at(-1)[0],/结果未知/);
+ reset();operation={code:0,out:'Rules: 100\nLive: 100\n'};await click('#bReb');assert.match(messages.at(-1)[0],/请核查/);
  reset();operation={code:0,out:''};await click('#bVerify');assert.match(messages.at(-1)[0],/未完成/);
  console.log('home action failure handling: OK');
 })().catch(e=>{console.error(e);process.exitCode=1});

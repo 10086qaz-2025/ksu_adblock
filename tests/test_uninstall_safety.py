@@ -43,11 +43,13 @@ class UninstallSafetyTest(unittest.TestCase):
         (self.data / 'user-data').write_text('important')
         (self.data / 'pathlock_user.txt').write_text('/data/unowned\n')
         self.stub('splash', 'echo unsafe >> "$ADB_DATA/forbidden"')
+        self.stub('skipapk', 'echo invoked >> "$ADB_DATA/forbidden"; exit 1')
         result = self.run_uninstall()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual((self.data / 'user-data').read_text(), 'important')
         self.assertFalse((self.data / 'forbidden').exists())
         self.assertIn('system', (self.data / 'uninstall.log').read_text())
+        self.assertIn('组件及无障碍授权已保留', (self.data / 'uninstall.log').read_text())
 
     def test_failures_and_pending_preserve_records(self):
         for component in ('firewall', 'pathlock'):

@@ -10,17 +10,20 @@ async function scenario(want,confirm,opts={}){
   const calls=[],prompts=[],messages=[],nodes={};let statusCalls=0;
   const $=id=>nodes[id]||(nodes[id]={textContent:'',checked:false,disabled:false,addEventListener:(t,fn)=>nodes[id]['_ev_'+t]=fn});
   const ctx=vm.createContext({MOD:'/module',APK:'sh /module/scripts/skipapk.sh',$,busy:async(_,fn)=>fn(),apkRefresh:async()=>{},ask:async s=>(prompts.push(s),confirm),toast:(s,t)=>messages.push([s,t]),
-    execR:async cmd=>{calls.push(cmd);if(cmd.endsWith(' status')){statusCalls++;if(opts.throwStatus)throw Error('timeout');return {code:opts.statusCode||0,out:opts.status||`state=${want?'on':'off'}\nmode=independent\n`}}if(opts.throwAction)throw Error('timeout');return {code:opts.fail?1:0,out:''}}});
+    execR:async cmd=>{calls.push(cmd);if(cmd.endsWith(' status')){statusCalls++;if(opts.throwStatus)throw Error('timeout');return {code:opts.statusCode||0,out:opts.status||`state=${want?'on':'off'}\nmode=independent\n`}}if(cmd.includes('skipapk.sh')){if(opts.throwAuth)throw Error('timeout');return {code:opts.failAuth?1:0,out:want?'enabled':'disabled'}}if(opts.throwAction)throw Error('timeout');return {code:opts.fail?1:0,out:''}}});
   vm.runInContext(html.slice(start,end),ctx);
   const toggle=nodes['#skipToggle'];
   toggle.checked=want;
   await toggle['_ev_change']({target:toggle});
-  const action=want?'enable':'disable';assert.equal(calls.some(x=>x.endsWith(' '+action)),confirm);assert.equal(calls.some(x=>x.includes('skip_control.sh')&&x.endsWith(' '+action)),confirm);assert.equal(calls.some(x=>x.includes('skipapk.sh')),confirm,'应由界面主动联动无障碍授权');
+  const action=want?'enable':'disable';assert.equal(calls.some(x=>x.includes('skip_control.sh')&&x.endsWith(' '+action)),confirm);assert.equal(calls.some(x=>x.includes('skipapk.sh')),confirm&&!opts.fail&&!opts.throwAction&&!opts.throwStatus&&!opts.statusCode&&!opts.mismatch,'仅在策略确认后联动无障碍授权');
   return {nodes,calls,messages,ctx};
 }
 (async()=>{
   for(const want of [true,false])for(const confirm of [true,false])await scenario(want,confirm);
   await scenario(true,true,{fail:true});await scenario(false,true,{throwAction:true});await scenario(true,true,{throwStatus:true});
+  const mismatch=await scenario(true,true,{mismatch:true,status:'state=off\nmode=independent\n'});assert.match(mismatch.messages[0][0],/未修改无障碍授权/);
+  const failAuth=await scenario(true,true,{failAuth:true});assert.match(failAuth.messages[0][0],/授权操作未确认/);
+  const unknownAuth=await scenario(false,true,{throwAuth:true});assert.match(unknownAuth.messages[0][0],/授权操作结果未知/);
   const bad=await scenario(true,false,{status:'state=on\nstate=off\nmode=independent'});await vm.runInContext('skipControlStatus()',bad.ctx);assert(bad.nodes['#skipControlStatus'].textContent.includes('未知'));
   const legacy=await scenario(true,false,{status:'state=unknown\nmode=legacy'});await vm.runInContext('skipControlStatus()',legacy.ctx);assert(legacy.nodes['#skipControlStatus'].textContent.includes('旧配置待确认'));
   console.log('independent skip UI: OK');

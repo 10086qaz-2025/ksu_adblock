@@ -38,6 +38,26 @@ if [ "$_live" -lt 10 ] && [ "$_full" -ge 10 ]; then
   p "  $W 生效规则远少于应有规则 —— 规则没挂上（点「立即生效」或重启）"
   warn=$((warn+1))
 fi
+if [ -r /system/etc/hosts ] && [ -s "$DATA/hosts.full" ] && [ -r "$DATA/hosts.full" ]; then
+  cmp -s /system/etc/hosts "$DATA/hosts.full" 2>/dev/null
+  _cmp=$?
+  if [ "$_cmp" = 0 ]; then
+    p '  · 系统 hosts 与完整副本内容一致（不代表实际 DNS 拦截已验证）'
+  elif [ "$_cmp" = 1 ]; then
+    if [ -f "$DATA/disabled" ] || [ -f "$DATA/paused" ] || [ -f "$DATA/suspended" ]; then
+      p '  · 系统 hosts 与完整副本不同；当前有关闭或暂停标记，可能属于预期状态，仍需核查。'
+    else
+      p "  $W 系统 hosts 与完整规则副本内容不一致，可能仍在使用旧规则；归属不明的挂载不会自动卸载，请查看修复结果或重启后重新自检。"
+      warn=$((warn+1))
+    fi
+  else
+    p "  $W 无法比较系统 hosts 与完整副本，请检查文件和比较工具。"
+    warn=$((warn+1))
+  fi
+else
+  p "  $W 系统 hosts 或完整副本不可读，无法比较内容。"
+  warn=$((warn+1))
+fi
 
 # ---------- 1. hosts 挂载 ----------
 p ""

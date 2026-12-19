@@ -61,12 +61,9 @@ done
 if [ -f "$MODDIR/scripts/observe.sh" ]; then
   run_restore observe "$MODDIR/scripts/observe.sh" stop
 fi
-if [ -f "$MODDIR/scripts/skipapk.sh" ]; then
-  run_restore skipapk "$MODDIR/scripts/skipapk.sh" remove
-else
-  log 'skipapk 恢复脚本缺失；未猜测卸载应用。'
-  failed=1
-fi
+# 包名和版本记录不能证明组件由本次安装创建；卸载应用会删除其数据。
+# 保留组件和授权，交由用户在系统设置中自行决定是否关闭或卸载。
+log '开屏跳过组件及无障碍授权已保留；如不再使用，请在系统设置中自行关闭或卸载。'
 log 'system 开关按设计由用户自行恢复；卸载未自动修改。'
 # 数据可能还包含用户配置、回收站和无法验证的恢复记录；即使各接口
 # 返回成功也不自动删除，避免不可逆丢失。由用户核查后自行处理。

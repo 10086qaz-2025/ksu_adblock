@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../webroot/index.html'),'utf8');
-const update=html.slice(html.indexOf('async function runUpdate('),html.indexOf('// 预设只管理'));
+const update=html.slice(html.indexOf('function updateResultMessage('),html.indexOf('// 预设只管理'));
 const preset=html.slice(html.indexOf('const PRESET_SOURCES='),html.indexOf('async function applyBrand('));
 const roll=html.slice(html.indexOf("$('#bRoll').onclick="),html.indexOf("$('#pLite').onclick="));
 assert(update&&preset&&roll);
@@ -15,7 +15,7 @@ async function test(){
      rebuild:async()=>{},update:async()=>{},updateLog:async()=> 'UPDATE_EXIT=1\n'}});
  vm.runInContext(update+'\n'+preset+'\n'+roll,c);
  await c.applyPreset('lite',button);assert.equal(writes.length,0,'cancel must precede every source write');
- mode='quick';await c.applyPreset('lite',button);assert(writes.length>0);assert(messages.some(([s,t])=>s.includes('更新失败')&&t==='warn'),'download failure must be reported');
+ mode='quick';await c.applyPreset('lite',button);assert(writes.length>0);assert(messages.some(([s,t])=>s.includes('更新未完成')&&t==='warn'),'download failure must be reported');
  source='awavenue|0|A|10\nling10007|0|B|10';messages=[];checks=[{code:1,out:'rebuild-failed'}];
  await c.applyPreset('lite',button);assert(messages.some(([s,t])=>s.includes('重建或挂载失败')&&t==='warn'));
  messages=[];checks=[{code:0,out:'apply-deferred'}];await c.applyPreset('lite',button);

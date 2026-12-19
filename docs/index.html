@@ -385,18 +385,18 @@ footer a{color:var(--muted);text-decoration:underline}
   <h1 class="rise d1">规则拦截，谨慎共存</h1>
   <p class="sub rise d2">以 hosts 域名拦截为主的去广告模块，不接管 53 端口；还提供可选的开屏跳过、缓存锁定和后台监测。</p>
   <div class="badges rise d2">
-    <span class="badge">v3.9.130 测试版</span>
+    <span class="badge">v3.9.131 测试版</span>
     <span class="badge">可选后台功能</span>
     <span class="badge">离线可用</span>
     <span class="badge">3 MB</span>
     <span class="badge">76,758 条内置基线</span>
   </div>
   <div class="cta2 rise d3">
-    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.130-test.zip">下载安装包</a>
-    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.130-test/ksu_adblock-v3.9.130-test.zip">备用线路</a>
+    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.131-test.zip">下载安装包</a>
+    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.131-test/ksu_adblock-v3.9.131-test.zip">备用线路</a>
     <a class="btn ghost" href="#changes">版本更新</a>
   </div>
-  <p class="note">当前下载为 v3.9.130 测试版：遇到归属不明的挂载会拒绝自动操作，防火墙切换暂不可用；未经真机验证，请谨慎选择。</p>
+  <p class="note">当前下载为 v3.9.131 测试版：旧 hosts 挂载问题尚未根治，防火墙切换暂不可用；未经真机验证，请谨慎选择。</p>
 </div>
 
 <div class="shots rise d3">
@@ -548,7 +548,7 @@ footer a{color:var(--muted);text-decoration:underline}
   <p class="lead">展示最近 5 个版本（含当前版）的更新记录和下载；更早版本仍保留在发布记录中。</p>
   <div id="verlist"></div>
   <p class="note" style="margin-top:20px">
-    最新版提供 <a href="./ksu_adblock-v3.9.130-test.zip.sha256">校验</a> 值，下载后建议核对。
+    最新版提供 <a href="./ksu_adblock-v3.9.131-test.zip.sha256">校验</a> 值，下载后建议核对。
     主下载按钮走 jsDelivr CDN，域名不含 github.com，不会被「GitHub 加速」类插件改写。
     更早的完整历史见 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。
   </p>
@@ -625,6 +625,7 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <script>
 const VERSIONS=[
+{v:`v3.9.131-test`,h:`<h4>更新、升级和卸载的保护</h4><p>更新或重新生成未能应用时不再提示成功；自检会提示系统 hosts 与规则副本是否一致。</p><p>卸载模块时保留开屏组件及其授权；升级不会用默认防火墙配置覆盖已有空配置。开屏策略未确认时不修改授权。</p><p>旧 hosts 挂载仍可能阻止新规则生效，尚未根治；以上改动未经真机验证。</p>`},
 {v:`v3.9.130-test`,h:`<h4>状态反馈与轻量玻璃主题</h4><p>明确提示已挂载但规则不一致，并在修复按钮下持续显示结果；规则列表支持折叠，优化黑白主题及页面加载。</p><p>未知挂载不会自动卸载；仍需真机验证。</p>`},
 {v:`v3.9.129-test`,h:`<h4>交互与页面调整</h4><p>规则启用改为开关并新增重命名，反馈卡移至首页底部。该版本的修复结果展示及规则开关可见性存在问题，请使用新版。</p>`},
 {v:`v3.9.128-test`,h:`<h4>黑白背景层次</h4><p>深色背景增加柔和光晕和渐变分层，不再是纯黑；开屏开关与无障碍授权统一，品牌源下载失败后支持一键修复。</p><p>仍需真机验证。</p>`},

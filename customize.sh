@@ -6,10 +6,10 @@ _ILOG=$DATA_DIR/install.log
 mkdir -p "$DATA_DIR" 2>/dev/null
 : > "$_ILOG" 2>/dev/null
 ilog() { echo "[$(date '+%F %T')] $*" >> "$_ILOG" 2>/dev/null; }
-ilog "=== 开始安装 v3.9.130 测试版 ==="
+ilog "=== 开始安装 v3.9.131 测试版 ==="
 ilog "MODPATH=$MODPATH KSU=$KSU APATCH=$APATCH MAGISK=$MAGISK_VER"
 ui_print "========================================"
-ui_print " 净网 · 去广告  v3.9.130 测试版"
+ui_print " 净网 · 去广告  v3.9.131 测试版"
 ui_print " 一站式：域名拦截 + 开屏跳过 + 缓存锁定"
 ui_print "        + 系统监控屏蔽 + 组件上传拦截"
 ui_print ""
@@ -62,8 +62,31 @@ if [ ! -f "$DATA_DIR/force_block.txt" ] && [ -f "$MODPATH/rules/force_block.defa
   { grep -vE '^[[:space:]]*#|^[[:space:]]*$' "$MODPATH/rules/force_block.default" > "$DATA_DIR/force_block.txt"; } || \
   { grep -vE '^[[:space:]]*#|^[[:space:]]*$' "$MODPATH/rules/force_block.default" 2>/dev/null > "$DATA_DIR/force_block.txt"; } || true
 fi
-if [ ! -s "$DATA_DIR/firewall.conf" ] && [ -f "$MODPATH/rules/firewall.default.conf" ]; then
-  cp -f "$MODPATH/rules/firewall.default.conf" "$DATA_DIR/firewall.conf"
+# 已存在的空文件也是用户配置；符号链接（含失效链接）同样不能覆盖。
+if [ ! -e "$DATA_DIR/firewall.conf" ] && [ ! -L "$DATA_DIR/firewall.conf" ] && [ -f "$MODPATH/rules/firewall.default.conf" ]; then
+  # 在同一目录准备完整内容，再以不覆盖已有路径的硬链接发布。
+  # 其他操作在检查后创建配置时，ln 会失败，不会覆盖对方的数据。
+  _fw_tmp=$(mktemp "$DATA_DIR/.firewall.conf.XXXXXXXX" 2>/dev/null)
+  if [ -n "$_fw_tmp" ]; then
+    if cp "$MODPATH/rules/firewall.default.conf" "$_fw_tmp" && chmod 600 "$_fw_tmp"; then
+      # -T 禁止把目标目录当作链接目录；不支持该选项时宁可不初始化。
+      if ! ln -T "$_fw_tmp" "$DATA_DIR/firewall.conf" 2>/dev/null; then
+        if [ -e "$DATA_DIR/firewall.conf" ] || [ -L "$DATA_DIR/firewall.conf" ]; then
+          ilog '防火墙配置已存在，保留现状'
+        else
+          ilog '防火墙默认配置无法安全创建'
+          ui_print '! 防火墙默认配置未创建；已有规则不会被清理，请检查后再使用相关功能'
+        fi
+      fi
+    else
+      ilog '防火墙默认配置准备失败，未覆盖配置'
+      ui_print '! 防火墙默认配置准备失败；请检查后再使用相关功能'
+    fi
+    rm -f "$_fw_tmp"
+  else
+    ilog '防火墙默认配置临时文件创建失败，未覆盖配置'
+    ui_print '! 防火墙默认配置临时文件创建失败；请检查后再使用相关功能'
+  fi
 fi
 # 权限设置全部加 || true：某一步失败也不能让安装判定失败（模块会"消失"）
 set_perm_recursive $MODPATH 0 0 0755 0644 || ilog "set_perm_recursive MODPATH 失败"

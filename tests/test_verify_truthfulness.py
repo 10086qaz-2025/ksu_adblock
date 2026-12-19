@@ -81,6 +81,19 @@ class VerifyTruthfulness(unittest.TestCase):
         self.assertTrue(all((d / 'probe').exists() for d in dirs))
         self.assertEqual(original.read_text(), 'user data')
 
+    def test_compare_hosts_checks_content_not_just_rule_count(self):
+        self.hosts.write_text('# ksu_adblock\n0.0.0.0 a.test\n')
+        full = self.data / 'hosts.full'
+        full.write_text('# ksu_adblock\n0.0.0.0 b.test\n')
+        self.assertIn('系统 hosts 与完整规则副本内容不一致', self.run_verify())
+        full.write_text(self.hosts.read_text())
+        out = self.run_verify()
+        self.assertIn('系统 hosts 与完整副本内容一致', out)
+        self.assertNotIn('完整规则副本内容不一致', out)
+        full.write_text('different\n')
+        (self.data / 'paused').touch()
+        self.assertIn('当前有关闭或暂停标记', self.run_verify())
+
     def test_system_status_failure_and_partial_unknown_are_not_success(self):
         system = self.mod / 'scripts/system.sh'
         system.write_text('#!/bin/sh\nprintf "miui=0\\nxsof_present=0\\n"\nexit 1\n')

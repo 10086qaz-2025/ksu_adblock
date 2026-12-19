@@ -22,6 +22,7 @@ class BrandUpgradeTest(unittest.TestCase):
         (self.mod / 'system/etc').mkdir(parents=True)
         shutil.copy(ROOT / 'customize.sh', self.mod / 'customize.sh')
         shutil.copy(ROOT / 'rules/sources.default', self.mod / 'rules/sources.default')
+        (self.mod / 'rules/firewall.default.conf').write_text('default-rule\n')
         (self.mod / 'module.prop').write_text('id=test\n')
         (self.mod / 'scripts/adblock.sh').write_text('#!/bin/sh\nexit 0\n')
         self.data.mkdir()
@@ -62,6 +63,64 @@ class BrandUpgradeTest(unittest.TestCase):
         (self.data / 'sources.conf').touch()
         self.install()
         self.assertEqual((self.data / 'sources.conf').read_bytes(), b'')
+
+    def test_firewall_config_preserves_existing_empty_and_symlink(self):
+        conf = self.data / 'firewall.conf'
+        conf.touch()
+        self.install()
+        self.assertEqual(conf.read_bytes(), b'')
+        conf.unlink()
+        conf.symlink_to(self.root / 'missing-target')
+        self.install()
+        self.assertTrue(conf.is_symlink())
+        self.assertFalse((self.root / 'missing-target').exists())
+
+    def test_firewall_config_initialized_only_when_missing(self):
+        self.install()
+        self.assertEqual((self.data / 'firewall.conf').read_text(), 'default-rule\n')
+
+    def test_firewall_config_created_during_install_is_not_overwritten(self):
+        bindir = self.root / 'bin'
+        bindir.mkdir()
+        ln = bindir / 'ln'
+        ln.write_text('#!/bin/sh\nprintf "concurrent-user-config\\n" > "$ADB_DATA/firewall.conf"\nexec /bin/ln "$@"\n')
+        ln.chmod(0o755)
+        env = dict(os.environ, ADB_DATA=str(self.data), MODPATH=str(self.mod),
+                   KSU='', APATCH='', MAGISK_VER='', PATH=str(bindir) + ':' + os.environ['PATH'])
+        subprocess.run(['sh', '-c', 'ui_print() { :; }; set_perm() { :; }; '
+                        'set_perm_recursive() { :; }; . "$MODPATH/customize.sh"'],
+                       env=env, check=True, capture_output=True, text=True)
+        self.assertEqual((self.data / 'firewall.conf').read_text(), 'concurrent-user-config\n')
+        self.assertEqual(list(self.data.glob('.firewall.conf.*')), [])
+
+    def test_firewall_directory_created_during_install_stays_untouched(self):
+        bindir = self.root / 'bin'
+        bindir.mkdir()
+        ln = bindir / 'ln'
+        ln.write_text('#!/bin/sh\nmkdir "$ADB_DATA/firewall.conf"\nexec /bin/ln "$@"\n')
+        ln.chmod(0o755)
+        env = dict(os.environ, ADB_DATA=str(self.data), MODPATH=str(self.mod),
+                   KSU='', APATCH='', MAGISK_VER='', PATH=str(bindir) + ':' + os.environ['PATH'])
+        subprocess.run(['sh', '-c', 'ui_print() { :; }; set_perm() { :; }; '
+                        'set_perm_recursive() { :; }; . "$MODPATH/customize.sh"'],
+                       env=env, check=True, capture_output=True, text=True)
+        self.assertEqual(list((self.data / 'firewall.conf').iterdir()), [])
+        self.assertEqual(list(self.data.glob('.firewall.conf.*')), [])
+
+    def test_unsupported_link_option_warns_and_does_not_create_config(self):
+        bindir = self.root / 'bin'
+        bindir.mkdir()
+        ln = bindir / 'ln'
+        ln.write_text('#!/bin/sh\nexit 1\n')
+        ln.chmod(0o755)
+        env = dict(os.environ, ADB_DATA=str(self.data), MODPATH=str(self.mod),
+                   KSU='', APATCH='', MAGISK_VER='', PATH=str(bindir) + ':' + os.environ['PATH'])
+        result = subprocess.run(['sh', '-c', 'ui_print() { echo "$*"; }; set_perm() { :; }; '
+                                 'set_perm_recursive() { :; }; . "$MODPATH/customize.sh"'],
+                                env=env, check=True, capture_output=True, text=True)
+        self.assertIn('防火墙默认配置未创建', result.stdout)
+        self.assertFalse((self.data / 'firewall.conf').exists())
+        self.assertEqual(list(self.data.glob('.firewall.conf.*')), [])
 
     def test_parallel_source_set_and_sync_are_serialized(self):
         # 用临时副本禁用 Android 绝对路径探测，整个测试不访问真实 /data。
