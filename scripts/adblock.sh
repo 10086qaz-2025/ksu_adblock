@@ -1436,7 +1436,7 @@ case "$1" in
       rm -f "$_tmp"
     fi
     echo "desc=$_d" ;;
-  repair)  # 一键修复：只处理「能验证结果」的确定故障（不联网、不删用户数据）
+  repair)  # 一键修复：只处理「能验证结果」的确定故障；仅品牌源下载失败时才联网，不改用户数据
     mount_clear || { echo '修复失败：挂载归属未知，未修改配置或挂载' >&2; exit 1; }
     # 原则：每一项都必须「先发现问题 → 修 → 再验证」，验证通过才算修好。
     # 以前 guard ensure 只要退出码是 0 就计入修复，导致自检明明全绿、
@@ -1464,6 +1464,27 @@ case "$1" in
       [ "$_was_disabled" = 1 ] && touch "$DATA/disabled"
       _n=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _n=${_n:-0}
       if [ "$_n" -ge 10 ]; then echo "fixed=rebuild($_n)"; _fixed=$((_fixed+1)); else echo "fail=rebuild"; _fail=$((_fail+1)); fi
+    fi
+    # 2b) 上次「按品牌」已保存开关但品牌源未下载成功：只重试该源，成功后重建并回读。
+    _bf="$DATA/brand.fetch.pending"
+    if [ -f "$_bf" ] && [ ! -L "$_bf" ]; then
+      _bid=$(sed -n '1p' "$_bf" 2>/dev/null)
+      case "$_bid" in xiaomi|huawei|oppo|vivo|samsung) ;;
+        *) echo 'fail=brand-pending（品牌源记录异常，未自动下载）'; _fail=$((_fail+1)); _bid= ;;
+      esac
+      if [ -n "$_bid" ]; then
+        _probe=$((_probe+1))
+        _out=$(sh "$SELF" fetch "$_bid" 2>&1); _rc=$?
+        case "$_out" in *'✗ 下载失败'*) _rc=1 ;; esac
+        case "$_out" in *'DONE'*) ;; *) _rc=1 ;; esac
+        if [ "$_rc" = 0 ]; then
+          rm -f "$_bf" || echo '警告：修复成功但品牌待修复记录清理失败' >&2
+          echo "fixed=brand($_bid)"; _fixed=$((_fixed+1))
+        else
+          echo "fail=brand($_bid)：仍无法下载或生成规则，请检查网络后重试"
+          _fail=$((_fail+1))
+        fi
+      fi
     fi
     # 3) 守护进程：先查真实状态，没跑才拉起，拉起后再查一次
     if [ -x "$MODDIR/scripts/guard.sh" ]; then

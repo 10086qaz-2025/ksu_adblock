@@ -9,13 +9,13 @@ assert(start>=0&&end>start);
 async function scenario(want,confirm,opts={}){
   const calls=[],prompts=[],messages=[],nodes={};let statusCalls=0;
   const $=id=>nodes[id]||(nodes[id]={textContent:'',checked:false,disabled:false,addEventListener:(t,fn)=>nodes[id]['_ev_'+t]=fn});
-  const ctx=vm.createContext({MOD:'/module',$,busy:async(_,fn)=>fn(),ask:async s=>(prompts.push(s),confirm),toast:(s,t)=>messages.push([s,t]),
+  const ctx=vm.createContext({MOD:'/module',APK:'sh /module/scripts/skipapk.sh',$,busy:async(_,fn)=>fn(),apkRefresh:async()=>{},ask:async s=>(prompts.push(s),confirm),toast:(s,t)=>messages.push([s,t]),
     execR:async cmd=>{calls.push(cmd);if(cmd.endsWith(' status')){statusCalls++;if(opts.throwStatus)throw Error('timeout');return {code:opts.statusCode||0,out:opts.status||`state=${want?'on':'off'}\nmode=independent\n`}}if(opts.throwAction)throw Error('timeout');return {code:opts.fail?1:0,out:''}}});
   vm.runInContext(html.slice(start,end),ctx);
   const toggle=nodes['#skipToggle'];
   toggle.checked=want;
   await toggle['_ev_change']({target:toggle});
-  assert.equal(calls.some(x=>x.endsWith(' '+(want?'enable':'disable'))),confirm);
+  const action=want?'enable':'disable';assert.equal(calls.some(x=>x.endsWith(' '+action)),confirm);assert.equal(calls.some(x=>x.includes('skip_control.sh')&&x.endsWith(' '+action)),confirm);assert.equal(calls.some(x=>x.includes('skipapk.sh')),confirm,'应由界面主动联动无障碍授权');
   return {nodes,calls,messages,ctx};
 }
 (async()=>{

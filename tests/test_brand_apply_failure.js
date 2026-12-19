@@ -35,7 +35,7 @@ async function run(state, result, expected, count) {
     {code: 0, out: 'xiaomi|1|a|2\nxiaomi|0|b|2'},
     {code: 0, out: 'xiaomi|bad|a|2'},
   ]) await run(state, null, '未修改', 0);
-  await run(off, {code: 1, out: ''}, '开关已保存', 1);
+  await run(off, {code: 1, out: ''}, '一键修复', 1);
   await run(on, {code: 1, out: 'rebuild-failed'}, '开关已保存', 1);
   await run(off, {code: 0, out: 'apply-deferred'}, '暂停或禁用', 1);
   await run(off, {code: 0, out: 'DONE'}, '已启用', 1);

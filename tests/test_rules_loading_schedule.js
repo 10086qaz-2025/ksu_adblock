@@ -37,7 +37,7 @@ async function test(){
   for(let i=0;i<5;i++)await tick();
   assert(!calls.includes('apps'),'进入应用页不应抢先扫描全部应用');
   assert(calls.indexOf('skiprules list')<calls.indexOf('skip status'));
-  assert(dom['#ruleList'].innerHTML.includes('482 个关键词'),'慢状态未返回也能显示列表');
+  assert(dom['#ruleList'].innerHTML.includes('data-rid="r1"')&&!dom['#ruleList'].innerHTML.includes('482 个关键词'),'规则行不再重复显示关键词数量');assert(dom['#srcHint'].textContent.includes('482 个关键词'),'慢状态未返回也能显示列表');
   assert(calls.includes('apk status'),'APK 状态不应等待慢速兜底状态');
   releaseStatus();await tick();await tick();
   assert.equal(calls.filter(x=>x==='apk status').length,1);
@@ -50,7 +50,7 @@ async function test(){
   vm.runInContext('(function(){'+schedule+'})()',context);
   rejectList=true;context.window.__tabHooks.apps();await tick();await tick();
   assert(dom['#srcHint'].textContent.includes('读取失败'));
-  assert(dom['#ruleList'].innerHTML.includes('482 个关键词'),'失败保留旧内容');
+  assert(dom['#ruleList'].innerHTML.includes('data-rid="r1"'),'失败保留旧内容');
   rejectList=false;context.window.__tabHooks.apps();
   for(let i=0;i<5;i++)await tick();
   assert.equal(calls.slice(before).filter(x=>x==='skiprules list').length,2);

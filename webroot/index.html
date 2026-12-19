@@ -428,7 +428,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
     background:var(--glass2);color:var(--tx)
   }
 }
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.126 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.127 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -601,7 +601,6 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
       开启独立控制后，首页开关和临时暂停只管域名；这个总开关只管自动点击，不影响 hosts。旧配置需先确认一次。
     </div>
   </details>
-  <div class="mut" id="kstat" style="margin-bottom:8px">加载中…</div>
 
   <!-- 固定来源；旧配置可显式切换，不删除历史规则。 -->
   <div class="row" style="align-items:center;gap:10px;margin-bottom:2px">
@@ -618,21 +617,15 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
   <div id="apkCard" style="margin-top:12px">
     <div class="row" style="border-top:0;padding-top:2px">
       <div style="min-width:0">
-        <div style="font-weight:650;font-size:var(--fs-lg)">无障碍服务</div>
+        <div style="font-weight:650;font-size:var(--fs-lg)">无障碍服务<span class="mut" style="font-weight:400;font-size:var(--fs-sm)">（净网 · 开屏跳过）</span></div>
         <div class="mut" id="apkStat" style="font-size:var(--fs-sm)">正在读取状态…</div>
       </div>
-      <label class="sw" id="apkSw" title="无障碍服务开关">
-        <input type="checkbox" id="apkToggle" data-nc="1"><i></i>
-      </label>
     </div>
     <div class="btns">
       <button class="sec sm" data-nc="1" id="apkInstall">安装组件</button>
       <button class="sec sm" data-nc="1" id="apkUninstall">卸载组件</button>
       <button class="sec sm" data-nc="1" id="bApkLog">点击记录</button>
     </div>
-    <details class="note"><summary>ⓘ 系统里叫什么</summary>
-      <div class="mut">无障碍服务名：净网 · 开屏跳过（应用：净网跳过）。</div>
-    </details>
     <pre id="apklog" hidden></pre>
   </div>
 
@@ -1466,6 +1459,12 @@ async function applyBrand(btn){
       const line=out.split('\n').filter(x=>x.indexOf('当前规则数')===0).pop();
       toast(out.includes('apply-deferred')?'开关已启用，当前暂停或禁用，恢复后需确认规则生效':'已启用'+(SRC[id]||'品牌规则')+'（'+(line||'完成')+'）',out.includes('apply-deferred')?'warn':'ok');
     }
+    else{
+      // 记住这次未完成下载的品牌源，供首页「一键修复」重试；不改变源开关。
+      try{await execR(`printf '%s\\n' '${id}' > ${DATA}/brand.fetch.pending`)}catch(e){}
+      // apply() 已提示失败；这里补一句明确的重试/修复路径
+      toast('品牌源开关已保存，但规则尚未确认生效；可点「一键修复」重试下载，或稍后点「下载最新规则」','warn');
+    }
   }
   })}
 async function saveList(w,sel,btn){
@@ -1739,7 +1738,7 @@ $('#bReb').onclick=e=>busy(e.currentTarget,async()=>{
   }catch(err){box.textContent='重新生成失败：'+(err.message||err)}
 });
 $('#bRepair').onclick=e=>busy(e.currentTarget,async()=>{
-  if(!await ask('一键修复会尝试检查挂载、规则副本、守护及系统开关；归属不明的挂载和锁不会自动清除。\n\n不会联网、不会删除你的白名单/黑名单。继续？'))return;
+  if(!await ask('一键修复会尝试检查挂载、规则副本、守护及系统开关；上次失败未下载的品牌源会重试下载。归属不明的挂载和锁不会自动清除。\n\n不会删除你的白名单/黑名单。继续？'))return;
   let rr;try{rr=await execR(`${SH} repair`,180000)}catch(e){toast('修复结果未知，请检查状态','warn');return}
   const t=rr.out||'',box=$('#log');box.hidden=false;box.textContent=t||'(无输出)';
   const fixed=(t.match(/^repaired=(\d+)$/m)||[])[1],failed=(t.match(/^failed=(\d+)$/m)||[])[1];
@@ -2307,12 +2306,20 @@ async function skipControlStatus(){
 }
 async function changeSkipControl(action){
   const enable=action==='enable';
-  if(!await ask((enable?'开启':'关闭')+'开屏跳过总开关？\n\n'+(enable?'将启用无障碍/手势点击功能；可能删除本模块的空暂停标记。':'将停用无障碍/手势点击功能。')+'不更改系统无障碍授权与规则，hosts 不受影响。具体服务是否运行仍需检查。'))return;
+  if(!await ask((enable?'开启':'关闭')+'开屏跳过总开关？\n\n'+(enable?'将启用自动跳过的规则，并同时开通/保留本模块的无障碍服务授权。':'将停止自动跳过，并关闭本模块的无障碍服务授权。')+'\n\n不改动域名拦截规则和 hosts，也不改其他无障碍服务；具体运行状态仍需检查。'))return;
   let failed=false;
   try{const r=await execR(`${SKIP_CONTROL} ${action}`);failed=!!r.code}catch(e){failed=true}
+  // 总开关就是开屏跳过的唯一开关：开=规则策略开+本服务授权；关=策略关+移除本服务授权。
+  // 只改动本服务，失败不覆盖已保存的跳过策略。
+  let auth='未确认';
+  try{
+    const a=await execR(`${APK} ${enable?'enable':'disable'}`,30000);
+    auth=(a.code===0&&(a.out||'').trim()===(enable?'enabled':'disabled'))?(enable?'已授权':'已关闭授权'):'授权操作未确认';
+  }catch(e){auth='授权操作结果未知'}
   const state=await skipControlStatus();
   if(failed||state!==(enable?'on':'off'))toast('操作失败或状态未确认，可能已部分改变；已重新读取状态，请检查','warn');
-  else toast('开屏跳过总开关已'+(enable?'开启':'关闭')+'；服务实际状态请检查','ok');
+  else toast('开屏跳过已'+(enable?'开启':'关闭')+'；无障碍授权：'+auth+(auth==='已授权'?'，请确认服务运行':'，请检查'),'warn');
+  try{await apkRefresh()}catch(e){}
 }
 $('#skipToggle')&&($('#skipToggle').addEventListener('change',async e=>{
   const want=e.target.checked;
@@ -2321,22 +2328,7 @@ $('#skipToggle')&&($('#skipToggle').addEventListener('change',async e=>{
 }));
 async function skipStatus(){
   const k=kv(await exec(`${KS} status`));
-  // 把「跳过一直是 0」的真实原因直接说清楚，别让用户猜
-  const WHY={
-    'no-apps':'手势兜底尚未选择应用；无障碍规则按规则包中的应用独立运行',
-    'not-triggered':'已选应用但从没触发过：前台监听没起来，重启一次或检查是否被系统省电限制',
-    'not-found':'能触发，但没在界面上找到「跳过」按钮；可尝试添加可见文字关键词。为防误触，不执行盲坐标规则',
-    'working':'正常工作',
-    'unknown':'状态未知，点「查看最近记录」看日志'
-  };
-  let s=(k.daemon==='1'?'手势兜底运行中':'手势兜底未开启')
-    +' · 兜底已选 '+(k.apps||0)+' 个应用'
-    +' · 兜底已跳过 '+(k.skips||0)+' 次';
-  if(k.events==='0') s+=' · ⚠ 无法读取前台事件';
-  if(k.ui==='0') s+=' · ⚠ 缺少 uiautomator';
-  const w=WHY[k.why];
-  if(w && k.why!=='working') s+='\n'+w;
-  $('#kstat').textContent=s;
+  return k;
 }
 async function loadSkipRules(){ if(typeof rulesLoad==='function') await rulesLoad(); }
 $('#sSkip').onclick=e=>busy(e.currentTarget,async()=>{
@@ -2456,7 +2448,7 @@ function rulesRender(){
         (r.src==='gkd'&&!r.on?'<span class="mut">已关闭</span>':'<button class="sec" data-nc="1" data-act="toggle" data-rid="'+r.id+'" data-on="'+(r.on?1:0)+'">'+(r.on?'已启用':'已关闭')+'</button>')+
         '<button class="sec" data-nc="1" data-act="del" data-rid="'+r.id+'">删除</button>'+
       '</span></div>'+
-      '<div class="rmeta">'+r.n+' 个关键词 · '+(r.src==='jtj'?'李跳跳':'历史规则（仅可停用或删除）')+'</div>'+
+      (r.src==='gkd'?'<div class="rmeta">历史规则（仅可停用或删除）</div>':'')+
     '</div>';
   }).join('');
 }
@@ -2846,7 +2838,6 @@ async function apkRefresh(){
   const unknown=!['0','1'].includes(k.installed)||!['0','1'].includes(k.enabled);
   let t = on?'已安装':(k.installed==='0'?'未安装':'安装状态未知');
   t += ' · ' + (en?'无障碍已开启':(k.enabled==='0'?'无障碍未开启':'无障碍状态未知'));
-  t += ' · 规则 '+(/^\d+$/.test(k.rules||'')?k.rules:'未知')+' 条';
   if(Number(k.hits||0)>0) t += ' · 已点 '+k.hits+' 次';
   if(k.moduleoff==='1') t += ' · 检测到暂停标记，组件是否停手待确认';
   if(k.install_error==='1') t += '\n⚠ 最近一次组件安装失败；请点安装查看详情。';
@@ -2858,12 +2849,7 @@ async function apkRefresh(){
   el.textContent=t;
   el.style.color = unknown||conflictUnknown||cf||k.install_error==='1'||k.sync_error==='1'?'var(--warn)':(en?'var(--ok)':'');
   // 同步开关：勾选态 = 已开启；未安装时禁用开关，避免点了报错
-  const tg=$('#apkToggle');
-  if(tg){
-    tg.checked=en;
-    tg.disabled=!on||unknown;
-    const sw=$('#apkSw'); if(sw)sw.style.opacity=tg.disabled?'.5':'1';
-  }
+  // 无障碍授权开关与开屏总开关独立展示状态；不在这里改动系统授权。
 }
 $('#apkInstall')&&($('#apkInstall').onclick=e=>busy(e.currentTarget,async()=>{
   const result=await execR(`${APK} install`,90000),r=(result.out||'').trim();
