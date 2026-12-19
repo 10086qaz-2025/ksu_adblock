@@ -331,16 +331,31 @@ valid_list() { # file id
 # probe：并行测各镜像站，把「正常」且非 raw 的主机记进 $DATA/good_hosts；
 # urls_for 会优先排这些主机（见下面的 good_hosts 排序段）。
 host_of() { u=${1#*://}; printf '%s' "${u%%/*}"; }
-remember_good() { # 主机名
+remember_good() ( # 主机名；使用子 shell 保留调用者的 trap 和变量
   [ -n "$1" ] || return 0
-  { echo "$1"; grep -vx "$1" "$DATA/good_hosts" 2>/dev/null; } | head -n 6 > "$DATA/good_hosts.t" 2>/dev/null \
-    && cat "$DATA/good_hosts.t" > "$DATA/good_hosts" 2>/dev/null
-  rm -f "$DATA/good_hosts.t" 2>/dev/null
-}
+  [ ! -L "$DATA/good_hosts" ] && [ ! -d "$DATA/good_hosts" ] || return 1
+  _rg_dir=$(mktemp -d "$DATA/.remember-good.XXXXXXXX") || return 1
+  trap 'rm -f "$_rg_dir/input" "$_rg_dir/filtered" "$_rg_dir/combined" "$_rg_dir/result"; rmdir "$_rg_dir" 2>/dev/null' EXIT
+  trap 'exit 1' HUP INT TERM
+  if [ -e "$DATA/good_hosts" ] || [ -L "$DATA/good_hosts" ]; then
+    cat "$DATA/good_hosts" > "$_rg_dir/input" || return 1
+  else
+    : > "$_rg_dir/input" || return 1
+  fi
+  grep -F -v -x -e "$1" "$_rg_dir/input" > "$_rg_dir/filtered"; _rg_rc=$?
+  [ "$_rg_rc" -le 1 ] || return 1
+  printf '%s\n' "$1" > "$_rg_dir/combined" || return 1
+  cat "$_rg_dir/filtered" >> "$_rg_dir/combined" || return 1
+  head -n 6 "$_rg_dir/combined" > "$_rg_dir/result" || return 1
+  [ -s "$_rg_dir/result" ] || return 1
+  mv -f -T "$_rg_dir/result" "$DATA/good_hosts" || return 1
+)
 probe_one() { # 链接 → 主机|正常/失败|耗时
   _h=$(host_of "$1")
   if [ -n "$CURL" ]; then
-    _r=$($CURL -s -o /dev/null -w '%{http_code} %{time_total}' $TLSK --connect-timeout 6 --max-time 8 "$1" 2>/dev/null)
+    if ! _r=$($CURL -s -o /dev/null -w '%{http_code} %{time_total}' $TLSK --connect-timeout 6 --max-time 8 "$1" 2>/dev/null); then
+      echo "$_h|失败|-"; return 0
+    fi
     _c=${_r%% *}; _t=${_r#* }
     case "$_c" in 000|'') echo "$_h|失败|-" ;; *) echo "$_h|正常|$_t" ;; esac
   else
@@ -1496,13 +1511,30 @@ case "$1" in
     fi ;;
   check)
     d=$(echo "$2" | tr 'A-Z' 'a-z')
-    # 用 grep -F 做字面匹配，避免域名里的「.」被当成正则通配符误判
-    if grep -qxF "0.0.0.0 $d" "$HOSTS"; then echo "BLOCKED"; else echo "ALLOWED"; fi ;;
-  probe)  # 测试各下载线路，记住最快的几条
+    case "$d" in ''|*[!a-z0-9.-]*) echo 'UNKNOWN'; exit 1 ;; esac
+    [ -f "$HOSTS" ] && [ -r "$HOSTS" ] || { echo 'UNKNOWN'; exit 1; }
+    # 结果仅反映模块文件里的精确规则，不代表系统实际解析或网络请求被拦截。
+    grep -qxF "0.0.0.0 $d" "$HOSTS" 2>/dev/null; _check_rc=$?
+    case "$_check_rc" in 0) echo BLOCKED ;; 1) echo ALLOWED ;; *) echo UNKNOWN; exit 1 ;; esac ;;
+  probe)
+    # 父进程收到终止时转发给自己的 worker；等待结束前不复用其 PID。
+    _probe_child=
+    trap '[ -z "$_probe_child" ] || kill -TERM "$_probe_child" 2>/dev/null; exit 1' HUP INT TERM
+    ( # 子 shell 的清理 trap 不覆盖主进程既有的锁 trap
     echo "正在测试下载线路（并行，每条最多 8 秒）…"
-    _P=$DATA/probe.tmp
-    rm -rf "$_P"; mkdir -p "$_P"
-    _i=0
+    _P=$(mktemp -d "$DATA/.probe.XXXXXXXX") || exit 1
+    _i=0; _probe_pids=
+    probe_cleanup() {
+      _n=1
+      while [ "$_n" -le "$_i" ]; do
+        rm -f "$_P/$_n" 2>/dev/null
+        _n=$((_n+1))
+      done
+      rm -f "$_P/all" "$_P/sorted" "$_P/matches" "$_P/mirrors" "$_P/hosts" "$_P/good" 2>/dev/null
+      rmdir "$_P" 2>/dev/null
+    }
+    trap 'probe_cleanup' EXIT
+    trap 'exit 1' HUP INT TERM
     for u in https://raw.githubusercontent.com/ https://hagezi-mirror.dnsbunker.org/ \
              https://cdn.jsdelivr.net/ https://fastly.jsdelivr.net/ https://gcore.jsdelivr.net/ \
              https://testingcf.jsdelivr.net/ https://gitlab.com/ https://codeberg.org/ \
@@ -1510,19 +1542,40 @@ case "$1" in
              $(grep -v '^#' "$DATA/mirrors.txt" 2>/dev/null); do
       _i=$((_i+1))
       ( probe_one "$u" > "$_P/$_i" 2>/dev/null ) &
+      _probe_pids="$_probe_pids $!"
     done
-    wait
-    cat "$_P"/* 2>/dev/null | sort -t'|' -k2,2 -k3,3n > "$_P/all"
-    cat "$_P/all"
-    grep '|正常|' "$_P/all" 2>/dev/null | grep -v '^raw.githubusercontent.com|' | cut -d'|' -f1 | head -n 6 > "$_P/good"
+    _probe_failed=0
+    for _pid in $_probe_pids; do wait "$_pid" || _probe_failed=1; done
+    [ "$_probe_failed" = 0 ] || { echo '测速任务未完整结束，保留旧线路' >&2; exit 1; }
+    : > "$_P/all" || exit 1
+    _n=1
+    while [ "$_n" -le "$_i" ]; do
+      [ -s "$_P/$_n" ] || exit 1
+      cat "$_P/$_n" >> "$_P/all" || exit 1
+      _n=$((_n+1))
+    done
+    sort -t'|' -k2,2 -k3,3n "$_P/all" > "$_P/sorted" || exit 1
+    cat "$_P/sorted" || exit 1
+    grep '|正常|' "$_P/sorted" > "$_P/matches"; _rc=$?
+    [ "$_rc" -le 1 ] || exit 1
+    grep -v '^raw.githubusercontent.com|' "$_P/matches" > "$_P/mirrors"; _rc=$?
+    [ "$_rc" -le 1 ] || exit 1
+    cut -d'|' -f1 "$_P/mirrors" > "$_P/hosts" || exit 1
+    head -n 6 "$_P/hosts" > "$_P/good" || exit 1
     if [ -s "$_P/good" ]; then
-      cat "$_P/good" > "$DATA/good_hosts"
+      # -T 防止目标恰好是目录时 mv 把文件移入目录并误报成功。
+      [ ! -L "$DATA/good_hosts" ] && [ ! -d "$DATA/good_hosts" ] || exit 1
+      mv -f -T "$_P/good" "$DATA/good_hosts" || exit 1
       echo "已记住最快的线路，下次更新优先使用。"
     else
       echo "没有任何线路连通：请检查网络 / VPN；也可以把规则文件放进 /sdcard/AdBlock/ 离线导入。"
     fi
-    rm -rf "$_P"
-    echo DONE ;;
+    echo DONE ) &
+    _probe_child=$!
+    wait "$_probe_child"; _probe_rc=$?
+    _probe_child=
+    trap 'exit 1' HUP INT TERM
+    exit "$_probe_rc" ;;
   urls) urls_for "$2" ;;
   update)
     # update         = 全量更新（重新下载所有源，用户明确要求时才跑）

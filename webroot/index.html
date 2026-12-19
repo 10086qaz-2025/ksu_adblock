@@ -406,7 +406,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
     background:var(--glass2);color:var(--tx)
   }
 }
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.119 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.120 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -1100,8 +1100,7 @@ const adb={
   disable:async()=>{const r=await execR(`${SH} disable`);if(r.code)throw new Error(r.out||'关闭未完成，请检查状态');return r.out},auto:v=>exec(`${SH} auto ${v}`),
   update:(mode,id)=>exec(`(nohup sh -c '${SH} update ${mode||''}; r=$?; echo UPDATE_EXIT=$r' > ${DATA}/update-ui-${id}.log 2>&1 </dev/null &)`),
   updateLog:id=>exec(`cat ${DATA}/update-ui-${id}.log 2>/dev/null`),check:d=>exec(`${SH} check ${d}`),brand:()=>exec(`${SH} brand`),fetch:i=>exec(`${SH} fetch ${i}`,120000),
-  get:n=>exec(`grep -v '^[[:space:]]*#' ${DATA}/${n==='wl'?'whitelist':'blacklist'}.txt`),
-  set:(n,t)=>exec(`echo '${b64(t)}' | base64 -d > ${DATA}/${n==='wl'?'whitelist':'blacklist'}.txt && ${SH} rebuild`)
+  get:async n=>{const r=await execR(`cat ${DATA}/${n==='wl'?'whitelist':'blacklist'}.txt`);if(r.code)throw new Error('读取名单失败');return r.out}
 };
 
 // 首页数据一次取全：rules/live/enabled/auto/updated/paused/挂载/统计/暂停。
@@ -1426,18 +1425,25 @@ async function applyBrand(btn){
 async function saveList(w,sel,btn){
   // 护栏：文本框没载入过就不允许保存（否则可能把原本几百条的名单存成空）
   if(!window.__listsLoaded){toast('名单还没载入完成，请稍等一秒再点保存','warn');return}
+  if(w==='wl'&&!await ask('白名单保存涉及多个文件，请先备份。保存中断或失败可能导致文件部分不一致。继续保存？'))return;
   await busy(btn,async()=>{
   // 白名单走脚本的 wl_save：保存 + 重新生成，并记下「这次明确新加的」条目
   //（强制拦截的那几个域名，只有明确加进白名单的才放行）。
   // 以前保存时还会把文本框全文另存成 whitelist.user.txt 当「用户显式添加的名单」，
   // 而文本框里本来就有全部默认域名，结果整份默认名单都压过了强制拦截
   if(w==='wl'){
-    const out=await exec(`${SH} wl_save '${b64($(sel).value)}'`);
-    await refresh();
-    if(out.indexOf('✗')>=0){toast('没有保存成功：'+(out.split('\n').filter(x=>x.indexOf('✗')>=0).pop()||'').replace(/^✗\s*/,''),'bad');return}
-    toast('已保存并生效');return}
-  await exec(`echo '${b64($(sel).value)}' | base64 -d > ${DATA}/blacklist.txt && ${SH} rebuild`);
-  await refresh();toast('已保存并生效')})}
+    let r;try{r=await execR(`${SH} wl_save '${b64($(sel).value)}'`,120000)}catch(e){toast('白名单保存结果未知，可能部分保存，请检查备份和文件','warn');return}
+    if(r.code||r.out.includes('✗')){toast('白名单操作失败，可能部分保存，请检查备份和文件','warn');return}
+    try{await refresh()}catch(e){}
+    toast(/^Rules:\s*\d+/m.test(r.out)?'白名单请求已执行；多文件状态和实际应用仍需核查':'白名单操作结果未确认，请核查文件和规则','warn');return}
+  let saved;
+  try{saved=await execR(`umask 077; tmp=$(mktemp ${DATA}/.blacklist.XXXXXXXXXX) || exit 1; trap 'rm -f "$tmp"' EXIT; printf '%s' '${b64($(sel).value)}' | base64 -d > "$tmp" && mv -fT "$tmp" ${DATA}/blacklist.txt`)}
+  catch(e){toast('黑名单保存结果未知，未继续重建，请核查文件','warn');return}
+  if(saved.code){toast('黑名单保存失败，未继续重建，请检查文件','bad');return}
+  let r;try{r=await execR(`${SH} rebuild`,120000)}catch(e){toast('黑名单已保存；重建结果未知，请核查','warn');return}
+  try{await refresh()}catch(e){}
+  if(r.code||r.out.includes('✗')||!/^Rules:\s*\d+/m.test(r.out)){toast('黑名单已保存，但重建或应用未确认，请核查','warn');return}
+  toast(r.out.includes('apply-deferred')?'黑名单已保存；当前暂停或禁用，应用已延后':'黑名单已保存，重建已完成；实际应用和 DNS 状态请核查','warn')})}
 
 $('#src').addEventListener('change',async e=>{const i=e.target;if(!i.dataset||!i.dataset.id)return;
   // 打开 gov 源会连应用安装校验一起拦，装不上 APK，先给更详细的确认
@@ -1771,9 +1777,12 @@ $('#cAdd').onclick=e=>busy(e.currentTarget,async()=>{
 });
 $('#sWl').onclick=e=>saveList('wl','#wl',e.currentTarget);
 $('#sBl').onclick=e=>saveList('bl','#bl',e.currentTarget);
-$('#bChk').onclick=e=>busy(e.currentTarget,async()=>{const d=$('#dom').value.trim().replace(/[^A-Za-z0-9.-]/g,'');if(!d){toast('请输入域名');return}
-  const r=(await adb.check(d)).trim();
-  $('#res').innerHTML=`<b style="color:var(--${r==='BLOCKED'?'ok':'bad'})">${r==='BLOCKED'?'已拦截':'未拦截'}</b> — ${esc(d)}`});
+$('#bChk').onclick=e=>busy(e.currentTarget,async()=>{const d=$('#dom').value.trim().toLowerCase();
+  if(!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(d)){toast('请输入有效的 ASCII 域名','warn');return}
+  let r;try{r=await execR(`${SH} check ${d}`)}catch(e){$('#res').textContent='查询结果未知，请稍后核查';return}
+  const out=(r.out||'').trim();
+  if(r.code||!['BLOCKED','ALLOWED'].includes(out)){$('#res').textContent='查询结果未知，请稍后核查';return}
+  $('#res').innerHTML=`<b style="color:var(--${out==='BLOCKED'?'ok':'mut'})">${out==='BLOCKED'?'模块规则文件包含':'模块规则文件未包含'}</b> — ${esc(d)}<br>不代表系统实际解析或网络拦截结果。`});
 
 let APPS=[],APPS_LOADED=false;const NAME={};let SYS_SET=new Set();
 function Picker(o){
@@ -2874,10 +2883,11 @@ bindFold('#srcToggle','#srcBody',()=>{loadSources()});
 // 测试下载线路：并行测各镜像，把最快几条记住，之后更新优先用它们
 $('#bProbe').onclick=e=>busy(e.currentTarget,async()=>{
   const box=$('#plog');box.hidden=false;box.textContent='正在测试下载线路（并行，每条最多 8 秒）…';
-  const t=await exec(`${SH} probe`,120000);
-  box.textContent=t||'（无输出）';
+  let r;try{r=await execR(`${SH} probe`,120000)}catch(e){box.textContent='测速结果未知，请核查';toast('测速结果未知，请核查','warn');return}
+  const t=r.out||'';box.textContent=t||'（无输出）';
+  if(r.code||!/^DONE\s*$/m.test(t)){toast('测速未完成，请检查输出；旧线路配置可能保留','warn');return}
   const ok=/已记住最快的线路/.test(t);
-  toast(ok?'已记住最快线路，下次更新会优先使用':'没有可用线路，请检查网络或 VPN',ok?'ok':'warn');
+  toast(ok?'已记住测试出的线路，下次更新会优先使用':'本次没有可用线路，请检查网络或 VPN',ok?'ok':'warn');
 });
 bindFold('#exToggle','#exBody',()=>{loadApps()});
 bindFold('#mToggle','#mBody',()=>{renderCands()});
@@ -3331,16 +3341,19 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
   window.__tabHooks.home=()=>{refresh().then(()=>loadStats()).catch(()=>{})};
   // 兜底：万一首屏那次没成功，进名单页时再补载一次
   window.__tabHooks.lists=()=>{
-    if(window.__listsLoaded)return;
+    if(window.__listsLoaded||window.__listsLoading)return;
+    window.__listsLoading=true;
     (async()=>{
       try{
         const [wl,bl]=await Promise.all([adb.get('wl'),adb.get('bl')]);
         const a=$('#wl'),b=$('#bl');
-        // 只有还没载入过（空且未标记）才写入，避免覆盖用户正在编辑的内容
-        if(a&&!a.value)a.value=wl;
-        if(b&&!b.value)b.value=bl;
+        // 已在加载前输入的内容不能静默覆盖，也不能当作旧名单放行保存。
+        if((a&&a.value)||(b&&b.value)){window.__listsLoaded=false;toast('名单加载前已有输入，已保留编辑；请先复制备份，再重新打开页面核查原名单','warn');return}
+        if(a)a.value=wl;
+        if(b)b.value=bl;
         window.__listsLoaded=true;
-      }catch(e){window.__listsLoaded=false}
+      }catch(e){window.__listsLoaded=false;toast('名单加载失败，请重新进入名单页重试；未允许保存','warn')}
+      finally{window.__listsLoading=false}
     })();
   };
   // 启动时恢复的标签页发生在 __tabHooks 定义之前，那一跳的钩子没跑到。

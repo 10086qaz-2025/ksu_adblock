@@ -102,19 +102,47 @@ rule_heal() {
     [ -s "$_f" ] && { _has=1; break; }
   done
   [ "$_has" = 1 ] || return 0
-  touch "$DATA/.autoheal.tried" 2>/dev/null
+  # 排他创建：并发调用只能有一个启动自愈；异常遗留标记不自动清除。
+  if ! (umask 077; set -C; : > "$DATA/.autoheal.tried") 2>/dev/null; then
+    glog "规则自愈失败：无法记录尝试，未启动重建"
+    return 1
+  fi
   glog "规则副本为空但已下载过源，后台自愈重建"
-  sh "$MODDIR/scripts/spawn.sh" "$DATA/rebuild.log" sh -c '
+  if ! sh "$MODDIR/scripts/spawn.sh" "$DATA/rebuild.log" sh -c '
     D=${ADB_DATA:-/data/adb/ksu_adblock}
-    ADB_NO_MOUNT=1 sh "$1/scripts/adblock.sh" rebuild >/dev/null 2>&1
-    n=$(grep -c "^0\.0\.0\.0" "$D/hosts.full" 2>/dev/null); n=${n:-0}
-    echo "autoheal: $n rules"
-    if [ "$n" -ge 10 ] && [ ! -f "$D/suspended" ] && [ ! -f "$D/disabled" ] && [ ! -f "$D/paused" ]; then
-      sh "$1/scripts/adblock.sh" mount >/dev/null 2>&1
-      sh "$1/scripts/adblock.sh" status-desc >/dev/null 2>&1
-      echo "autoheal: mounted"
+    if ! ADB_NO_MOUNT=1 sh "$1/scripts/adblock.sh" rebuild >/dev/null 2>&1; then
+      echo "autoheal: failed (rebuild)"
+      exit 1
     fi
-  ' _ "$MODDIR" >/dev/null 2>&1
+    if [ ! -r "$D/hosts.full" ]; then
+      echo "autoheal: failed (rules unreadable)"
+      exit 1
+    fi
+    n=$(grep -c "^0\.0\.0\.0" "$D/hosts.full" 2>/dev/null); rc=$?
+    if [ "$rc" -gt 1 ]; then
+      echo "autoheal: failed (rule count)"
+      exit 1
+    fi
+    echo "autoheal: $n rules"
+    case "$n" in *[!0-9]*|"") echo "autoheal: failed (rule count)"; exit 1 ;; esac
+    if [ "$n" -lt 10 ]; then
+      echo "autoheal: skipped (too few rules)"
+    elif [ -f "$D/suspended" ] || [ -f "$D/disabled" ] || [ -f "$D/paused" ]; then
+      echo "autoheal: skipped (inactive)"
+    elif ! sh "$1/scripts/adblock.sh" mount >/dev/null 2>&1; then
+      echo "autoheal: failed (mount)"
+      exit 1
+    else
+      echo "autoheal: mounted"
+      if ! sh "$1/scripts/adblock.sh" status-desc >/dev/null 2>&1; then
+        echo "autoheal: failed (status update)"
+        exit 1
+      fi
+    fi
+  ' _ "$MODDIR" >/dev/null 2>&1; then
+    glog "规则自愈失败：无法启动重建"
+    return 1
+  fi
 }
 
 # 挂载健康检查：只在「未禁用、未暂停」时管，避免和禁用/排除状态打架
