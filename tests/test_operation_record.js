@@ -31,6 +31,29 @@ assert.equal(rec.text(), '暂无记录');
 for (let i = 0; i < 55; i++) rec.finish(rec.begin(), 'update', 'unknown');
 assert.equal(rec.text().split('\n').length, 50);
 assert(!rec.text().includes('private'));
+// Only real clicks on the captured, fixed elements can produce an intent.
+const nodes = {bMount:{}, bRoll:{}, bReport:{}, bVerify:{}};
+let click;
+rec.attach({getElementById:id=>nodes[id], addEventListener:(type,fn,capture)=>{assert.equal(type,'click');assert.equal(capture,true);click=fn}});
+rec.clear();
+const event = (node, trusted=true) => ({isTrusted:trusted,target:{closest:()=>node}});
+click(event(nodes.bMount, false));
+click(event({id:'bMount', textContent:'https://private.example com.private'}));
+click(event(nodes.bVerify)); // Existing result-based features must not be duplicated.
+assert.equal(rec.text(), '暂无记录');
+click(event(nodes.bMount));
+assert.match(rec.text(), /立即生效  点击意图（非执行结果）/);
+// A later cancellation does not make the click an execution result.
+click(event(nodes.bRoll));
+assert.match(rec.text(), /恢复上次规则  点击意图（非执行结果）/);
+assert(!/成功|private|https:/.test(rec.text()));
+rec.setEnabled(false);click(event(nodes.bReport));
+assert.equal(rec.text().split('\n').length,2);
+rec.clear();assert.equal(rec.text(),'暂无记录');
+rec.setEnabled(true);
+assert.doesNotThrow(()=>click({isTrusted:true,target:{closest(){throw Error('failure')}}}));
+assert.doesNotThrow(()=>rec.attach({getElementById(){throw Error('failure')}}));
+assert.equal(rec.text(),'暂无记录');
 assert.match(html, /readonly hidden aria-label="本次页面操作记录"/);
 assert.match(html, /if\(!await ask\('清空本页面的操作记录？'\)\)return;opRecord\.clear\(\)/);
 assert.match(html, /result===null\|\|result===0&&!\/\^DONE/);

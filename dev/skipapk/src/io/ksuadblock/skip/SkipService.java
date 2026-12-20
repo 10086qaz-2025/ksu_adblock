@@ -3,6 +3,7 @@ package io.ksuadblock.skip;
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.os.Build;
@@ -97,7 +98,18 @@ public class SkipService extends AccessibilityService {
         rulesFile = new File(ext, "skip_rules.txt");
         offFile = new File(ext, "skip_off");
         hitsFile = new File(ext, "skip_hits.log");
+        ProcessStatus.connected(this);
         Log.i(TAG, "服务已连接，规则文件=" + rulesFile);
+    }
+
+    @Override public boolean onUnbind(Intent intent) {
+        ProcessStatus.disconnected(this);
+        return super.onUnbind(intent);
+    }
+
+    @Override public void onDestroy() {
+        ProcessStatus.disconnected(this);
+        super.onDestroy();
     }
 
     @Override
@@ -494,11 +506,20 @@ public class SkipService extends AccessibilityService {
             RuleSnapshot::new, RULES_RETRY_MS);
         }
         try {
-            rulesReloader.check(SystemClock.elapsedRealtime());
+            RulesReloader.Result result = rulesReloader.check(SystemClock.elapsedRealtime());
             RuleSnapshot snapshot = rulesReloader.snapshot();
             kwCache = snapshot.keywords; coordCache = snapshot.coordinates;
             skipPackages = snapshot.skips; pairPackages = snapshot.pairs;
+            if (result == RulesReloader.Result.LOADED)
+                ProcessStatus.result(this, ProcessStatus.Load.SUCCESS);
+            else if (result == RulesReloader.Result.UNCHANGED)
+                ProcessStatus.verifiedUnchanged(this);
+            else if (result == RulesReloader.Result.MISSING_PENDING)
+                ProcessStatus.result(this, ProcessStatus.Load.MISSING_PENDING);
+            else if (result == RulesReloader.Result.MISSING_CLEARED)
+                ProcessStatus.result(this, ProcessStatus.Load.MISSING_CLEARED);
         } catch (Exception e) {
+            ProcessStatus.result(this, ProcessStatus.Load.FAILURE);
             Log.w(TAG, "读规则失败: " + e);
         }
     }

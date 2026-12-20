@@ -441,7 +441,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 .ruleitem .sw{width:44px;height:26px}
 .ruleitem .sw i::before{width:20px;height:20px}
 .ruleitem .sw input:checked+i::before{transform:translateX(18px)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.137 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.138 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -536,7 +536,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
   <div class="btns"><button id="bShare">生成并分享</button><button class="sec" id="bReport">只生成文件</button></div>
   <div class="mut" id="reportPath" style="margin-top:6px"></div>
   <div class="row"><span>本次页面操作记录（默认关闭）</span><label class="sw"><input type="checkbox" id="tOpRecord"><i></i></label></div>
-  <div class="mut">仅记录本页面接入的自检、更新和修复，每条只有时间、固定功能和结果确认级别，最多 50 条。不记录原始输出、网址、域名、应用名或输入；不会自动加入反馈或上传。仅保存在当前页面内存，关闭或重载页面即丢失。关闭开关不清空已有记录；可手动选择复制。</div>
+  <div class="mut">记录自检、更新、修复的结果，以及拦截和自动更新开关、立即生效、重新生成、恢复规则、暂停、规则组合、统计重置、下载线路测试、扫描与批量学习、本地路径锁定和反馈生成按钮的点击意图。点击不等于执行成功，取消或失败也可能已记录点击；其他操作不记录。每条仅含时间和固定文案，最多 50 条。不记录输入、包名、域名、网址或原始输出；不会自动加入反馈或上传。仅保存在当前页面内存，关闭或重载页面即丢失。关闭开关不清空已有记录；可手动选择复制。</div>
   <div class="btns"><button class="sec" data-nc="1" id="bOpShow">展示记录</button><button class="sec" data-nc="1" id="bOpClear">清空记录</button></div>
   <textarea id="opRecords" readonly hidden aria-label="本次页面操作记录" style="width:100%;min-height:100px"></textarea>
   <details class="note"><summary>ⓘ 报告里有什么</summary><div class="mut">
@@ -1447,8 +1447,8 @@ function updateResultMessage(result,output){
 // 本页面内存专用：只接受静态枚举，不接收任何命令输出或用户输入。
 const opRecord=(()=>{
   let enabled=false,epoch=0,rows=[];
-  const features=Object.freeze({verify:'自检',update:'更新',repair:'修复'});
-  const levels=Object.freeze({confirmed:'命令结果已确认',attention:'已返回但需关注',unknown:'未确认'});
+  const features=Object.freeze({verify:'自检',update:'更新',repair:'修复',tEn:'拦截开关',tAuto:'自动更新开关',bMount:'立即生效',bReb:'重新生成',bRoll:'恢复上次规则',bSuspend:'暂停设置',pLite:'轻量规则组合',pBal:'均衡规则组合',pStrong:'强力规则组合',pBrand:'系统广告规则',pDef:'恢复默认规则组合',bStReset:'重置统计',bProbe:'测试下载线路',sMon:'保存并扫描',bScan:'重新扫描',bBulkS:'批量拦截高置信',bBulkAll:'批量拦截全部',bUnAll:'撤销全部学习',bUndo:'撤销上一步学习',plOn:'开启本地路径锁定',plOff:'关闭本地路径锁定',plExSave:'保存路径排除名单',bShare:'生成并分享反馈',bReport:'生成反馈文件'});
+  const levels=Object.freeze({confirmed:'命令结果已确认',attention:'已返回但需关注',unknown:'未确认',intent:'点击意图（非执行结果）'});
   return {
     setEnabled(on){enabled=on===true;epoch++},
     begin(){return enabled?epoch:null},
@@ -1456,11 +1456,22 @@ const opRecord=(()=>{
       if(token===null||token!==epoch||!enabled||!Object.hasOwnProperty.call(features,feature)||!Object.hasOwnProperty.call(levels,level))return;
       rows.push({time:new Date().toISOString(),feature,level});if(rows.length>50)rows.shift();
     }catch(e){}},
+    attach(doc){try{
+      const nodes=new Map();
+      for(const id of ['tEn','tAuto','bMount','bReb','bRoll','bSuspend','pLite','pBal','pStrong','pBrand','pDef','bStReset','bProbe','sMon','bScan','bBulkS','bBulkAll','bUnAll','bUndo','plOn','plOff','plExSave','bShare','bReport']){
+        const node=doc.getElementById(id);if(node)nodes.set(node,id);
+      }
+      doc.addEventListener('click',e=>{try{
+        if(!e.isTrusted||!e.target||typeof e.target.closest!=='function')return;
+        const id=nodes.get(e.target.closest('button,input'));if(id)this.finish(this.begin(),id,'intent');
+      }catch(err){}},true);
+    }catch(e){}},
     clear(){epoch++;rows=[]},
     text(){return rows.map(r=>r.time+'  '+features[r.feature]+'  '+levels[r.level]).join('\n')||'暂无记录'}
   };
 })();
 $('#tOpRecord').onchange=e=>opRecord.setEnabled(e.currentTarget.checked);
+opRecord.attach(document);
 $('#bOpShow').onclick=()=>{const box=$('#opRecords');box.hidden=false;box.value=opRecord.text()};
 $('#bOpClear').onclick=async()=>{if(!await ask('清空本页面的操作记录？'))return;opRecord.clear();const box=$('#opRecords');box.value=opRecord.text()};
 async function runUpdate(btn,selectedMode){

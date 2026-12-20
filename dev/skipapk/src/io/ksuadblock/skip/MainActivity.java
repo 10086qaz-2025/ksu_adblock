@@ -19,6 +19,7 @@ import java.io.File;
 public class MainActivity extends Activity {
 
     private TextView status;
+    private final Runnable statusListener = this::refresh;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -76,10 +77,17 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        ProcessStatus.listen(statusListener);
         refresh();
     }
 
+    @Override protected void onPause() {
+        ProcessStatus.unlisten(statusListener);
+        super.onPause();
+    }
+
     private void refresh() {
+        if (status == null) return;
         Boolean on = isServiceEnabledInSettings();
         File ext = getExternalFilesDir(null);
         if (ext == null) ext = new File("/sdcard/Android/data/io.ksuadblock.skip/files");
@@ -87,6 +95,8 @@ public class MainActivity extends Activity {
         File off = new File(ext, "skip_off");
         StringBuilder sb = new StringBuilder();
         sb.append("无障碍设置：").append(StatusText.service(on)).append('\n');
+        sb.append("服务连接：").append(StatusText.connection(ProcessStatus.connected())).append('\n');
+        sb.append("规则加载：").append(StatusText.load(ProcessStatus.load())).append('\n');
         sb.append("规则文件：").append(StatusText.rules(filePresent(rf))).append('\n');
         sb.append("停用标记：").append(StatusText.off(filePresent(off))).append('\n');
         sb.append("规则路径：").append(rf.getAbsolutePath());

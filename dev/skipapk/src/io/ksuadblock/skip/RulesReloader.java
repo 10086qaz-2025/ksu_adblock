@@ -4,6 +4,7 @@ import java.io.BufferedReader;
 
 /** Transactional reload coordinator; the service supplies Android file operations. */
 final class RulesReloader<S, T> {
+    enum Result { THROTTLED, UNCHANGED, LOADED, MISSING_PENDING, MISSING_CLEARED }
     interface Source<S> {
         // null means confirmed ENOENT; all other failures must throw.
         S stat() throws Exception;
@@ -35,8 +36,8 @@ final class RulesReloader<S, T> {
     }
     T snapshot() { return snapshot; }
 
-    void check(long now) throws Exception {
-        if (checked >= 0 && now >= checked && now - checked < interval) return;
+    Result check(long now) throws Exception {
+        if (checked >= 0 && now >= checked && now - checked < interval) return Result.THROTTLED;
         checked = now;
         try {
             S before = source.stat();
@@ -44,11 +45,12 @@ final class RulesReloader<S, T> {
                 if (missingSince < 0 || now < missingSince) missingSince = now;
                 if (now - missingSince >= interval) {
                     snapshot = empty.create(); stamp = null; missing = true;
+                    return Result.MISSING_CLEARED;
                 }
-                return;
+                return Result.MISSING_PENDING;
             }
             missingSince = -1;
-            if (!missing && stamp != null && same.same(before, stamp)) return;
+            if (!missing && stamp != null && same.same(before, stamp)) return Result.UNCHANGED;
             T next;
             try (Opened<S> in = source.open()) {
                 if (!same.same(before, in.stat())) throw new java.io.IOException("file changed on open");
@@ -59,6 +61,7 @@ final class RulesReloader<S, T> {
             S after = source.stat();
             if (after == null || !same.same(before, after)) throw new java.io.IOException("file replaced after read");
             snapshot = next; stamp = before; missing = false;
+            return Result.LOADED;
         } catch (Exception e) {
             missingSince = -1;
             throw e;
