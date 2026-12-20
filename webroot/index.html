@@ -441,7 +441,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 .ruleitem .sw{width:44px;height:26px}
 .ruleitem .sw i::before{width:20px;height:20px}
 .ruleitem .sw input:checked+i::before{transform:translateX(18px)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.140 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.141 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -1477,7 +1477,7 @@ function updateResultMessage(result,output){
 // 只持久化固定枚举。未知提示绝不进入存储，包括异常消息和用户输入。
 const opRecord=(()=>{
   let enabled=false,epoch=null,db=null,available=false,changing=false,promptToken=null,queue=Promise.resolve();
-  const features=Object.freeze({verify:'自检',update:'更新',repair:'修复',tEn:'拦截开关',tAuto:'自动更新开关',bMount:'立即生效',bReb:'重新生成',bRoll:'恢复上次规则',bSuspend:'暂停设置',pLite:'轻量规则组合',pBal:'均衡规则组合',pStrong:'强力规则组合',pBrand:'系统广告规则',pDef:'恢复默认规则组合',bStReset:'重置统计',bProbe:'测试下载线路',sMon:'保存并扫描',bScan:'重新扫描',bBulkS:'批量拦截高置信',bBulkAll:'批量拦截全部',bUnAll:'撤销全部学习',bUndo:'撤销上一步学习',plOn:'开启本地路径锁定',plOff:'关闭本地路径锁定',plExSave:'保存路径排除名单',bShare:'生成并分享反馈',bReport:'生成反馈文件',srcToggle:'展开规则源',srcSync:'同步规则源',sourceChange:'规则源开关',appChoice:'应用列表选择',cAdd:'添加自定义源',tAutoLearn:'自动学习开关',skipToggle:'开屏跳过开关',apkInstall:'安装开屏组件',apkUninstall:'卸载开屏组件',sSkip:'保存开屏应用',sEnable:'开启缓存锁定',sDisable:'关闭缓存锁定',sApply:'立即锁定缓存',sDisc:'扫描缓存候选',sApps:'保存排除应用',fwOn:'开启防火墙',fwOff:'关闭防火墙',sWl:'保存白名单',sBl:'保存黑名单',bImp:'导入规则集',srcSwitch:'切换规则来源',bPwReset:'重置省电设置'});
+  const features=Object.freeze({verify:'自检',update:'更新',repair:'修复',tEn:'拦截开关',tAuto:'自动更新开关',bMount:'立即生效',bReb:'重新生成',bRoll:'恢复上次规则',bSuspend:'暂停设置',pLite:'轻量规则组合',pBal:'均衡规则组合',pStrong:'强力规则组合',pBrand:'系统广告规则',pDef:'恢复默认规则组合',bStReset:'重置统计',bProbe:'测试下载线路',sMon:'保存并扫描',bScan:'重新扫描',bBulkS:'批量拦截高置信',bBulkAll:'批量拦截全部',bUnAll:'撤销全部学习',bUndo:'撤销上一步学习',plOn:'开启本地路径锁定',plOff:'关闭本地路径锁定',plExSave:'保存路径排除名单',bShare:'生成并分享反馈',bReport:'生成反馈文件',srcToggle:'展开规则源',srcSync:'同步规则源',sourceChange:'规则源开关',appChoice:'应用列表选择',cAdd:'添加自定义源',tAutoLearn:'自动学习开关',skipToggle:'开屏跳过开关',apkInstall:'安装开屏组件',apkUninstall:'卸载开屏组件',sSkip:'保存开屏应用',sEnable:'开启缓存锁定',sDisable:'关闭缓存锁定',sApply:'立即锁定缓存',sDisc:'扫描缓存候选',sApps:'保存排除应用',fwOn:'开启防火墙',fwOff:'关闭防火墙',sWl:'保存白名单',sBl:'保存黑名单',bImp:'导入规则集',srcSwitch:'切换规则来源',bPwReset:'重置省电设置',sysOff:'关闭系统广告',sysOn:'恢复系统广告',xsofOff:'停用 XSOF',xsofOn:'恢复 XSOF',xsofPurge:'清空 XSOF 行为库'});
   const levels=Object.freeze({confirmed:'命令结果已确认',attention:'已返回但需关注',unknown:'未确认',intent:'点击意图（非执行结果）'});
   const toastTemplates=Object.freeze({completed:'已完成',cancelled:'已取消',operation_failed:'操作失败',generated:'已生成',report_generated:'反馈报告已生成',report_failed:'报告生成失败',verify_incomplete:'自检未完成，请检查输出',verify_warning:'自检完成，有警告项',rules_generated:'规则已生成，请核查挂载及实际状态',settings_saved:'设置已保存，等待后台读取',dynamic_hidden:'动态提示已隐藏',dynamic_hidden_ok:'动态提示已隐藏（普通）',dynamic_hidden_warn:'动态提示已隐藏（警告）',dynamic_hidden_bad:'动态提示已隐藏（错误）',dynamic_hidden_other:'动态提示已隐藏（其他）',
     mount_unfinished:'挂载未完成，请核查挂载归属',mount_unknown:'挂载结果未知，请核查',blocking_unknown:'拦截状态未知，未执行挂载',blocking_disabled:'拦截开关未开启；未执行挂载',
@@ -1489,7 +1489,12 @@ const opRecord=(()=>{
     prefix_operation_failed:'操作失败（详情已隐藏）',prefix_install_failed:'安装失败（详情已隐藏）',prefix_switch_failed:'切换失败（详情已隐藏）',
     prefix_restore_failed:'恢复失败（详情已隐藏）',prefix_save_failed:'保存失败（详情已隐藏）',prefix_enable_failed:'开启失败（详情已隐藏）',
     prefix_disable_failed:'关闭或恢复失败（详情已隐藏）',prefix_xsof_failed:'XSOF 操作失败（详情已隐藏）',prefix_partial_settings:'部分设置失败（详情已隐藏）',
-    prefix_clean_unknown:'清理未确认（详情已隐藏）',prefix_unlock_failed:'部分路径解锁失败（详情已隐藏）',prefix_brand_pending:'品牌源已保存但规则未确认生效（详情已隐藏）'});
+    prefix_clean_unknown:'清理未确认（详情已隐藏）',prefix_unlock_failed:'部分路径解锁失败（详情已隐藏）',prefix_brand_pending:'品牌源已保存但规则未确认生效（详情已隐藏）',
+    repair_unfinished:'修复未完成或结果无法确认，可能已部分改变。',repair_mount_explanation:'本次修复没有执行：系统里的 hosts 可能仍被旧文件或其他模块占用，当前无法安全确认来源。为避免影响其他模块，没有强行移除它。可以重启后再次自检；如果仍不一致，请反馈下方详细输出。',
+    path_lock_unfinished:'锁定未完成，记录已保留，请查看状态',skip_policy_failed:'跳过策略操作失败或状态未确认，可能已部分改变；未修改无障碍授权，请检查',
+    skip_on_authorized:'开屏跳过策略已开启；无障碍授权：已授权，请确认服务运行',skip_off_authorized:'开屏跳过策略已关闭；无障碍授权：已关闭授权，请检查',
+    skip_on_unconfirmed:'开屏跳过策略已开启；无障碍授权：授权操作未确认，请检查',skip_off_unconfirmed:'开屏跳过策略已关闭；无障碍授权：授权操作未确认，请检查',
+    skip_on_unknown:'开屏跳过策略已开启；无障碍授权：授权操作结果未知，请检查',skip_off_unknown:'开屏跳过策略已关闭；无障碍授权：授权操作结果未知，请检查'});
   const own=(o,k)=>Object.hasOwnProperty.call(o,k);
   function validRow(r){if(!r||typeof r.time!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(r.time)||typeof r.text!=='string')return false;
     if(r.type==='TOAST')return own(toastTemplates,r.text);
@@ -1538,7 +1543,7 @@ const opRecord=(()=>{
       append(this.begin(),'TOAST',id)},
     attach(doc){try{
       const nodes=new Map();
-      for(const id of ['tEn','tAuto','bMount','bReb','bRoll','bSuspend','pLite','pBal','pStrong','pBrand','pDef','bStReset','bProbe','sMon','bScan','bBulkS','bBulkAll','bUnAll','bUndo','plOn','plOff','plExSave','bShare','bReport','srcToggle','srcSync','cAdd','tAutoLearn','skipToggle','apkInstall','apkUninstall','sSkip','sEnable','sDisable','sApply','sDisc','sApps','fwOn','fwOff','sWl','sBl','bImp','srcSwitch','bPwReset']){
+      for(const id of ['tEn','tAuto','bMount','bReb','bRoll','bSuspend','pLite','pBal','pStrong','pBrand','pDef','bStReset','bProbe','sMon','bScan','bBulkS','bBulkAll','bUnAll','bUndo','plOn','plOff','plExSave','bShare','bReport','srcToggle','srcSync','cAdd','tAutoLearn','skipToggle','apkInstall','apkUninstall','sSkip','sEnable','sDisable','sApply','sDisc','sApps','fwOn','fwOff','sWl','sBl','bImp','srcSwitch','bPwReset','sysOff','sysOn','xsofOff','xsofOn','xsofPurge']){
         const node=doc.getElementById(id);if(node)nodes.set(node,id);
       }
       doc.addEventListener('click',e=>{try{
@@ -2000,7 +2005,7 @@ $('#bRepair').onclick=e=>busy(e.currentTarget,async()=>{
   let rr;try{rr=await execR(`${SH} repair 2>&1`,180000)}catch(e){opRecord.finish(recordToken,'repair','unknown');result.textContent='修复结果未知：'+((e&&e.message)||e)+'。操作可能仍在执行或已部分改变，请先自检，勿重复操作。';toast('修复结果未知，请查看按钮下方','warn');return}
   const t=rr.out||'',box=$('#log');box.hidden=false;box.textContent=t||'(无输出)';
   const fixed=(t.match(/^repaired=(\d+)$/m)||[])[1],failed=(t.match(/^failed=(\d+)$/m)||[])[1];
-  opRecord.finish(recordToken,'repair',rr.code===null||fixed===undefined||failed===undefined?'unknown':rr.code!==0||Number(failed)>0?'attention':'confirmed');
+  opRecord.finish(recordToken,'repair',rr.code===null?'unknown':rr.code!==0?'attention':fixed===undefined||failed===undefined?'unknown':Number(failed)>0?'attention':'confirmed');
   let summary;
   if(rr.code||fixed===undefined||failed===undefined)summary='修复未完成或结果无法确认，可能已部分改变。';
   else if(Number(failed)>0)summary='修复未全部完成：已处理 '+fixed+' 项，失败 '+failed+' 项。';
@@ -2009,6 +2014,7 @@ $('#bRepair').onclick=e=>busy(e.currentTarget,async()=>{
     ? '本次修复没有执行：系统里的 hosts 可能仍被旧文件或其他模块占用，当前无法安全确认来源。为避免影响其他模块，没有强行移除它。可以重启后再次自检；如果仍不一致，请反馈下方详细输出。'
     : (t.trim()||'没有返回详细输出，请查看自检。');
   result.textContent=summary+'\n'+explain;
+  try{if(t.includes('修复失败：挂载归属未知'))opRecord.toast(explain,'warn')}catch(e){}
   toast(summary,rr.code||failed===undefined||Number(failed)>0?'warn':'ok');
   try{await refresh()}catch(e){}
 });
@@ -3503,12 +3509,12 @@ $('#sysOn').onclick=e=>busy(e.currentTarget,async()=>{
   await sysStatus();
   toast(r.code===0?'系统广告已恢复':'恢复失败：'+(r.out||'执行失败'),r.code===0?'ok':'bad')});
 $('#xsofOff').onclick=e=>busy(e.currentTarget,async()=>{
-  if(!await ask('只禁用小米 XSOF 涉诈检测组件？\n\n会禁用组件并清空本地行为库，不影响上面的系统广告开关。代价：AI 换脸/反诈预警失效，手机管家个别页面可能报错。'))return;
+  if(!await ask('只禁用小米 XSOF 涉诈检测组件？\n\n不会清空本地行为库；如需清理，请使用单独入口。代价：AI 换脸/反诈预警失效，手机管家个别页面可能报错。'))return;
   const rr=await execR(`${SY} xsof-off`,60000), r=(rr.out||'').trim();
   await sysStatus();
   if(rr.code!==0){toast('XSOF 操作失败：'+(r||'执行失败'),'bad');return}
   const m=r.match(/失败\s+(\d+)\s*个/), f=m?Number(m[1]):0;
-  toast(r||'XSOF 已处理',f?'warn':'ok')});
+  toast(r||'XSOF 已处理',f||r.includes('skip_purge=1')?'warn':'ok')});
 // XSOF 自己的恢复入口：以前只能靠「全部恢复」连带恢复，和系统广告开关绑在一起
 $('#xsofOn').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('恢复 XSOF 涉诈检测组件？\n\n只恢复这一项，不影响上面的系统广告开关。'))return;

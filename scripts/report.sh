@@ -48,6 +48,16 @@ _count() {
   _n=$(awk -v pat="$2" 'BEGIN {n=0} $0 ~ pat {n++} END {print n}' "$1" 2>/dev/null) || _n=未知
   case "$_n" in ''|*[!0-9]*|?????????*) echo 未知 ;; *) echo "$_n" ;; esac
 }
+_xsof_records() {
+  _f=$DATA/system_applied.txt
+  [ -f "$_f" ] && [ ! -L "$_f" ] && [ -r "$_f" ] || { echo 未知; return; }
+  _bytes=$(stat -c %s "$_f" 2>/dev/null) || _bytes=
+  case "$_bytes" in ''|*[!0-9]*|???????*) echo 未知; return ;; esac
+  [ "$_bytes" -le 1048576 ] || { echo 未知; return; }
+  _summary=$(awk '/^xsof:(default|enabled):/{modern++;next} /^xsof:/{legacy++} END{print (legacy+0) "|" (modern+0)}' "$_f" 2>/dev/null) || _summary=
+  case "$_summary" in *'|'*) _old=${_summary%%|*}; _new=${_summary#*|} ;; *) echo 未知; return ;; esac
+  case "$_old:$_new" in *[!0-9:]*|:*|*:) echo 未知 ;; *) echo "旧或不明=$_old 新格式=$_new" ;; esac
+}
 _guard_summary() {
   [ -f "$DATA/guard.log" ] && [ ! -L "$DATA/guard.log" ] && [ -r "$DATA/guard.log" ] || { echo 未知; return; }
   _size=$(stat -c %s "$DATA/guard.log" 2>/dev/null) || _size=
@@ -95,6 +105,8 @@ _ui_diagnostic() {
       feature["sDisc"]="扫描缓存候选"; feature["sApps"]="保存排除应用"; feature["fwOn"]="开启防火墙";
       feature["fwOff"]="关闭防火墙"; feature["sWl"]="保存白名单"; feature["sBl"]="保存黑名单";
       feature["bImp"]="导入规则集"; feature["srcSwitch"]="切换规则来源"; feature["bPwReset"]="重置省电设置";
+      feature["sysOff"]="关闭系统广告"; feature["sysOn"]="恢复系统广告"; feature["xsofOff"]="停用 XSOF";
+      feature["xsofOn"]="恢复 XSOF"; feature["xsofPurge"]="清空 XSOF 行为库";
       level["intent"]="点击意图，非执行结果"; level["confirmed"]="命令结果已确认";
       level["attention"]="已返回但需关注"; level["unknown"]="结果未确认";
       toast["completed"]="已完成"; toast["cancelled"]="已取消"; toast["operation_failed"]="操作失败";
@@ -126,6 +138,16 @@ _ui_diagnostic() {
       toast["prefix_disable_failed"]="关闭或恢复失败（详情已隐藏）"; toast["prefix_xsof_failed"]="XSOF 操作失败（详情已隐藏）";
       toast["prefix_partial_settings"]="部分设置失败（详情已隐藏）"; toast["prefix_clean_unknown"]="清理未确认（详情已隐藏）";
       toast["prefix_unlock_failed"]="部分路径解锁失败（详情已隐藏）"; toast["prefix_brand_pending"]="品牌源已保存但规则未确认生效（详情已隐藏）";
+      toast["repair_unfinished"]="修复未完成或结果无法确认，可能已部分改变。";
+      toast["repair_mount_explanation"]="本次修复没有执行：系统里的 hosts 可能仍被旧文件或其他模块占用，当前无法安全确认来源。为避免影响其他模块，没有强行移除它。可以重启后再次自检；如果仍不一致，请反馈下方详细输出。";
+      toast["path_lock_unfinished"]="锁定未完成，记录已保留，请查看状态";
+      toast["skip_policy_failed"]="跳过策略操作失败或状态未确认，可能已部分改变；未修改无障碍授权，请检查";
+      toast["skip_on_authorized"]="开屏跳过策略已开启；无障碍授权：已授权，请确认服务运行";
+      toast["skip_off_authorized"]="开屏跳过策略已关闭；无障碍授权：已关闭授权，请检查";
+      toast["skip_on_unconfirmed"]="开屏跳过策略已开启；无障碍授权：授权操作未确认，请检查";
+      toast["skip_off_unconfirmed"]="开屏跳过策略已关闭；无障碍授权：授权操作未确认，请检查";
+      toast["skip_on_unknown"]="开屏跳过策略已开启；无障碍授权：授权操作结果未知，请检查";
+      toast["skip_off_unknown"]="开屏跳过策略已关闭；无障碍授权：授权操作结果未知，请检查";
       toast["dynamic_hidden"]="动态提示已隐藏"; toast["dynamic_hidden_ok"]="动态提示已隐藏（普通）";
       toast["dynamic_hidden_warn"]="动态提示已隐藏（警告）"; toast["dynamic_hidden_bad"]="动态提示已隐藏（错误）";
       toast["dynamic_hidden_other"]="动态提示已隐藏（其他）";
@@ -213,7 +235,7 @@ _report=$({
   echo
   echo "【规则状态】"
   echo "  应有规则 = $(_count "$DATA/hosts.full" '^0[.]0[.]0[.]0')"
-  echo "  生效规则 = $(_count /system/etc/hosts '^0[.]0[.]0[.]0')"
+  echo "  本进程可见规则 = $(_count /system/etc/hosts '^0[.]0[.]0[.]0')（不代表所有应用的 DNS 效果）"
   _mount=未知
   if [ -r /proc/mounts ]; then
     grep ' /system/etc/hosts ' /proc/mounts >/dev/null 2>&1; _rc=$?
@@ -325,8 +347,9 @@ _report=$({
   echo "  lists 合计 = $(du -sk "$DATA/lists" 2>/dev/null | cut -f1)KB（空值为未知）"
   echo
   echo "【系统广告/组件状态】"
- echo "  未采集详细组件状态，以免包含应用信息。"
- echo "  系统修改登记条数 = $(_count "$DATA/system_applied.txt" '.')（不代表当前系统状态）"
+  echo "  未采集详细组件状态，以免包含应用信息。"
+  echo "  系统修改登记条数 = $(_count "$DATA/system_applied.txt" '.')（不代表当前系统状态）"
+  echo "  XSOF 登记格式统计 = $(_xsof_records)（不代表组件当前状态）"
 echo
 echo "【后台自动更新日志】（不包含页面更新）"
  if [ -f "$DATA/update.log" ] && [ ! -L "$DATA/update.log" ] && [ -r "$DATA/update.log" ]; then

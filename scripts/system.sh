@@ -12,7 +12,76 @@ SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
 MODDIR=${SELF%/scripts/*}
 DATA=${ADB_DATA:-/data/adb/ksu_adblock}
 ST=$DATA/system_applied.txt
-touch "$ST"
+
+# All writers cooperate on a boot-scoped lock. Never guess whether a lock is
+# stale: after an interrupted writer, a reboot selects a fresh namespace.
+system_lock() {
+  [ -d "$DATA" ] && [ ! -L "$DATA" ] || { echo 'fail=状态目录不可信'; return 1; }
+  # A writable or foreign-owned directory permits another process to replace
+  # lock and ledger paths between validation and atomic rename.
+  _data_real=$(readlink -f "$DATA" 2>/dev/null) || _data_real=
+  [ "$_data_real" = "$DATA" ] || { echo 'fail=状态目录路径不可信'; return 1; }
+  _data_owner=$(stat -c %u "$DATA" 2>/dev/null) || _data_owner=
+  _our_owner=$(id -u 2>/dev/null) || _our_owner=
+  [ -n "$_our_owner" ] && [ "$_data_owner" = "$_our_owner" ] || { echo 'fail=状态目录所有者不可信'; return 1; }
+  _data_mode=$(stat -c %a "$DATA" 2>/dev/null) || _data_mode=
+  case "$_data_mode" in
+    *[!0-7]*|'') echo 'fail=无法确认状态目录权限'; return 1 ;;
+    *[2367][0-7]|*[0-7][2367]) echo 'fail=状态目录可被其他用户写入'; return 1 ;;
+  esac
+  _boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) || _boot=
+  case "$_boot" in ''|*[!a-fA-F0-9-]*) echo 'fail=无法确认启动标识'; return 1 ;; esac
+  _lock="$DATA/.system-lock-$_boot"
+  _wait=0
+  while ! (umask 077; mkdir "$_lock") 2>/dev/null; do
+    [ -d "$_lock" ] && [ ! -L "$_lock" ] || { echo 'fail=锁状态未知'; return 1; }
+    _wait=$((_wait+1))
+    [ "$_wait" -lt 10 ] || { echo 'fail=锁被占用或遗留，请检查后重启'; return 1; }
+    sleep 1
+  done
+  trap 'system_unlock' EXIT
+  trap 'exit 1' HUP INT TERM
+  # Check replacement semantics before any settings/pm action, using only files
+  # created in the private lock directory. Unsupported mv must fail closed.
+  (umask 077; set -C; printf x > "$_lock/probe-src" && printf y > "$_lock/probe-dst") || { echo 'fail=无法检查原子替换'; return 1; }
+  mv -fT "$_lock/probe-src" "$_lock/probe-dst" 2>/dev/null &&
+    [ ! -e "$_lock/probe-src" ] && [ "$(cat "$_lock/probe-dst" 2>/dev/null)" = x ] || { echo 'fail=不支持安全替换'; return 1; }
+  rm "$_lock/probe-dst" || { echo 'fail=无法清理私有测试文件'; return 1; }
+  mkdir "$_lock/probe-dir" && (umask 077; set -C; printf x > "$_lock/probe-src") || { echo 'fail=无法检查目录替换'; return 1; }
+  if mv -fT "$_lock/probe-src" "$_lock/probe-dir" 2>/dev/null; then echo 'fail=替换命令不安全'; return 1; fi
+  [ -f "$_lock/probe-src" ] && [ -d "$_lock/probe-dir" ] && rm "$_lock/probe-src" && rmdir "$_lock/probe-dir" || { echo 'fail=无法确认替换语义'; return 1; }
+  if [ -L "$ST" ] || { [ -e "$ST" ] && [ ! -f "$ST" ]; }; then
+    echo 'fail=状态文件不可信'; return 1
+  fi
+  if [ ! -e "$ST" ]; then
+    (umask 077; set -C; : > "$_lock/state") && ln "$_lock/state" "$ST" && rm "$_lock/state" || { echo 'fail=无法安全创建状态文件'; return 1; }
+  fi
+  _state_meta=$(stat -c '%u:%h:%s:%a' "$ST" 2>/dev/null) || _state_meta=
+  case "$_state_meta" in *:*:*:*) : ;; *) echo 'fail=无法确认状态文件'; return 1 ;; esac
+  _state_owner=${_state_meta%%:*}; _state_rest=${_state_meta#*:}
+  _state_links=${_state_rest%%:*}; _state_rest=${_state_rest#*:}
+  _state_size=${_state_rest%%:*}; _state_mode=${_state_rest#*:}
+  case "$_state_owner:$_state_links:$_state_size:$_state_mode" in *[!0-9:]*|:*|*:) echo 'fail=状态文件元数据无效'; return 1 ;; esac
+  case "$_state_mode" in *[!0-7]*|''|*[2367][0-7]|*[0-7][2367]) echo 'fail=状态文件权限不可信'; return 1 ;; esac
+  [ "$_state_owner" = "$_our_owner" ] && [ "$_state_links" = 1 ] && [ "$_state_size" -le 1048576 ] && cat "$ST" >/dev/null 2>&1 || { echo 'fail=状态文件不可信或无法读取'; return 1; }
+  if [ "$_state_size" -gt 0 ]; then
+    _nul_probe=$(printf 'a\000b' | LC_ALL=C tr -d '\000' | wc -c 2>/dev/null) || _nul_probe=
+    set -- $_nul_probe
+    [ "$#" = 1 ] && [ "$1" = 2 ] || { echo 'fail=无法验证状态记录格式'; return 1; }
+    _without_nul=$(LC_ALL=C tr -d '\000' < "$ST" 2>/dev/null | wc -c 2>/dev/null) || _without_nul=
+    set -- $_without_nul
+    [ "$#" = 1 ] && [ "$1" = "$_state_size" ] || { echo 'fail=状态记录包含无效字节或读取不完整'; return 1; }
+    _last_byte=$(tail -c 1 "$ST" 2>/dev/null | od -An -tu1 2>/dev/null) || _last_byte=
+    set -- $_last_byte
+    [ "$#" = 1 ] && [ "$1" = 10 ] || { echo 'fail=状态记录末尾不完整，已保留文件'; return 1; }
+  fi
+}
+system_unlock() {
+  # Only files created in our private lock directory are removed.
+  rm -f "$_lock/state" "$_lock/probe-src" "$_lock/probe-dst" 2>/dev/null
+  rmdir "$_lock/probe-dir" 2>/dev/null || :
+  rmdir "$_lock" 2>/dev/null || :
+}
 
 is_miui() { [ -n "$(getprop ro.miui.ui.version.name 2>/dev/null)" ] || [ -n "$(getprop ro.mi.product.model 2>/dev/null)" ]; }
 # 包是否存在。注意：pm path 对「被 disable-user / suspend 的包」在部分 HyperOS 上会返回空，
@@ -28,11 +97,27 @@ has_pkg() {
 }
 # 记下「这一项是本模块改的」，开机重跑（reapply）时同一条不重复写：
 # 以前每开一次机就多一行，记录文件越来越长
-rec() { grep -qxF "$1" "$ST" 2>/dev/null || echo "$1" >> "$ST"; }
+rec() {
+  grep -qxF "$1" "$ST" 2>/dev/null && return 0
+  [ -f "$ST" ] && [ ! -L "$ST" ] || return 1
+  (umask 077; cat "$ST" > "$_lock/state" && printf '%s\n' "$1" >> "$_lock/state") || return 1
+  [ -f "$ST" ] && [ ! -L "$ST" ] || return 1
+  mv -fT "$_lock/state" "$ST"
+}
 has_rec() { grep -qxF "$1" "$ST" 2>/dev/null; }
-drop_rec() { grep -vxF "$1" "$ST" > "$ST.n"; cat "$ST.n" > "$ST" && rm -f "$ST.n"; }
+drop_rec() {
+  [ -f "$ST" ] && [ ! -L "$ST" ] || return 1
+  (umask 077; grep -vxF "$1" "$ST" > "$_lock/state"; _gr=$?; [ "$_gr" = 0 ] || [ "$_gr" = 1 ]) || return 1
+  [ -f "$ST" ] && [ ! -L "$ST" ] || return 1
+  mv -fT "$_lock/state" "$ST"
+}
 # 从记录里去掉一类条目（已经还原、不再由本模块管的那些）
-unrec() { grep -v -E "$1" "$ST" > "$ST.n" 2>/dev/null; cat "$ST.n" > "$ST" 2>/dev/null; rm -f "$ST.n"; }
+unrec() {
+  [ -f "$ST" ] && [ ! -L "$ST" ] || return 1
+  (umask 077; grep -v -E "$1" "$ST" > "$_lock/state"; _gr=$?; [ "$_gr" = 0 ] || [ "$_gr" = 1 ]) || return 1
+  [ -f "$ST" ] && [ ! -L "$ST" ] || return 1
+  mv -fT "$_lock/state" "$ST"
+}
 
 miui_off() {
   is_miui || { echo "status=skipped"; echo "非 MIUI / HyperOS，跳过"; return 0; }
@@ -182,63 +267,117 @@ THEME_AD=com.android.thememanager/com.android.thememanager.ad.view.activity.AdWe
 
 # dumpsys package 手机管家一次要几百毫秒：同一次调用里只查一次，结果放在 _DP。
 # （以前每个组件各查两三次，一次 status 要跑十几次，进应用页会卡两三秒）
-_sec_dump() { [ "${_DPDONE:-0}" = 1 ] || { _DP=$(dumpsys package com.miui.securitycenter 2>/dev/null); _DPDONE=1; }; }
-_xsof_exists() { _sec_dump; case "$_DP" in *"${1#*/}"*) return 0 ;; esac; return 1; }
+_sec_dump() { [ "${_DPDONE:-0}" = 1 ] || { _DP=$(dumpsys package com.miui.securitycenter 2>/dev/null) || _DP=; _DPDONE=1; }; }
 
-# 只读取用户 0 的组件覆盖状态；无法确认输出格式时返回 unknown。
-_comp_state() { # dumpsys 输出 组件类名
+# 只读取目标包用户 0 的组件覆盖状态；无法确认输出格式时返回 unknown。
+_comp_override() { # dumpsys 输出 组件类名 包名
   [ -n "$1" ] || { echo unknown; return; }
-  printf '%s\n' "$1" | awk -v target="$2" '
-    { if (index($0,target)) found=1
-      line=$0; sub(/^[[:space:]]*/,"",line); sub(/[[:space:]]*$/,"",line)
-      if (line ~ /^User 0:/) {user=1; user0++; sec=""; next}
-      if (line ~ /^User [0-9]+:/) {user=0; sec=""; next}
+  awk -v target="$2" -v pkg="$3" '
+    {
+      raw=$0; line=raw; sub(/^[[:space:]]*/,"",line)
+      indent=length(raw)-length(line); sub(/[[:space:]]*$/, "", line)
+      if (index(line,target)) found=1
+      if (raw ~ /^[^[:space:]]/ && line ~ /:$/) {
+        if (inpackages) {inpackages=0; complete=1; inpackage=0; user=0}
+        if (line=="Packages:") {packages++; inpackages=1; complete=0}
+        next
+      }
+      if (!inpackages) next
+      if (raw ~ /^  Package \[/) {
+        inpackage=(index(line,"Package [" pkg "]")==1 && substr(line,length("Package [" pkg "]")+1,1) ~ /[[:space:]]/)
+        if (inpackage) packagecount++
+        user=0; sec=""; next
+      }
+      if (!inpackage) next
+      if (line ~ /^User [0-9]+:/) {
+        user=(line ~ /^User 0:/); if (user) {
+          user0++
+          userindent=indent
+          if (line !~ /(^|[[:space:]])installed=true([[:space:]]|$)/ || line !~ /(^|[[:space:]])enabled=[01]([[:space:]]|$)/) bad=1
+        }
+        sec=""; next
+      }
       if (!user) next
-      if (line=="enabledComponents:") {sec="e"; next}
-      if (line=="disabledComponents:") {sec="d"; next}
+      if (line!="" && indent<=userindent) {
+        if (line=="enabledComponents:" || line=="disabledComponents:" || index(line,target)) bad=1
+        user=0; sec=""; next
+      }
+      if (sec!="" && line!="" && indent<=secindent) sec=""
+      if (line=="enabledComponents:") {if (++ec>1) bad=1; sec="e"; secindent=indent; next}
+      if (line=="disabledComponents:") {if (++dc>1) bad=1; sec="d"; secindent=indent; next}
       if (line ~ /:$/) {sec=""; next}
       if (index(line,target)) {
-        if (line!=target || sec=="" || seen!="") bad=1; else seen=sec
+        suffix=substr(line,length(target)+1)
+        valid=(line==target || (sec=="d" && index(line,target)==1 && suffix ~ /^ \(lastDisabledCaller=[A-Za-z0-9_.]+\)$/))
+        if (!valid || sec=="" || seen!="") bad=1; else seen=sec
       }
     }
-    END {if (!found) print "absent"; else if (user0!=1 || bad) print "unknown";
-         else if (seen=="d") print "disabled"; else print "enabled"}'
+    END {if (packages!=1 || !complete || packagecount!=1 || user0!=1 || bad) print "unknown";
+         else if (!found) print "absent"; else if (seen=="d") print "disabled"; else if (seen=="e") print "enabled"; else print "default"}' <<__COMP_DUMP__
+$1
+__COMP_DUMP__
 }
-_xsof_one() { _sec_dump; _comp_state "$_DP" "${1#*/}"; }
-_xsof_original() {
-  _xo_sec=; _xo_state=default
-  while IFS= read -r _xo_line; do
-    case "$_xo_line" in
-      *enabledComponents:*) _xo_sec=e ;;
-      *disabledComponents:*) _xo_sec=d ;;
-      *:) _xo_sec= ;;
-    esac
-    case "$_xo_line" in *"${1#*/}"*)
-      case "$_xo_sec" in e) _xo_state=enabled ;; d) _xo_state=disabled ;; esac ;;
-    esac
-  done <<__XEOF__
-$_DP
-__XEOF__
-  echo "$_xo_state"
+_comp_state() {
+  _co_result=$(_comp_override "$1" "$2" "$3") || _co_result=unknown
+  # 默认覆盖不等于组件在 manifest 中启用；UI 不猜测实际状态。
+  [ "$_co_result" = default ] && _co_result=unknown
+  echo "$_co_result"
 }
-
+_xsof_one() { _sec_dump; _comp_state "$_DP" "${1#*/}" com.miui.securitycenter; }
 xsof_off() {
   has_pkg com.miui.securitycenter || { echo "未确认存在小米安全中心，已跳过小米 XSOF 组件；不能据此判断手机品牌"; XSOF_NO_PACKAGE=1; return 0; }
   _sec_dump
-  if printf '%s\n' "$_DP" | grep -q 'User [1-9][0-9]*:'; then
-    echo "fail=多用户组件原状态无法安全确认"
+  _xo_users=$(awk '/User 0:/{zero=1} /User [1-9][0-9]*:/{other=1} END {if(other)print "multiple";else if(zero)print "single";else print "unknown"}' <<__XSOF_DUMP__
+$_DP
+__XSOF_DUMP__
+  ) || _xo_users=unknown
+  if [ "$_xo_users" != single ]; then
+    echo "fail=多用户或查询结果不完整，组件原状态无法安全确认"
     XSOF_FAILED=1; XSOF_FAILED_LIST=多用户
     return 1
   fi
+  # 先检查每个组件和全部已有记录，再进行任何修改。未知记录不可推测原状。
+  _legacy=0
+  while IFS= read -r _record || [ -n "$_record" ]; do
+    case "$_record" in xsof:*)
+      _known=0
+      for _known_comp in $XSOF_COMPONENTS; do
+        if [ "$_record" = "xsof:$_known_comp" ]; then _known=1; _legacy=$((_legacy+1)); break; fi
+        if [ "$_record" = "xsof:default:$_known_comp" ] || [ "$_record" = "xsof:enabled:$_known_comp" ]; then _known=1; break; fi
+      done
+      if [ "$_known" != 1 ]; then echo 'fail=存在不明组件记录'; XSOF_FAILED=1; XSOF_FAILED_LIST=记录未知; return 1; fi ;;
+    esac
+  done < "$ST"
+  set --
+  for _c in $XSOF_COMPONENTS; do
+    _xo_state=$(_comp_override "$_DP" "${_c#*/}" com.miui.securitycenter) || _xo_state=unknown
+    case "$_xo_state" in disabled|enabled|absent) : ;; *)
+      echo 'fail=组件查询不完整，拒绝修改或清理'; XSOF_FAILED=1; XSOF_FAILED_LIST=状态未知; return 1 ;;
+    esac
+    if has_rec "xsof:default:$_c" && has_rec "xsof:enabled:$_c"; then
+      echo 'fail=组件原状态记录冲突'; XSOF_FAILED=1; XSOF_FAILED_LIST=记录冲突; return 1
+    fi
+    if has_rec "xsof:$_c"; then
+      if has_rec "xsof:default:$_c" || has_rec "xsof:enabled:$_c" || [ "$_xo_state" != disabled ]; then
+        echo 'fail=旧记录原状态或当前状态无法安全确认'; XSOF_FAILED=1; XSOF_FAILED_LIST=旧记录; return 1
+      fi
+    elif [ "$_xo_state" = absent ] && { has_rec "xsof:default:$_c" || has_rec "xsof:enabled:$_c"; }; then
+      echo 'fail=已有记录的组件无法确认'; XSOF_FAILED=1; XSOF_FAILED_LIST=组件未知; return 1
+    elif [ "$_xo_state" != disabled ] && { has_rec "xsof:default:$_c" || has_rec "xsof:enabled:$_c"; }; then
+      echo 'fail=已有记录的组件状态发生变化，需人工核查'; XSOF_FAILED=1; XSOF_FAILED_LIST=状态变化; return 1
+    fi
+    set -- "$@" "$_xo_state"
+  done
+  [ "$#" -gt 0 ] || { echo 'fail=组件清单不可确认'; XSOF_FAILED=1; return 1; }
+  if [ "$_legacy" -gt 0 ]; then
+    echo "legacy_unknown=$_legacy"
+    echo '已核查旧记录对应组件当前处于停用状态；原始状态未知，记录已保留，未修改其他组件。'
+    XSOF_LEGACY=$_legacy; XSOF_FAILED=0; return 0
+  fi
   _ok=0; _skip=0; _fail=0; _failed_list=
   for _c in $XSOF_COMPONENTS; do
-    if ! _xsof_exists "$_c"; then _skip=$((_skip+1)); continue; fi
-    if has_rec "xsof:$_c"; then
-      _fail=$((_fail+1)); _failed_list="$_failed_list ${_c##*/}(旧记录原状态未知)"; continue
-    fi
-    if has_rec "xsof:default:$_c" && has_rec "xsof:enabled:$_c"; then
-      _fail=$((_fail+1)); _failed_list="$_failed_list ${_c##*/}(原状态记录冲突)"; continue
-    fi
+    _xo_state=$1; shift
+    case "$_xo_state" in absent|disabled) _skip=$((_skip+1)); continue ;; esac
     if [ "${REAPPLY:-0}" = 1 ]; then
       has_rec "xsof:default:$_c" && _orig=default || { has_rec "xsof:enabled:$_c" && _orig=enabled || {
         continue
@@ -246,8 +385,7 @@ xsof_off() {
     else
       if has_rec "xsof:default:$_c"; then _orig=default
       elif has_rec "xsof:enabled:$_c"; then _orig=enabled
-      else _orig=$(_xsof_original "$_c"); fi
-      [ "$_orig" = disabled ] && { _skip=$((_skip+1)); continue; }
+      else _orig=$_xo_state; fi
     fi
     if ! rec "xsof:$_orig:$_c"; then
       _fail=$((_fail+1)); _failed_list="$_failed_list ${_c##*/}(无法记录原状态)"; continue
@@ -264,7 +402,7 @@ xsof_off() {
       _fail=$((_fail+1)); _failed_list="$_failed_list ${_c##*/}"
     fi
   done
-  echo "xsof: 禁用 $_ok 个，跳过 $_skip 个（本机无此组件），失败 $_fail 个${_failed_list:+：$_failed_list}"
+  echo "xsof: 禁用 $_ok 个，跳过 $_skip 个（不存在或已停用），失败 $_fail 个${_failed_list:+：$_failed_list}"
   # 供 xsof-off 分支判断：有失败就不清行为库（清了也白清，组件还在跑）
   XSOF_FAILED=$_fail
   XSOF_FAILED_LIST=$_failed_list
@@ -353,6 +491,11 @@ analytics_on() {
 }
 
 case "$1" in
+  off|on|miui-off|miui-on|analytics-off|analytics-on|xsof-off|xsof-on|xsof-purge|reapply)
+    system_lock || exit 1 ;;
+esac
+
+case "$1" in
   status)
     if is_miui; then echo miui=1; else echo miui=0; fi
     echo miui_version=$(getprop ro.miui.ui.version.name 2>/dev/null || echo '-')
@@ -370,7 +513,7 @@ case "$1" in
     _sat=$((_sat+1)); [ "$_p" = OFF ] && _sa=$((_sa+1))
     _sat=$((_sat+1)); [ "$_t" = false ] && _sa=$((_sa+1))
     # 传纯类名（去掉包名前缀），dumpsys 里只有类名；以前传全串导致永远匹配不到 → 误判「本机没有」
-    _tc=$(_comp_state "$(dumpsys package com.android.thememanager 2>/dev/null)" "${THEME_AD#*/}")
+    _tc=$(_comp_state "$(dumpsys package com.android.thememanager 2>/dev/null)" "${THEME_AD#*/}" com.android.thememanager)
     if [ "$_tc" != absent ]; then _sat=$((_sat+1)); [ "$_tc" = disabled ] && _sa=$((_sa+1)); fi
     # 统计组件也是这一组的一项：计入总数，UI 的 N/N 才和列出的项数对得上
     _ana=absent
@@ -409,13 +552,13 @@ case "$1" in
   miui-on)  miui_on ;;
   analytics-off) analytics_off ;;
   xsof-off)
-    # 界面的确认框写明「会禁用 5 个组件并清空本地行为库」。
-    # 但有组件禁用失败时不清库：清掉记录也没用（组件还在跑还会重建），
-    # 而且是不可逆的数据删除，等用户重试成功再说。
+    # 行为库是不可逆的用户数据，组件操作不再附带清理；单独入口需用户确认。
     XSOF_FAILED=0
+    XSOF_LEGACY=0
     XSOF_NO_PACKAGE=0
     if xsof_off; then
-      if [ "$XSOF_NO_PACKAGE" = 1 ]; then echo "skip_purge=1"; else xsof_purge; fi
+      echo 'skip_purge=1'
+      echo '未清空行为库；如需清理，请使用单独的清理入口并确认风险。'
     else
       echo "有组件禁用失败（${XSOF_FAILED_LIST# }），已跳过清空行为库"
       echo "skip_purge=1"

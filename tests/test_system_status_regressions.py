@@ -37,13 +37,54 @@ class SystemStatusRegressions(unittest.TestCase):
     def test_user_zero_cannot_be_overwritten(self):
         for zero, other in [('disabled', 'enabled'), ('enabled', 'disabled')]:
             with self.subTest(zero=zero):
-                self.dump.write_text(f'  Package [{COMP}]\n  User 0: installed=true\n    {zero}Components:\n      {COMP}\n  User 10: installed=true\n    {other}Components:\n      {COMP}\n')
+                self.dump.write_text(f'Packages:\n  Package [com.miui.securitycenter] (abc):\n    User 0: installed=true enabled=0\n      {zero}Components:\n        {COMP}\n    User 10: installed=true enabled=0\n      {other}Components:\n        {COMP}\nQueries:\n  User 0: other\n  User 0: other\n')
                 result = self.run_system('xsof-one', 'pkg/' + COMP)
                 self.assertEqual(result.stdout.strip(), zero)
 
     def test_unknown_without_user_zero(self):
         self.dump.write_text(f'Package [{COMP}]\n User 10: installed=true\n disabledComponents:\n  {COMP}\n')
         self.assertEqual(self.run_system('xsof-one', 'pkg/' + COMP).stdout.strip(), 'unknown')
+
+    def test_realistic_scope_and_incomplete_or_conflicting_output(self):
+        header = 'Packages:\n  Package [com.miui.securitycenter] (abc):\n    User 0: installed=true enabled=0\n'
+        entry = f'      disabledComponents:\n        {COMP} (lastDisabledCaller=shell)\n'
+        end = f'Queries:\n  User 0: x\n    enabledComponents:\n      {COMP}\n  User 0: y\n'
+        cases = [
+            (header + entry + end, 'disabled'),
+            (header + entry, 'unknown'),
+            (header + entry + header.split('Packages:\n', 1)[1] + entry + end, 'unknown'),
+            (header + entry + f'      enabledComponents:\n        {COMP}\n' + end, 'unknown'),
+            (header + entry.replace('shell)', 'com.android.system_1)') + end, 'disabled'),
+            (header + entry.replace('shell)', 'bad-value)') + end, 'unknown'),
+            (header.replace(' enabled=0', '') + entry + end, 'unknown'),
+            (header.replace('installed=true', 'installed=false') + entry + end, 'unknown'),
+            (header.replace('enabled=0', 'enabled=2') + entry + end, 'unknown'),
+            (header + f'    User 10: installed=true enabled=0\n      disabledComponents:\n        {COMP}\n' + end, 'unknown'),
+        ]
+        for dump, expected in cases:
+            with self.subTest(expected=expected, dump=dump):
+                self.dump.write_text(dump)
+                self.assertEqual(self.run_system('xsof-one', 'pkg/' + COMP).stdout.strip(), expected)
+
+    def test_large_dump_is_not_passed_as_external_command_argument(self):
+        self.dump.write_text('Resolver:\n' + ('x' * 220000) + '\nPackages:\n'
+                             '  Package [com.miui.securitycenter] (abc):\n'
+                             '    User 0: installed=true enabled=0\n'
+                             f'      disabledComponents:\n        {COMP} (lastDisabledCaller=shell)\n'
+                             'Queries:\n  User 0: unrelated\n  User 0: unrelated\n')
+        self.assertEqual(self.run_system('xsof-one', 'pkg/' + COMP).stdout.strip(), 'disabled')
+        self.assertNotIn('printf \'%s\\n\' "$_DP"', SCRIPT.read_text())
+
+    def test_failed_package_dump_does_not_clear_database(self):
+        self.db.write_text('keep')
+        for body in ['exit 1', 'cat "$FAKE_DUMP"; exit 1']:
+            with self.subTest(body=body):
+                self.dump.write_text('User 0: partial\n')
+                self.fake('dumpsys', body)
+                result = self.run_system('xsof-off')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('无法安全确认', result.stdout)
+                self.assertEqual(self.db.read_text(), 'keep')
 
     def test_purge_checks_exit_and_all_residuals(self):
         for body in ['exit 1', 'exit 0', 'rm.real -f "$2"; exit 0']:
