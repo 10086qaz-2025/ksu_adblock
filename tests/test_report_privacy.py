@@ -26,6 +26,8 @@ class ReportPrivacyTest(unittest.TestCase):
                 "'custom_1|1|secret-name|42|" + secret + "'\n"
             )
             (data / "update.log").write_text("✗ " + secret + "\n")
+            (data / "update-ui-1.log").write_text("mount-failed " + secret + "\nUPDATE_EXIT=1\n")
+            (data / "rebuild.log").write_text("autoheal: failed (mount) " + secret + "\n")
             (data / "guard.log").write_text(secret + "\n")
             (data / "custom_sources.txt").write_text("secret-name|" + secret + "\n")
             (data / "sources.conf").write_text("custom_1|1|secret-name|" + secret + "\n")
@@ -51,6 +53,8 @@ class ReportPrivacyTest(unittest.TestCase):
             self.assertIn("后台启动提交失败次数|末次时间 = 1|12-01 01:02:03", report)
             self.assertIn("规则自愈提交失败次数|末次时间 = 1|12-02 02:03:04", report)
             self.assertIn("规则自愈状态未知次数|末次时间 = 1|12-03 03:04:05", report)
+            self.assertIn("退出码=1 完成标记=无 挂载失败标记=有", report)
+            self.assertIn("后台重建挂载失败标记行数 = 1", report)
             self.assertIn("应有规则 = 未知", report)
             self.assertIn("hosts.full 与系统 hosts 内容比较 = 未知", report)
             self.assertRegex(report, r"本进程精确挂载点数（system/etc\|hosts） = (未知|\d+\|\d+)")

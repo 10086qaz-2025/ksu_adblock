@@ -441,7 +441,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 .ruleitem .sw{width:44px;height:26px}
 .ruleitem .sw i::before{width:20px;height:20px}
 .ruleitem .sw input:checked+i::before{transform:translateX(18px)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.139 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.140 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -535,8 +535,9 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
   </div>
   <div class="btns"><button id="bShare">生成并分享</button><button class="sec" id="bReport">只生成文件</button></div>
   <div class="mut" id="reportPath" style="margin-top:6px"></div>
-  <div class="row"><span>本次页面操作记录（默认关闭）</span><label class="sw"><input type="checkbox" id="tOpRecord"><i></i></label></div>
-  <div class="mut">记录自检、更新、修复的结果，以及拦截和自动更新开关、立即生效、重新生成、恢复规则、暂停、规则组合、统计重置、下载线路测试、扫描与批量学习、本地路径锁定和反馈生成按钮的点击意图。点击不等于执行成功，取消或失败也可能已记录点击；其他操作不记录。每条仅含时间和固定文案，最多 50 条。不记录输入、包名、域名、网址或原始输出；不会自动加入反馈或上传。仅保存在当前页面内存，关闭或重载页面即丢失。关闭开关不清空已有记录；可手动选择复制。</div>
+  <div class="row"><span>最近操作记录（需同意开启）</span><label class="sw"><input type="checkbox" id="tOpRecord" disabled><i></i></label></div>
+  <div class="mut" id="opRecordStatus">日志正在初始化</div>
+  <div class="mut">首次使用需选择是否开启，选择前不记录；初始化完成前的事件可能丢失。仅记录部分固定功能按钮、开关及提示，最多 200 条，保存在本机。点击不等于执行成功。动态提示隐藏，不能还原所有提示；不记录输入、页面日志框或原始输出。其他页面更改开关后请刷新本页。开启时生成反馈会附带这些固定记录；关闭不会清空已有记录，也不会附带。可手动查看复制或确认清空，分享前请检查。</div>
   <div class="btns"><button class="sec" data-nc="1" id="bOpShow">展示记录</button><button class="sec" data-nc="1" id="bOpClear">清空记录</button></div>
   <textarea id="opRecords" readonly hidden aria-label="本次页面操作记录" style="width:100%;min-height:100px"></textarea>
   <details class="note"><summary>ⓘ 报告里有什么</summary><div class="mut">
@@ -775,6 +776,9 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 </nav>
 <div id="busybar">处理中，请稍等…</div>
 <div id="toast"></div>
+<div id="opConsent" hidden role="dialog" aria-modal="true" aria-labelledby="opConsentTitle" style="position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;padding:20px">
+  <div class="card"><h2 id="opConsentTitle">开启最近操作记录？</h2><div class="mut">开启后，仅将部分固定按钮操作和已审核的固定提示保存在本机，最多 200 条；动态提示隐藏，不能还原全部内容。生成反馈时会附带记录，请分享前检查。关闭不清空已有记录，可随时在反馈区更改或清空。选择前不会记录。</div><div class="btns"><button id="opConsentYes">同意开启</button><button class="sec" id="opConsentNo">暂不开启</button></div></div>
+</div>
 <div id="modal" role="dialog" aria-modal="true"><div class="box"><div id="mmsg" style="margin-bottom:6px"></div>
   <div class="btns"><button class="sec" id="mcancel" style="display:none">取消</button><button class="sec" id="mno">取消</button><button id="mok">确定</button></div></div></div>
 
@@ -949,6 +953,7 @@ function toast(m,kind){
   __toastSeq++;
   const t=$('#toast');
   t.textContent=m;
+  try{if(window.__recordToast)window.__recordToast(m,kind)}catch(e){}
   t.className='show'+(kind?' '+kind:'');
   clearTimeout(toast.h);
   // 停留时间按文字长度给，长提示（比如失败原因）能看到
@@ -1469,36 +1474,99 @@ function updateResultMessage(result,output){
   if(output.includes('拦截仍处于临时暂停'))return ['规则已更新，但当前暂停；恢复后请核查规则是否生效','warn'];
   return ['规则更新完成，请核查挂载与实际状态','ok'];
 }
-// 本页面内存专用：只接受静态枚举，不接收任何命令输出或用户输入。
+// 只持久化固定枚举。未知提示绝不进入存储，包括异常消息和用户输入。
 const opRecord=(()=>{
-  let enabled=false,epoch=0,rows=[];
-  const features=Object.freeze({verify:'自检',update:'更新',repair:'修复',tEn:'拦截开关',tAuto:'自动更新开关',bMount:'立即生效',bReb:'重新生成',bRoll:'恢复上次规则',bSuspend:'暂停设置',pLite:'轻量规则组合',pBal:'均衡规则组合',pStrong:'强力规则组合',pBrand:'系统广告规则',pDef:'恢复默认规则组合',bStReset:'重置统计',bProbe:'测试下载线路',sMon:'保存并扫描',bScan:'重新扫描',bBulkS:'批量拦截高置信',bBulkAll:'批量拦截全部',bUnAll:'撤销全部学习',bUndo:'撤销上一步学习',plOn:'开启本地路径锁定',plOff:'关闭本地路径锁定',plExSave:'保存路径排除名单',bShare:'生成并分享反馈',bReport:'生成反馈文件'});
+  let enabled=false,epoch=null,db=null,available=false,changing=false,promptToken=null,queue=Promise.resolve();
+  const features=Object.freeze({verify:'自检',update:'更新',repair:'修复',tEn:'拦截开关',tAuto:'自动更新开关',bMount:'立即生效',bReb:'重新生成',bRoll:'恢复上次规则',bSuspend:'暂停设置',pLite:'轻量规则组合',pBal:'均衡规则组合',pStrong:'强力规则组合',pBrand:'系统广告规则',pDef:'恢复默认规则组合',bStReset:'重置统计',bProbe:'测试下载线路',sMon:'保存并扫描',bScan:'重新扫描',bBulkS:'批量拦截高置信',bBulkAll:'批量拦截全部',bUnAll:'撤销全部学习',bUndo:'撤销上一步学习',plOn:'开启本地路径锁定',plOff:'关闭本地路径锁定',plExSave:'保存路径排除名单',bShare:'生成并分享反馈',bReport:'生成反馈文件',srcToggle:'展开规则源',srcSync:'同步规则源',sourceChange:'规则源开关',appChoice:'应用列表选择',cAdd:'添加自定义源',tAutoLearn:'自动学习开关',skipToggle:'开屏跳过开关',apkInstall:'安装开屏组件',apkUninstall:'卸载开屏组件',sSkip:'保存开屏应用',sEnable:'开启缓存锁定',sDisable:'关闭缓存锁定',sApply:'立即锁定缓存',sDisc:'扫描缓存候选',sApps:'保存排除应用',fwOn:'开启防火墙',fwOff:'关闭防火墙',sWl:'保存白名单',sBl:'保存黑名单',bImp:'导入规则集',srcSwitch:'切换规则来源',bPwReset:'重置省电设置'});
   const levels=Object.freeze({confirmed:'命令结果已确认',attention:'已返回但需关注',unknown:'未确认',intent:'点击意图（非执行结果）'});
+  const toastTemplates=Object.freeze({completed:'已完成',cancelled:'已取消',operation_failed:'操作失败',generated:'已生成',report_generated:'反馈报告已生成',report_failed:'报告生成失败',verify_incomplete:'自检未完成，请检查输出',verify_warning:'自检完成，有警告项',rules_generated:'规则已生成，请核查挂载及实际状态',settings_saved:'设置已保存，等待后台读取',dynamic_hidden:'动态提示已隐藏',dynamic_hidden_ok:'动态提示已隐藏（普通）',dynamic_hidden_warn:'动态提示已隐藏（警告）',dynamic_hidden_bad:'动态提示已隐藏（错误）',dynamic_hidden_other:'动态提示已隐藏（其他）',
+    mount_unfinished:'挂载未完成，请核查挂载归属',mount_unknown:'挂载结果未知，请核查',blocking_unknown:'拦截状态未知，未执行挂载',blocking_disabled:'拦截开关未开启；未执行挂载',
+    update_unknown:'更新结果未知，请查看日志；任务可能仍在运行',update_unfinished:'更新未完成；规则可能已部分改变，请查看日志',update_incomplete:'更新结果不完整，请查看日志并检查当前状态',update_partial_download:'部分规则源下载失败，可能保留了旧规则；请查看日志',update_busy:'已有更新任务或更新锁，请检查后再操作',update_exception:'更新结果未知，任务可能仍在运行或已部分改变；请查看日志和状态',
+    source_sync_failed:'同步失败，请重试',source_stale:'规则源状态已过期，请先同步',app_list_stale:'应用列表未同步或已过期，请先同步',
+    suspend_unknown:'暂停状态未知，未执行操作',suspend_unfinished:'暂停未完成，标记可能已更改；请核查挂载和跳过组件状态',suspend_mount_failed:'已记录暂停，但挂载没能卸掉，拦截仍在生效',
+    component_sync_failed:'组件已安装，但规则同步失败，请稍后重试',component_icon_unknown:'组件已安装，桌面图标隐藏未确认',component_signature_incompatible:'签名不一致，旧组件已保留；处理前请备份并确认卸载会清除数据和授权',firewall_enable_protected:'保护模式：规则归属未知，暂不自动启用',firewall_disable_protected:'保护模式：原规则和备份保留，请人工核查',firewall_backend_missing:'本机没有可用的防火墙后端（iptables / nft 都不行）',
+    verify_problem:'自检发现需要处理的问题，见下方输出',verify_needs_check:'自检完成；未实测项目仍需核查',
+    prefix_operation_failed:'操作失败（详情已隐藏）',prefix_install_failed:'安装失败（详情已隐藏）',prefix_switch_failed:'切换失败（详情已隐藏）',
+    prefix_restore_failed:'恢复失败（详情已隐藏）',prefix_save_failed:'保存失败（详情已隐藏）',prefix_enable_failed:'开启失败（详情已隐藏）',
+    prefix_disable_failed:'关闭或恢复失败（详情已隐藏）',prefix_xsof_failed:'XSOF 操作失败（详情已隐藏）',prefix_partial_settings:'部分设置失败（详情已隐藏）',
+    prefix_clean_unknown:'清理未确认（详情已隐藏）',prefix_unlock_failed:'部分路径解锁失败（详情已隐藏）',prefix_brand_pending:'品牌源已保存但规则未确认生效（详情已隐藏）'});
+  const own=(o,k)=>Object.hasOwnProperty.call(o,k);
+  function validRow(r){if(!r||typeof r.time!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(r.time)||typeof r.text!=='string')return false;
+    if(r.type==='TOAST')return own(toastTemplates,r.text);
+    if(r.type!=='ACTION')return false;const parts=r.text.split(':');return parts.length===2&&own(features,parts[0])&&own(levels,parts[1])}
+  function status(){const s=document.getElementById('opRecordStatus'),t=document.getElementById('tOpRecord');if(s)s.textContent=available?(changing?'日志设置中':enabled?'日志已开启':'日志已关闭'):'日志不可用';if(t){t.disabled=!available||changing;t.checked=available&&enabled}}
+  function fail(){available=false;enabled=false;epoch=null;status()}
+  function serial(fn){const p=queue.then(fn);queue=p.catch(()=>{});return p}
+  function transact(fn){return new Promise((resolve,reject)=>{let tx,result,settled=false;
+    const done=(error)=>{if(settled)return;settled=true;clearTimeout(timer);if(error)reject(error);else resolve(result)};
+    const timer=setTimeout(()=>{try{if(tx)tx.abort()}catch(_){}done(Error('storage timeout'))},3000);
+    try{tx=db.transaction('state','readwrite');const store=tx.objectStore('state'),get=store.get('main');
+      get.onsuccess=()=>{try{let state=get.result===undefined?{enabled:false,consent:'undecided',generation:0,rows:[]}:get.result;
+        if(!state||!['undecided','prompted','decided'].includes(state.consent)||typeof state.enabled!=='boolean'||(state.enabled&&state.consent!=='decided')||!Number.isSafeInteger(state.generation)||state.generation<0||!Array.isArray(state.rows)||state.rows.length>200||!state.rows.every(validRow))throw Error('invalid state');
+        if(settled)return;result=fn(state);store.put(state,'main')}catch(e){try{tx.abort()}catch(_){};done(e)}};
+      tx.oncomplete=()=>done();tx.onabort=tx.onerror=()=>done(new Error('storage unavailable'));
+    }catch(e){done(e)}
+  })}
+  function work(fn){return serial(async()=>{if(!available)throw Error('storage unavailable');try{return await transact(fn)}catch(e){fail();throw e}})}
+  function append(token,type,text){if(token===null||token!==epoch||!enabled||!available)return;
+    const row={time:new Date().toISOString(),type,text};
+    work(s=>{if(s.enabled&&s.generation===token){s.rows.push(row);if(s.rows.length>200)s.rows.splice(0,s.rows.length-200)}return {enabled:s.enabled,generation:s.generation}})
+      .then(v=>{if(epoch===token&&v.generation!==token){enabled=v.enabled;epoch=v.generation;status()}}).catch(()=>{});
+  }
+  function format(rows){return rows.map(r=>r.time+'\t'+r.type+'\t'+r.text).join('\n')}
+  function display(rows){return rows.map(r=>{if(r.type==='TOAST')return r.time+'  '+(toastTemplates[r.text]||'动态提示已隐藏');const [f,l]=r.text.split(':');return r.time+'  '+(features[f]||'未知操作')+'  '+(levels[l]||'未知结果')}).join('\n')||'暂无记录'}
+  const init=serial(()=>new Promise((resolve,reject)=>{let settled=false;
+    const done=(error)=>{if(settled)return;settled=true;clearTimeout(timer);if(error){if(db)db.close();reject(error)}else resolve()};
+    const timer=setTimeout(()=>done(Error('open timeout')),4000);
+    try{
+    if(!window.indexedDB)throw Error('unsupported');const req=window.indexedDB.open('netclean-ksu-adblock-ui-log-v1',1);
+    req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('state'))req.result.createObjectStore('state')};
+    req.onerror=()=>done(Error('open failed'));req.onblocked=()=>done(Error('open blocked'));
+    req.onsuccess=()=>{if(settled){req.result.close();return}db=req.result;db.onversionchange=()=>{db.close();fail()};transact(s=>{const claim=s.consent==='undecided';if(claim)s.consent='prompted';return {enabled:s.enabled,generation:s.generation,claim}}).then(v=>{if(settled)return;available=true;enabled=v.enabled;epoch=v.generation;if(v.claim)promptToken=v.generation;status();done()},done)};
+  }catch(e){done(e)}})).catch(()=>fail());
   return {
-    setEnabled(on){enabled=on===true;epoch++},
-    begin(){return enabled?epoch:null},
+    async setEnabled(on){if(changing)return false;changing=true;enabled=false;epoch=null;status();try{const v=await work(s=>{s.enabled=on===true;s.consent='decided';s.generation++;return {enabled:s.enabled,generation:s.generation}});enabled=v.enabled;epoch=v.generation;return true}catch(e){return false}finally{changing=false;status()}},
+    async takeConsentPrompt(){await init;const token=promptToken;promptToken=null;return token},
+    async decideConsent(token,on){try{const v=await work(s=>{if(s.consent==='prompted'&&s.generation===token){s.consent='decided';s.enabled=on===true;s.generation++}return {enabled:s.enabled,generation:s.generation}});enabled=v.enabled;epoch=v.generation;status();return true}catch(e){return false}},
+    begin(){return available&&enabled?epoch:null},
     finish(token,feature,level){try{
-      if(token===null||token!==epoch||!enabled||!Object.hasOwnProperty.call(features,feature)||!Object.hasOwnProperty.call(levels,level))return;
-      rows.push({time:new Date().toISOString(),feature,level});if(rows.length>50)rows.shift();
+      if(!Object.hasOwnProperty.call(features,feature)||!Object.hasOwnProperty.call(levels,level))return;
+      append(token,'ACTION',feature+':'+level);
     }catch(e){}},
+    toast(message,kind){let id='dynamic_hidden_'+(['ok','warn','bad'].includes(kind)?kind:'other');for(const key of Object.keys(toastTemplates))if(!key.startsWith('dynamic_hidden')&&!key.startsWith('prefix_')&&toastTemplates[key]===message){id=key;break}
+      if(id.startsWith('dynamic_hidden')&&typeof message==='string'){const prefixes=[['操作失败：','prefix_operation_failed'],['安装失败：','prefix_install_failed'],['切换失败：','prefix_switch_failed'],['恢复失败：','prefix_restore_failed'],['保存失败：','prefix_save_failed'],['开启失败：','prefix_enable_failed'],['关闭/恢复失败：','prefix_disable_failed'],['XSOF 操作失败：','prefix_xsof_failed'],['部分设置失败：','prefix_partial_settings'],['清理未确认：','prefix_clean_unknown'],['部分路径解锁失败，记录已保留：','prefix_unlock_failed'],['品牌源开关已保存，但规则未确认生效：','prefix_brand_pending']];for(const [prefix,key] of prefixes)if(message.startsWith(prefix)){id=key;break}}
+      append(this.begin(),'TOAST',id)},
     attach(doc){try{
       const nodes=new Map();
-      for(const id of ['tEn','tAuto','bMount','bReb','bRoll','bSuspend','pLite','pBal','pStrong','pBrand','pDef','bStReset','bProbe','sMon','bScan','bBulkS','bBulkAll','bUnAll','bUndo','plOn','plOff','plExSave','bShare','bReport']){
+      for(const id of ['tEn','tAuto','bMount','bReb','bRoll','bSuspend','pLite','pBal','pStrong','pBrand','pDef','bStReset','bProbe','sMon','bScan','bBulkS','bBulkAll','bUnAll','bUndo','plOn','plOff','plExSave','bShare','bReport','srcToggle','srcSync','cAdd','tAutoLearn','skipToggle','apkInstall','apkUninstall','sSkip','sEnable','sDisable','sApply','sDisc','sApps','fwOn','fwOff','sWl','sBl','bImp','srcSwitch','bPwReset']){
         const node=doc.getElementById(id);if(node)nodes.set(node,id);
       }
       doc.addEventListener('click',e=>{try{
         if(!e.isTrusted||!e.target||typeof e.target.closest!=='function')return;
         const id=nodes.get(e.target.closest('button,input'));if(id)this.finish(this.begin(),id,'intent');
       }catch(err){}},true);
+      const source=doc.getElementById('src');
+      doc.addEventListener('change',e=>{try{
+        const target=e.target;if(!e.isTrusted||!target||typeof target.matches!=='function')return;
+        if(source&&source.contains(target)&&target.matches('input[type="checkbox"][data-id]'))this.finish(this.begin(),'sourceChange','intent');
+        else if(target.matches('.apps input[type="checkbox"][data-p]'))this.finish(this.begin(),'appChoice','intent');
+      }catch(err){}},true);
     }catch(e){}},
-    clear(){epoch++;rows=[]},
-    text(){return rows.map(r=>r.time+'  '+features[r.feature]+'  '+levels[r.level]).join('\n')||'暂无记录'}
+    async clear(){epoch=null;try{const v=await work(s=>{s.generation++;s.rows=[];return {enabled:s.enabled,generation:s.generation}});enabled=v.enabled;epoch=v.generation;status();return true}catch(e){return false}},
+    async text(){await init;try{return await work(s=>display(s.rows))}catch(e){return '日志不可用'}},
+    async export(){await init;const token=epoch;try{const v=await work(s=>({enabled:s.enabled,consent:s.consent,generation:s.generation,text:s.enabled?format(s.rows):''}));if(epoch===token&&!changing){enabled=v.enabled;epoch=v.generation;status()}return {available:true,enabled:v.enabled,consent:v.consent,text:v.text}}catch(e){return {available:false,enabled:null,consent:null,text:''}}}
   };
 })();
-$('#tOpRecord').onchange=e=>opRecord.setEnabled(e.currentTarget.checked);
+$('#tOpRecord').onchange=async e=>{if(!await opRecord.setEnabled(e.currentTarget.checked))toast('操作记录设置未保存，请检查存储权限','warn')};
 opRecord.attach(document);
-$('#bOpShow').onclick=()=>{const box=$('#opRecords');box.hidden=false;box.value=opRecord.text()};
-$('#bOpClear').onclick=async()=>{if(!await ask('清空本页面的操作记录？'))return;opRecord.clear();const box=$('#opRecords');box.value=opRecord.text()};
+window.__recordToast=(message,kind)=>opRecord.toast(message,kind);
+window.exportOperationLog=()=>opRecord.export();
+opRecord.takeConsentPrompt().then(token=>{if(token===null)return;const box=$('#opConsent');box.hidden=false;box.style.display='flex';
+  const choose=async on=>{box.hidden=true;box.style.display='none';$('#opConsentYes').onclick=$('#opConsentNo').onclick=null;if(!await opRecord.decideConsent(token,on))toast('操作记录设置未保存，请检查存储权限','warn')};
+  $('#opConsentYes').onclick=()=>choose(true);$('#opConsentNo').onclick=()=>choose(false);
+}).catch(()=>{});
+$('#bOpShow').onclick=async()=>{const box=$('#opRecords');box.hidden=false;box.value=await opRecord.text()};
+$('#bOpClear').onclick=async()=>{if(!await ask('清空本机操作记录？'))return;const ok=await opRecord.clear();const box=$('#opRecords');box.hidden=false;box.value=ok?'暂无记录':'日志不可用，清空未确认'};
 async function runUpdate(btn,selectedMode){
   // 更新要让用户选全量/快速，这一步在 busy 之外（选完才进入处理中）
   const mode=selectedMode===undefined?await chooseUpdateMode():selectedMode;
@@ -1509,6 +1577,7 @@ async function runUpdate(btn,selectedMode){
   const target=btn||$('#bUpd');
   const doWork=async()=>{
   const recordToken=opRecord.begin();
+  opRecord.finish(recordToken,'update','intent');
   setPillText('正在下载规则…');
   const log=$('#log');log.hidden=false;
   log.textContent=mode==='quick'
@@ -1872,7 +1941,19 @@ $('#bSuspend').onclick=e=>busy(e.currentTarget,async()=>{
 async function genReport(share){
   const ph=$('#reportPath');
   if(ph)ph.textContent=share?'正在生成报告并调起分享…':'正在生成报告…';
-  let result;try{result=await execR(`sh ${MOD}/scripts/report.sh ${share?'share':''}`,150000)}catch(e){if(ph)ph.textContent='报告结果未知，请先检查下载目录；不要重复操作。';toast('报告结果未知','warn');return}
+  let diagState='unavailable',diagEncoded='';
+  try{
+    if(typeof window.exportOperationLog==='function'){
+      let timer;const timeout=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500)});
+      const info=await Promise.race([window.exportOperationLog(),timeout]);clearTimeout(timer);
+      if(info&&info.available===true&&info.enabled===false)diagState=info.consent==='decided'?'disabled':'not_decided';
+      else if(info&&info.available===true&&info.enabled===true&&typeof info.text==='string'){
+        const encoded=b64(info.text);
+        if(encoded.length<=32768&&/^[A-Za-z0-9+/=]*$/.test(encoded)){diagState='available';diagEncoded=encoded}
+      }
+    }
+  }catch(e){}
+  let result;try{result=await execR(`UI_DIAG_STATE=${diagState} UI_DIAG_B64='${diagEncoded}' sh ${MOD}/scripts/report.sh ${share?'share':''}`,150000)}catch(e){if(ph)ph.textContent='报告结果未知，请先检查下载目录；不要重复操作。';toast('报告结果未知','warn');return}
   if(result.code!==0){if(ph)ph.textContent='报告生成失败，未确认创建文件；请检查存储权限。';toast('报告生成失败','warn');return}
   const out=String(result.out||'').trim();
   const lines=out.split('\n');
@@ -1880,14 +1961,16 @@ async function genReport(share){
   const size=(out.match(/size=(\d+)KB/)||[])[1];
   const box=$('#reportPath');
   if(!path||path.indexOf('/')!==0){box.textContent='生成失败：'+(out||'没有输出');toast('报告生成失败','bad');return}
+  const diagNote=diagState==='available'?'':diagState==='disabled'?'操作记录已关闭，未附带':diagState==='not_decided'?'尚未同意开启操作记录，未附带':'操作记录不可用或读取超时，未附带';
   const shOk=/share=ok/.test(out), noAm=/share=no-am/.test(out), shFail=/share=fail/.test(out);
   if(share&&shOk){
-    box.innerHTML='报告已生成'+(size?'（'+size+'KB）':'')+'，已调起分享面板<br><span class="mut">选微信/酷安发出去即可</span>';
-    toast('已调起分享','ok');return;
+    box.innerHTML='报告已生成'+(size?'（'+size+'KB）':'')+'，已调起分享面板<br><span class="mut">选微信/酷安发出去即可</span>'+(diagNote?'<br><b>'+diagNote+'</b>':'');
+    toast(diagNote?'已调起分享；操作记录未附带':'已调起分享',diagNote?'warn':'ok');return;
   }
   box.innerHTML='已生成：<code>'+esc(path)+'</code>'+(size?'（'+size+'KB）':'')
-    +(share?(noAm||shFail?'<br><b>没能自动调起分享</b>：有的管理器 WebUI 不允许拉起应用，可先「只生成文件」再用文件管理器分享':''):'<br>用文件管理器打开 Download 目录即可分享');
-  toast(share?(shOk?'已调起分享':'已生成，但分享面板没打开'):'反馈报告已生成',share&&!shOk?'warn':'ok');
+    +(share?(noAm||shFail?'<br><b>没能自动调起分享</b>：有的管理器 WebUI 不允许拉起应用，可先「只生成文件」再用文件管理器分享':''):'<br>用文件管理器打开 Download 目录即可分享')
+    +(diagNote?'<br><b>'+diagNote+'</b>':'');
+  toast(diagNote?'报告已生成，操作记录未附带':share?(shOk?'已调起分享':'已生成，但分享面板没打开'):'反馈报告已生成',diagNote||share&&!shOk?'warn':'ok');
 }
 $('#bShare').onclick=e=>busy(e.currentTarget,()=>genReport(true));
 $('#bReport').onclick=e=>busy(e.currentTarget,()=>genReport(false));
@@ -1911,6 +1994,7 @@ $('#bReb').onclick=e=>busy(e.currentTarget,async()=>{
 $('#bRepair').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('一键修复会尝试检查挂载、规则副本、守护及系统开关；上次失败未下载的品牌源会重试下载。归属不明的挂载和锁不会自动清除。\n\n不会删除你的白名单/黑名单。继续？'))return;
   const recordToken=opRecord.begin();
+  opRecord.finish(recordToken,'repair','intent');
   const result=$('#repairResult');result.hidden=false;result.textContent='正在执行修复，请稍候…';
   await paint();
   let rr;try{rr=await execR(`${SH} repair 2>&1`,180000)}catch(e){opRecord.finish(recordToken,'repair','unknown');result.textContent='修复结果未知：'+((e&&e.message)||e)+'。操作可能仍在执行或已部分改变，请先自检，勿重复操作。';toast('修复结果未知，请查看按钮下方','warn');return}
@@ -1930,6 +2014,7 @@ $('#bRepair').onclick=e=>busy(e.currentTarget,async()=>{
 });
 $('#bVerify').onclick=e=>busy(e.currentTarget,async()=>{
   const recordToken=opRecord.begin();
+  opRecord.finish(recordToken,'verify','intent');
   // 与「下载最新规则」共用同一个日志框，避免两段输出叠在一起
   const box=$('#log');
   box.hidden=false;box.textContent='正在自检…';

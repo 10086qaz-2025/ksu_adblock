@@ -62,6 +62,83 @@ _guard_summary() {
   ' "$DATA/guard.log" 2>/dev/null) || _summary=未知
   case "$_summary" in *[!0-9'|'\ :无-]*|'') echo 未知 ;; *) echo "$_summary" ;; esac
 }
+# 界面只传固定事件编码。二次白名单映射后输出，不接受任意提示原文。
+_ui_diagnostic() {
+  case "${UI_DIAG_STATE:-unavailable}" in
+    disabled) echo '  用户已关闭操作记录'; return ;;
+    not_decided) echo '  尚未选择是否开启，未记录'; return ;;
+    unavailable) echo '  操作记录不可用或未提供'; return ;;
+    available) ;;
+    *) echo '  操作记录状态无效'; return ;;
+  esac
+  _encoded=${UI_DIAG_B64:-}
+  if [ -z "$_encoded" ]; then echo '  已开启，暂无记录'; return; fi
+  case "$_encoded" in *[!A-Za-z0-9+/=]*) echo '  操作记录格式无效'; return ;; esac
+  if [ "${#_encoded}" -gt 32768 ]; then echo '  操作记录过大，未附带'; return; fi
+  _decoded=$(printf '%s' "$_encoded" | base64 -d 2>/dev/null) || { echo '  操作记录解码失败'; return; }
+  _safe=$(printf '%s\n' "$_decoded" | awk -F '\t' '
+    BEGIN {
+      feature["verify"]="自检"; feature["update"]="更新"; feature["repair"]="修复";
+      feature["tEn"]="拦截开关"; feature["tAuto"]="自动更新"; feature["bMount"]="立即生效";
+      feature["bReb"]="重新生成"; feature["bRoll"]="恢复上次规则"; feature["bSuspend"]="暂停设置";
+      feature["pLite"]="轻量规则"; feature["pBal"]="均衡规则"; feature["pStrong"]="强力规则";
+      feature["pBrand"]="系统广告规则"; feature["pDef"]="恢复默认规则"; feature["bStReset"]="重置统计";
+      feature["bProbe"]="测试下载线路"; feature["sMon"]="保存并扫描"; feature["bScan"]="重新扫描";
+      feature["bBulkS"]="批量拦截高置信"; feature["bBulkAll"]="批量拦截全部"; feature["bUnAll"]="撤销全部学习";
+      feature["bUndo"]="撤销上一步学习"; feature["plOn"]="开启路径锁定"; feature["plOff"]="关闭路径锁定";
+      feature["plExSave"]="保存路径排除名单"; feature["bShare"]="生成并分享反馈"; feature["bReport"]="生成反馈文件";
+      feature["srcToggle"]="展开规则源"; feature["srcSync"]="同步规则源"; feature["cAdd"]="添加自定义源";
+      feature["sourceChange"]="规则源开关"; feature["appChoice"]="应用列表选择";
+      feature["tAutoLearn"]="自动学习开关"; feature["skipToggle"]="开屏跳过开关";
+      feature["apkInstall"]="安装开屏组件"; feature["apkUninstall"]="卸载开屏组件"; feature["sSkip"]="保存开屏应用";
+      feature["sEnable"]="开启缓存锁定"; feature["sDisable"]="关闭缓存锁定"; feature["sApply"]="立即锁定缓存";
+      feature["sDisc"]="扫描缓存候选"; feature["sApps"]="保存排除应用"; feature["fwOn"]="开启防火墙";
+      feature["fwOff"]="关闭防火墙"; feature["sWl"]="保存白名单"; feature["sBl"]="保存黑名单";
+      feature["bImp"]="导入规则集"; feature["srcSwitch"]="切换规则来源"; feature["bPwReset"]="重置省电设置";
+      level["intent"]="点击意图，非执行结果"; level["confirmed"]="命令结果已确认";
+      level["attention"]="已返回但需关注"; level["unknown"]="结果未确认";
+      toast["completed"]="已完成"; toast["cancelled"]="已取消"; toast["operation_failed"]="操作失败";
+      toast["generated"]="已生成"; toast["report_generated"]="反馈报告已生成"; toast["report_failed"]="报告生成失败";
+      toast["verify_incomplete"]="自检未完成，请检查输出"; toast["verify_warning"]="自检完成，有警告项";
+      toast["rules_generated"]="规则已生成，请核查挂载及实际状态"; toast["settings_saved"]="设置已保存，等待后台读取";
+      toast["mount_unfinished"]="挂载未完成，请核查挂载归属"; toast["mount_unknown"]="挂载结果未知，请核查";
+      toast["blocking_unknown"]="拦截状态未知，未执行挂载"; toast["blocking_disabled"]="拦截开关未开启；未执行挂载";
+      toast["update_unknown"]="更新结果未知，请查看日志；任务可能仍在运行";
+      toast["update_unfinished"]="更新未完成；规则可能已部分改变，请查看日志";
+      toast["update_incomplete"]="更新结果不完整，请查看日志并检查当前状态";
+      toast["update_partial_download"]="部分规则源下载失败，可能保留了旧规则；请查看日志";
+      toast["update_busy"]="已有更新任务或更新锁，请检查后再操作";
+      toast["update_exception"]="更新结果未知，任务可能仍在运行或已部分改变；请查看日志和状态";
+      toast["source_sync_failed"]="同步失败，请重试"; toast["source_stale"]="规则源状态已过期，请先同步";
+      toast["app_list_stale"]="应用列表未同步或已过期，请先同步"; toast["suspend_unknown"]="暂停状态未知，未执行操作";
+      toast["suspend_unfinished"]="暂停未完成，标记可能已更改；请核查挂载和跳过组件状态";
+      toast["suspend_mount_failed"]="已记录暂停，但挂载没能卸掉，拦截仍在生效";
+      toast["component_sync_failed"]="组件已安装，但规则同步失败，请稍后重试";
+      toast["component_icon_unknown"]="组件已安装，桌面图标隐藏未确认";
+      toast["component_signature_incompatible"]="签名不一致，旧组件已保留；处理前请备份并确认卸载会清除数据和授权";
+      toast["firewall_enable_protected"]="保护模式：规则归属未知，暂不自动启用";
+      toast["firewall_disable_protected"]="保护模式：原规则和备份保留，请人工核查";
+      toast["firewall_backend_missing"]="本机没有可用的防火墙后端（iptables / nft 都不行）";
+      toast["verify_problem"]="自检发现需要处理的问题，见下方输出"; toast["verify_needs_check"]="自检完成；未实测项目仍需核查";
+      toast["prefix_operation_failed"]="操作失败（详情已隐藏）"; toast["prefix_install_failed"]="安装失败（详情已隐藏）";
+      toast["prefix_switch_failed"]="切换失败（详情已隐藏）"; toast["prefix_restore_failed"]="恢复失败（详情已隐藏）";
+      toast["prefix_save_failed"]="保存失败（详情已隐藏）"; toast["prefix_enable_failed"]="开启失败（详情已隐藏）";
+      toast["prefix_disable_failed"]="关闭或恢复失败（详情已隐藏）"; toast["prefix_xsof_failed"]="XSOF 操作失败（详情已隐藏）";
+      toast["prefix_partial_settings"]="部分设置失败（详情已隐藏）"; toast["prefix_clean_unknown"]="清理未确认（详情已隐藏）";
+      toast["prefix_unlock_failed"]="部分路径解锁失败（详情已隐藏）"; toast["prefix_brand_pending"]="品牌源已保存但规则未确认生效（详情已隐藏）";
+      toast["dynamic_hidden"]="动态提示已隐藏"; toast["dynamic_hidden_ok"]="动态提示已隐藏（普通）";
+      toast["dynamic_hidden_warn"]="动态提示已隐藏（警告）"; toast["dynamic_hidden_bad"]="动态提示已隐藏（错误）";
+      toast["dynamic_hidden_other"]="动态提示已隐藏（其他）";
+    }
+    NF!=3 || NR>200 || length($1)!=24 || $1 !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9][.][0-9][0-9][0-9]Z$/ {bad=1; next}
+    $2=="ACTION" {if(split($3,a,":")!=2 || !(a[1] in feature) || !(a[2] in level)){bad=1;next} print "  " $1 " " feature[a[1]] "：" level[a[2]]; next}
+    $2=="TOAST" {if(!($3 in toast)){bad=1;next} print "  " $1 " 提示：" toast[$3]; next}
+    {bad=1}
+    END {if(bad || NR==0) exit 1}
+  ') || { echo '  操作记录格式无效，未附带'; return; }
+  printf '%s\n' "$_safe"
+  echo '  仅覆盖已接入的操作和固定提示；动态内容已隐藏，时间为 UTC。'
+}
 # 与 adblock.sh brand 的判断顺序一致；属性读取失败时不猜测品牌。
 _report_brand() {
   _miui=$(getprop ro.miui.ui.version.name 2>/dev/null) || return 1
@@ -251,18 +328,50 @@ _report=$({
  echo "  未采集详细组件状态，以免包含应用信息。"
  echo "  系统修改登记条数 = $(_count "$DATA/system_applied.txt" '.')（不代表当前系统状态）"
 echo
-echo "【最近一次更新的结果】"
+echo "【后台自动更新日志】（不包含页面更新）"
  if [ -f "$DATA/update.log" ] && [ ! -L "$DATA/update.log" ] && [ -r "$DATA/update.log" ]; then
   echo "  日志时间 = $(date -r "$DATA/update.log" '+%F %T' 2>/dev/null || echo 未知)"
   echo "  失败标记行数 = $(_count "$DATA/update.log" '✗')（最近日志，非历史总数）"
  else
   echo "  更新日志状态 = 未知（缺失或不可读取）"
  fi
+ echo "【页面更新日志】（只输出固定状态，不输出日志原文）"
+ _ui_latest=; _ui_time=0; _ui_seen=0; _ui_bad=0; _ui_tie=0
+ for _ui_file in "$DATA"/update-ui-*.log; do
+   [ -e "$_ui_file" ] || [ -L "$_ui_file" ] || continue
+   _ui_seen=$((_ui_seen+1))
+   if [ "$_ui_seen" -gt 256 ] || [ -L "$_ui_file" ] || [ ! -f "$_ui_file" ] || [ ! -r "$_ui_file" ]; then _ui_bad=1; break; fi
+   _ui_mtime=$(stat -c %Y "$_ui_file" 2>/dev/null) || _ui_mtime=
+   case "$_ui_mtime" in ''|*[!0-9]*|?????????????*) _ui_bad=1; break ;; esac
+   if [ -z "$_ui_latest" ] || [ "$_ui_mtime" -gt "$_ui_time" ]; then
+     _ui_latest=$_ui_file; _ui_time=$_ui_mtime; _ui_tie=0
+   elif [ "$_ui_mtime" -eq "$_ui_time" ]; then _ui_tie=1; fi
+ done
+ if [ "$_ui_bad" = 0 ] && [ "$_ui_tie" = 0 ] && [ -n "$_ui_latest" ] && size_ok_ui=$(stat -c %s "$_ui_latest" 2>/dev/null); then
+   case "$size_ok_ui" in ''|*[!0-9]*|?????????*) _ui_bad=1 ;; *) [ "$size_ok_ui" -le 8388608 ] || _ui_bad=1 ;; esac
+ else _ui_bad=1; fi
+ if [ "$_ui_bad" = 0 ]; then
+   _ui_summary=$(awk '
+     /^UPDATE_EXIT=[0-9]+[[:space:]]*$/ {split($0,a,"="); gsub(/[[:space:]]/,"",a[2]); if(length(a[2])<=3 && a[2]+0<=255) code=a[2]}
+     /^DONE[[:space:]]*$/ {done=1}
+     /mount-failed|挂载归属未知|未修改挂载/ {mount=1}
+     /下载失败|下载超时/ {download=1}
+     END {printf "退出码=%s 完成标记=%s 挂载失败标记=%s 下载失败标记=%s",(code==""?"未知":code),(done?"有":"无"),(mount?"有":"无"),(download?"有":"无")}
+   ' "$_ui_latest" 2>/dev/null) || _ui_summary=未知
+   echo "  最近页面更新日志时间戳 = $_ui_time"
+   echo "  $_ui_summary（仅采样，不代表实际挂载或联网成功）"
+ else
+   echo "  未知（无日志、不可读取、过大、日志过多或时间相同）"
+ fi
+ echo "【界面操作记录】"
+ _ui_diagnostic
  echo "【有限历史与缓存摘要】"
- echo "  后台启动提交失败次数|末次时间 = $(_guard_summary start)"
+  echo "  后台启动提交失败次数|末次时间 = $(_guard_summary start)"
   echo "  规则自愈提交失败次数|末次时间 = $(_guard_summary heal)"
   echo "  规则自愈状态未知次数|末次时间 = $(_guard_summary heal_unknown)"
- echo "  仅 guard.log 保留片段，时间无年份；不包含后台重建执行失败。"
+ echo "  后台重建挂载失败标记行数 = $(_count "$DATA/rebuild.log" 'mount-failed|mount failed|failed [(]mount[)]')"
+ echo "  后台重建执行失败标记行数 = $(_count "$DATA/rebuild.log" 'rebuild: failed|failed [(]rebuild[)]')"
+ echo "  仅为现存日志片段；不输出日志原文，不能证明其他环节正常。"
  echo "  开屏已登记锁定条数 = $(_count "$DATA/splash_locked.list" '.')（不代表当前仍锁定）"
  echo "  开屏跳过登记条数 = $(_count "$DATA/splash_skip.txt" '.')"
  if [ -d "$DATA/cache" ] && [ -r "$DATA/cache" ] && [ -x "$DATA/cache" ]; then
