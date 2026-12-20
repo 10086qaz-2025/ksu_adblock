@@ -12,7 +12,7 @@ PKG=io.ksuadblock.skip
 APK=$MODDIR/bin/skip/ksu-skip.apk
 # 包内 APK 的版本号。每次替换 APK 必须 +1，install 靠它判断要不要重装。
 # 1.1 = 2（加了「只在切前台 8 秒内动手」的时间窗）
-APKVER=11
+APKVER=12
 RULES=$DATA/skip_rules.txt
 # 走真实挂载点：/sdcard 与 /storage/emulated/0 是 FUSE 视图，
 # root 在个别 ROM 上写 FUSE 会失败或权限异常；/data/media/0 是底层真实路径

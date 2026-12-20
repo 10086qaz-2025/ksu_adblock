@@ -5,7 +5,8 @@ const nodes={},messages=[],calls=[];let state={code:0,out:'enabled=1'},operation
 function $(s){return nodes[s]||(nodes[s]={hidden:true,textContent:''})}
 const c=vm.createContext({$,SH:'adblock',MOD:'/module',busy:async(_b,f)=>f(),ask:async()=>true,paint:async()=>{},
   kv:s=>Object.fromEntries(s.split('\n').filter(x=>x.includes('=')).map(x=>x.split('='))),
-  execR:async cmd=>{calls.push(cmd);return cmd.includes(' status')?state:operation},refresh:async()=>{},toast:(s,t)=>messages.push([s,t])});
+  execR:async cmd=>{calls.push(cmd);return cmd.includes(' status')?state:operation},refresh:async()=>{},toast:(s,t)=>messages.push([s,t]),
+  opRecord:{begin:()=>null,finish:()=>{}}});
 vm.runInContext(html.slice(a,b),c);
 const click=async id=>$(id).onclick({currentTarget:{}}),reset=()=>{messages.length=0;calls.length=0};
 (async()=>{

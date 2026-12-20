@@ -441,7 +441,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 .ruleitem .sw{width:44px;height:26px}
 .ruleitem .sw i::before{width:20px;height:20px}
 .ruleitem .sw input:checked+i::before{transform:translateX(18px)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.136 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.137 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -535,9 +535,13 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
   </div>
   <div class="btns"><button id="bShare">生成并分享</button><button class="sec" id="bReport">只生成文件</button></div>
   <div class="mut" id="reportPath" style="margin-top:6px"></div>
+  <div class="row"><span>本次页面操作记录（默认关闭）</span><label class="sw"><input type="checkbox" id="tOpRecord"><i></i></label></div>
+  <div class="mut">仅记录本页面接入的自检、更新和修复，每条只有时间、固定功能和结果确认级别，最多 50 条。不记录原始输出、网址、域名、应用名或输入；不会自动加入反馈或上传。仅保存在当前页面内存，关闭或重载页面即丢失。关闭开关不清空已有记录；可手动选择复制。</div>
+  <div class="btns"><button class="sec" data-nc="1" id="bOpShow">展示记录</button><button class="sec" data-nc="1" id="bOpClear">清空记录</button></div>
+  <textarea id="opRecords" readonly hidden aria-label="本次页面操作记录" style="width:100%;min-height:100px"></textarea>
   <details class="note"><summary>ⓘ 报告里有什么</summary><div class="mut">
     设备型号 / 系统版本 / 内核 / 管理器类型；模块版本与规则数量；hosts 是否挂载；
-    规则源的开关和下载条数；后台守护是否运行；更新失败数量和基本能力探测。<br>
+    规则源开关与可读取的文件条数（不含来源名称和网址）；后台守护状态、有限错误计数及基本能力。<br>
     规则网址、名单内容、原始日志与自检全文不收集；无法保证其他设备状态中没有敏感信息，分享前请检查。
   </div></details>
 </div>
@@ -1440,6 +1444,25 @@ function updateResultMessage(result,output){
   if(output.includes('拦截仍处于临时暂停'))return ['规则已更新，但当前暂停；恢复后请核查规则是否生效','warn'];
   return ['规则更新完成，请核查挂载与实际状态','ok'];
 }
+// 本页面内存专用：只接受静态枚举，不接收任何命令输出或用户输入。
+const opRecord=(()=>{
+  let enabled=false,epoch=0,rows=[];
+  const features=Object.freeze({verify:'自检',update:'更新',repair:'修复'});
+  const levels=Object.freeze({confirmed:'命令结果已确认',attention:'已返回但需关注',unknown:'未确认'});
+  return {
+    setEnabled(on){enabled=on===true;epoch++},
+    begin(){return enabled?epoch:null},
+    finish(token,feature,level){try{
+      if(token===null||token!==epoch||!enabled||!Object.hasOwnProperty.call(features,feature)||!Object.hasOwnProperty.call(levels,level))return;
+      rows.push({time:new Date().toISOString(),feature,level});if(rows.length>50)rows.shift();
+    }catch(e){}},
+    clear(){epoch++;rows=[]},
+    text(){return rows.map(r=>r.time+'  '+features[r.feature]+'  '+levels[r.level]).join('\n')||'暂无记录'}
+  };
+})();
+$('#tOpRecord').onchange=e=>opRecord.setEnabled(e.currentTarget.checked);
+$('#bOpShow').onclick=()=>{const box=$('#opRecords');box.hidden=false;box.value=opRecord.text()};
+$('#bOpClear').onclick=async()=>{if(!await ask('清空本页面的操作记录？'))return;opRecord.clear();const box=$('#opRecords');box.value=opRecord.text()};
 async function runUpdate(btn,selectedMode){
   // 更新要让用户选全量/快速，这一步在 busy 之外（选完才进入处理中）
   const mode=selectedMode===undefined?await chooseUpdateMode():selectedMode;
@@ -1449,6 +1472,7 @@ async function runUpdate(btn,selectedMode){
   // busy 的「同一时刻只允许一个操作」会直接 return —— 预设明明开了新源却没下载，静默失败。
   const target=btn||$('#bUpd');
   const doWork=async()=>{
+  const recordToken=opRecord.begin();
   setPillText('正在下载规则…');
   const log=$('#log');log.hidden=false;
   log.textContent=mode==='quick'
@@ -1462,8 +1486,9 @@ async function runUpdate(btn,selectedMode){
       const m=t.match(/^UPDATE_EXIT=(\d+)\s*$/m);if(m){result=Number(m[1]);break}}
     const warning=selectedMode===undefined?'':'；预设配置已保存，规则可能尚未生效，请重试更新或重建';
     const [message,kind]=updateResultMessage(result,log.textContent);
+    opRecord.finish(recordToken,'update',result===null||result===0&&!/^DONE\s*$/m.test(log.textContent)?'unknown':kind==='ok'?'confirmed':'attention');
     toast(message+(kind==='warn'?warning:''),kind);
-  }catch(e){toast('更新结果未知，任务可能仍在运行或已部分改变；请查看日志和状态'+(selectedMode===undefined?'':'；预设配置已保存'),'warn')}
+  }catch(e){opRecord.finish(recordToken,'update','unknown');toast('更新结果未知，任务可能仍在运行或已部分改变；请查看日志和状态'+(selectedMode===undefined?'':'；预设配置已保存'),'warn')}
   try{await refresh();await loadSources()}catch(e){}
   };
   // 已经在一个 busy 里（预设按钮）就直接跑，避免第二次 busy 被防重入挡掉
@@ -1811,7 +1836,9 @@ $('#bSuspend').onclick=e=>busy(e.currentTarget,async()=>{
 async function genReport(share){
   const ph=$('#reportPath');
   if(ph)ph.textContent=share?'正在生成报告并调起分享…':'正在生成报告…';
-  const out=(await exec(`sh ${MOD}/scripts/report.sh ${share?'share':''}`,150000)).trim();
+  let result;try{result=await execR(`sh ${MOD}/scripts/report.sh ${share?'share':''}`,150000)}catch(e){if(ph)ph.textContent='报告结果未知，请先检查下载目录；不要重复操作。';toast('报告结果未知','warn');return}
+  if(result.code!==0){if(ph)ph.textContent='报告生成失败，未确认创建文件；请检查存储权限。';toast('报告生成失败','warn');return}
+  const out=String(result.out||'').trim();
   const lines=out.split('\n');
   const path=(lines[0]||'').trim();
   const size=(out.match(/size=(\d+)KB/)||[])[1];
@@ -1847,11 +1874,13 @@ $('#bReb').onclick=e=>busy(e.currentTarget,async()=>{
 });
 $('#bRepair').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('一键修复会尝试检查挂载、规则副本、守护及系统开关；上次失败未下载的品牌源会重试下载。归属不明的挂载和锁不会自动清除。\n\n不会删除你的白名单/黑名单。继续？'))return;
+  const recordToken=opRecord.begin();
   const result=$('#repairResult');result.hidden=false;result.textContent='正在执行修复，请稍候…';
   await paint();
-  let rr;try{rr=await execR(`${SH} repair 2>&1`,180000)}catch(e){result.textContent='修复结果未知：'+((e&&e.message)||e)+'。操作可能仍在执行或已部分改变，请先自检，勿重复操作。';toast('修复结果未知，请查看按钮下方','warn');return}
+  let rr;try{rr=await execR(`${SH} repair 2>&1`,180000)}catch(e){opRecord.finish(recordToken,'repair','unknown');result.textContent='修复结果未知：'+((e&&e.message)||e)+'。操作可能仍在执行或已部分改变，请先自检，勿重复操作。';toast('修复结果未知，请查看按钮下方','warn');return}
   const t=rr.out||'',box=$('#log');box.hidden=false;box.textContent=t||'(无输出)';
   const fixed=(t.match(/^repaired=(\d+)$/m)||[])[1],failed=(t.match(/^failed=(\d+)$/m)||[])[1];
+  opRecord.finish(recordToken,'repair',rr.code===null||fixed===undefined||failed===undefined?'unknown':rr.code!==0||Number(failed)>0?'attention':'confirmed');
   let summary;
   if(rr.code||fixed===undefined||failed===undefined)summary='修复未完成或结果无法确认，可能已部分改变。';
   else if(Number(failed)>0)summary='修复未全部完成：已处理 '+fixed+' 项，失败 '+failed+' 项。';
@@ -1864,18 +1893,20 @@ $('#bRepair').onclick=e=>busy(e.currentTarget,async()=>{
   try{await refresh()}catch(e){}
 });
 $('#bVerify').onclick=e=>busy(e.currentTarget,async()=>{
+  const recordToken=opRecord.begin();
   // 与「下载最新规则」共用同一个日志框，避免两段输出叠在一起
   const box=$('#log');
   box.hidden=false;box.textContent='正在自检…';
   try{
     const r=await execR(`sh ${MOD}/scripts/verify.sh`,120000),out=r.out||'';
     box.textContent=out||'（无输出）';
-    if(r.code||!out.includes('结果：')){toast('自检未完成，请检查输出','warn');return}
+    if(r.code!==0||!out.includes('结果：')){opRecord.finish(recordToken,'verify','unknown');toast('自检未完成，请检查输出','warn');return}
+    opRecord.finish(recordToken,'verify',out.indexOf('✗')>=0||out.indexOf('⚠')>=0?'attention':'confirmed');
     // 结果里有 ✗ 就报警告色
     if(out.indexOf('✗')>=0){toast('自检发现需要处理的问题，见下方输出','bad')}
     else if(out.indexOf('⚠')>=0){toast('自检完成，有警告项','warn')}
     else{toast('自检完成；未实测项目仍需核查','warn')}
-  }catch(err){box.textContent='自检执行失败：'+(err.message||err)}
+  }catch(err){opRecord.finish(recordToken,'verify','unknown');box.textContent='自检执行失败：'+(err.message||err)}
 });
 $('#bMount').onclick=e=>busy(e.currentTarget,async()=>{
   // 拦截总开关没开时挂载本来就不做，先提示开开关，别误报成「挂载失败请重启」
@@ -1970,7 +2001,7 @@ function Picker(o){
       <label class="sw"><input type="checkbox" data-p="${esc(a.p)}" ${P.set.has(a.p)?'checked':''} ${APP_SETS_READY?'':'disabled'}><i></i></label></div>`}).join('')+
       (all.length>P.show?`<div class="btns"><button class="sec more">显示更多（还有 ${all.length-P.show} 个）</button></div>`:'')||'<div class="mut" style="padding:8px 0">没有匹配的应用</div>';
   };
-  $(o.list).addEventListener('change',e=>{const i=e.target;if(APP_SETS_READY&&i.dataset&&i.dataset.p){i.checked?P.set.add(i.dataset.p):P.set.delete(i.dataset.p)}});
+  $(o.list).addEventListener('change',e=>{const i=e.target;if(i.dataset&&i.dataset.p){if(!appCanWrite()){i.checked=P.set.has(i.dataset.p);return}i.checked?P.set.add(i.dataset.p):P.set.delete(i.dataset.p)}});
   $(o.list).addEventListener('click',e=>{if(e.target.classList.contains('more')){P.show+=25;P.render()}});
   // 滚到底部自动再加载一批，省得点按钮
   $(o.list).addEventListener('scroll',e=>{const el=e.currentTarget;
@@ -2042,6 +2073,13 @@ const readSet=async(file)=>{
 };
 function appSetsReady(ready){APP_SETS_READY=ready;for(const s of ['#sApps','#sMon','#sSkip','#bScan'])$(s).disabled=!ready;
   document.querySelectorAll('.apps input[data-p]').forEach(el=>{el.disabled=!ready})}
+function appCanWrite(){
+  const age=Date.now()-APP_LIST_AT;
+  if(APP_SETS_READY&&Number.isFinite(age)&&age>=0&&age<APP_CACHE_TTL)return true;
+  appSetsReady(false);
+  appCacheStatus('应用列表未同步或已过期；保留当前勾选，请同步后再修改或保存');
+  toast('应用列表未同步或已过期，请先同步','warn');return false;
+}
 async function loadApps(force=false){
   const age=Date.now()-APP_LIST_AT;
   if(APP_LOADING||(!force&&APPS_LOADED&&age>=0&&age<APP_CACHE_TTL))return;APP_LOADING=true;APPS_LOADED=true;
@@ -2181,7 +2219,7 @@ function excText(st){
   return '前台监听未运行：保存「排除的应用」或「开屏跳过」列表后会自动启动';
 }
 $('#sApps').onclick=e=>busy(e.currentTarget,async()=>{
-  if(!APP_SETS_READY){toast('应用列表仍在加载，请稍后重试','warn');return}
+  if(!appCanWrite())return;
   // 排除列表交给 guard 管理：列表非空时自动拉起 fgwatch（logcat 事件驱动，比轮询省电）
   await exec(`echo '${b64([...EXC].join('\n')+'\n')}' | base64 -d > ${DATA}/excluded_apps.txt && sh ${MOD}/scripts/guard.sh ensure`);
   await sleep(1200);
@@ -2274,10 +2312,12 @@ async function runScan(){
   toast('日志出现完成标记；本次结果及实际拦截仍需核查','warn');
 }
 $('#sMon').onclick=e=>busy(e.currentTarget,async()=>{
-  if(!APP_SETS_READY){toast('应用列表仍在加载，请稍后重试','warn');return}
+  if(!appCanWrite())return;
   if(!MON.size){
     // 一个都没选 = 停止监控：清空监控列表、候选和已学域名，界面下方的结果跟着消失
+    const confirmedListAt=APP_LIST_AT;
     if(!await ask('没有勾选任何应用。\n\n保存后会停止应用广告监控，并清空下面「发现的广告域名」列表和已学习的结果。继续？'))return;
+    if(!appCanWrite()||APP_LIST_AT!==confirmedListAt||MON.size)return;
     const cleared=await execR(`${LS} clearall`,120000);
     if(cleared.code){
       await monStatus();await refresh();
@@ -2295,7 +2335,7 @@ $('#sMon').onclick=e=>busy(e.currentTarget,async()=>{
   }
   await exec(`echo '${b64([...MON].join('\n')+'\n')}' | base64 -d > ${DATA}/monitor_apps.txt && ${LS} apply`);
   await runScan()});
-$('#bScan').onclick=e=>busy(e.currentTarget,async()=>{if(!APP_SETS_READY){toast('应用列表仍在加载，请稍后重试','warn');return}if(!MON.size){toast('请先选择并保存要监控的应用');return}await runScan()});
+$('#bScan').onclick=e=>busy(e.currentTarget,async()=>{if(!appCanWrite())return;if(!MON.size){toast('请先选择并保存要监控的应用');return}await runScan()});
 
 // ---- 拦截统计 ----
 const kv=t=>{const o={};t.split('\n').forEach(l=>{const i=l.indexOf('=');if(i>0)o[l.slice(0,i)]=l.slice(i+1).trim()});return o};
@@ -2502,7 +2542,7 @@ async function skipStatus(){
 }
 async function loadSkipRules(){ if(typeof rulesLoad==='function') await rulesLoad(); }
 $('#sSkip').onclick=e=>busy(e.currentTarget,async()=>{
-  if(!APP_SETS_READY){toast('应用列表仍在加载，请稍后重试','warn');return}
+  if(!appCanWrite())return;
   const body=SKIP.size?[...SKIP].join('\n')+'\n':'';
   const cmd=`umask 077; tmp=$(mktemp '${DATA}/.skip_apps.XXXXXXXXXX') || exit 1; trap 'rm -f "$tmp"' EXIT; printf '%s' '${b64(body)}' | base64 -d > "$tmp" || exit 1; target='${DATA}/skip_apps.txt'; if [ -L "$target" ] || { [ -e "$target" ] && [ ! -f "$target" ]; }; then exit 1; fi; mv -fT "$tmp" "$target"`;
   if(cmd.length>100000){toast('应用名单过大，未保存；请缩小选择后重试','warn');return}

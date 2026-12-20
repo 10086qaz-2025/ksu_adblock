@@ -1,7 +1,7 @@
 # 净网开屏组件源码
 
 此目录保存开屏组件源码及资源，不进入模块 ZIP。当前规则读取修复已编入
-`bin/skip/ksu-skip.apk` 2.0（versionCode 11），并经原证书签名；尚需 Android 真机验证。
+`bin/skip/ksu-skip.apk` 2.1（versionCode 12），并经原证书签名；尚需 Android 真机验证。
 版本号在 `AndroidManifest.xml` 中；替换 APK 时还须同步提高
 `scripts/skipapk.sh` 的 `APKVER`，否则已安装的组件不会升级。
 

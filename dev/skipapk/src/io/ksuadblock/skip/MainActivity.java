@@ -1,11 +1,11 @@
 package io.ksuadblock.skip;
 
 import android.app.Activity;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -15,7 +15,7 @@ import android.widget.TextView;
 
 import java.io.File;
 
-/** 极简状态页：看服务有没有开、规则有没有读到、一键去开启。不联网、无权限。 */
+/** 极简状态页：只展示可观察的设置和文件，不推断服务连接或规则生效。 */
 public class MainActivity extends Activity {
 
     private TextView status;
@@ -80,24 +80,34 @@ public class MainActivity extends Activity {
     }
 
     private void refresh() {
-        boolean on = isServiceOn();
+        Boolean on = isServiceEnabledInSettings();
         File ext = getExternalFilesDir(null);
+        if (ext == null) ext = new File("/sdcard/Android/data/io.ksuadblock.skip/files");
         File rf = new File(ext, "skip_rules.txt");
         File off = new File(ext, "skip_off");
         StringBuilder sb = new StringBuilder();
-        sb.append("无障碍服务：").append(on ? "已开启 ✓" : "未开启 ✗").append('\n');
-        sb.append("规则文件：").append(rf.exists() ? ("已就绪（" + rf.length() + " 字节）") : "未找到").append('\n');
-        sb.append("模块状态：").append(off.exists() ? "已停用（模块暂停中）" : "正常").append('\n');
+        sb.append("无障碍设置：").append(StatusText.service(on)).append('\n');
+        sb.append("规则文件：").append(StatusText.rules(filePresent(rf))).append('\n');
+        sb.append("停用标记：").append(StatusText.off(filePresent(off))).append('\n');
         sb.append("规则路径：").append(rf.getAbsolutePath());
         status.setText(sb.toString());
     }
 
-    private boolean isServiceOn() {
+    private Boolean isServiceEnabledInSettings() {
         try {
             String s = Settings.Secure.getString(getContentResolver(),
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-            if (TextUtils.isEmpty(s)) return false;
-            return s.contains(getPackageName() + "/" + SkipService.class.getName());
-        } catch (Throwable t) { return false; }
+            if (s == null) return null;
+            ComponentName target = new ComponentName(this, SkipService.class);
+            for (String entry : s.split(":")) {
+                if (target.equals(ComponentName.unflattenFromString(entry))) return true;
+            }
+            return false;
+        } catch (RuntimeException t) { return null; }
+    }
+
+    private Boolean filePresent(File file) {
+        try { return file.exists() ? Boolean.TRUE : null; }
+        catch (SecurityException e) { return null; }
     }
 }

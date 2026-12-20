@@ -114,6 +114,23 @@ for(const [id,marker] of handlers){
   vm.runInContext('EXC.add("pkg.live")',context);
   await $('#sApps').onclick({currentTarget:$('#sApps')});
   assert(writes.some(x=>x.includes('pkg.cached\npkg.unlisted\npkg.live\n')),'save after sync retains unlisted selections');
+  vm.runInContext('APP_LIST_AT=Date.now()-300001',context);
+  const expiredWrites=writes.length;
+  await $('#sApps').onclick({currentTarget:$('#sApps')});
+  assert.equal(writes.length,expiredWrites,'expired live list must not authorize a write');
+  assert.equal($('#sApps').disabled,true);
+  assert(vm.runInContext('EXC.has("pkg.live")',context),'expiry retains unsaved selections');
+  await vm.runInContext('loadApps(true)',context);
+  assert(vm.runInContext('EXC.has("pkg.live")',context),'manual sync retains unsaved selections');
+  let release;
+  context.execR=cmd=>cmd.includes('pm list packages')?new Promise(r=>{release=r}):Promise.resolve({code:0,out:''});
+  context.ksu.listPackages=()=>{throw Error('offline')};
+  const pending=vm.runInContext('loadApps(true)',context);
+  await vm.runInContext('loadApps(true)',context);
+  assert.equal($('#sApps').disabled,true,'concurrent sync cannot enable writes');
+  release({code:1,out:''});await pending;
+  assert.equal($('#sApps').disabled,true,'failed concurrent sync stays read only');
+  assert(vm.runInContext('EXC.has("pkg.live")',context),'failed sync retains user edits');
   for(const invalid of [cached(Date.now()-300001),cached(Date.now()+10000),'{bad',JSON.stringify({at:Date.now(),pk:['bad;cmd'],nm:{},sys:[]}),JSON.stringify({at:Date.now(),pk:['pkg.cached'],nm:{'pkg.cached':'a'.repeat(257)},sys:[]}),JSON.stringify({at:Date.now(),pk:Array.from({length:10001},(_,i)=>'pkg.x'+i),nm:{},sys:[]})]){
     storage=invalid;queries=0;
     context.ksu.listPackages=()=>{queries++;return '["pkg.live"]'};

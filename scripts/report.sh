@@ -8,20 +8,59 @@ SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
 MODDIR=${SELF%/scripts/*}
 DATA=${ADB_DATA:-/data/adb/ksu_adblock}
 # 用法：report.sh [输出路径|share] [share]
-#   report.sh               → 写到 /sdcard/Download/ksu_adblock_report.txt
-#   report.sh share         → 写同一位置并直接拉起系统分享面板
+#   report.sh               → 写到 Download 目录下的独立文件
+#   report.sh share         → 写独立文件并直接拉起系统分享面板
 #   report.sh /tmp/x.txt    → 指定输出
 SHARE=0
-OUT=/sdcard/Download/ksu_adblock_report.txt
+OUT="/sdcard/Download/ksu_adblock_report_$(date '+%Y%m%d_%H%M%S' 2>/dev/null)_$$.txt"
 case "${1:-}" in
   '') ;;
   share) SHARE=1 ;;
   *) OUT=$1 ;;
 esac
 [ "${2:-}" = "share" ] && SHARE=1
-case "$OUT" in /*) ;; *) OUT=/sdcard/Download/$OUT ;; esac
+case "$OUT" in /*) ;; *) OUT="/sdcard/Download/$OUT" ;; esac
 
-_sz() { [ -f "$1" ] && du -k "$1" 2>/dev/null | cut -f1 || echo 0; }
+# 同一进程持有创建的描述符直至报告写完；遇已有目标时拒绝，不自动另寻目标。
+# 依赖 shell noclobber 与目标文件系统的语义，不能防御恶意并发路径替换。
+(
+umask 077
+set -C
+# 拒绝已存在的任何对象；这不是对恶意并发替换的原子防护。
+if [ -e "$OUT" ] || [ -L "$OUT" ]; then
+  echo '报告目标已存在，拒绝覆盖' >&2
+  exit 1
+fi
+exec 3>"$OUT" || exit 1
+set +C
+_sz() {
+  [ -f "$1" ] && [ -r "$1" ] || { echo 未知; return; }
+  _size=$(du -k "$1" 2>/dev/null) || { echo 未知; return; }
+  _size=${_size%%[!0-9]*}
+  case "$_size" in ''|*[!0-9]*) echo 未知 ;; *) echo "$_size" ;; esac
+}
+# 只读、有限大小；缺失、读取错误和过大的文件都不能当作零。
+_count() {
+  [ -f "$1" ] && [ ! -L "$1" ] && [ -r "$1" ] || { echo 未知; return; }
+  _bytes=$(stat -c %s "$1" 2>/dev/null) || _bytes=
+  case "$_bytes" in ''|*[!0-9]*|?????????*) echo 未知; return ;; esac
+  [ "$_bytes" -le 33554432 ] || { echo 未知; return; }
+  _n=$(awk -v pat="$2" 'BEGIN {n=0} $0 ~ pat {n++} END {print n}' "$1" 2>/dev/null) || _n=未知
+  case "$_n" in ''|*[!0-9]*|?????????*) echo 未知 ;; *) echo "$_n" ;; esac
+}
+_guard_summary() {
+  [ -f "$DATA/guard.log" ] && [ ! -L "$DATA/guard.log" ] && [ -r "$DATA/guard.log" ] || { echo 未知; return; }
+  _size=$(stat -c %s "$DATA/guard.log" 2>/dev/null) || _size=
+  case "$_size" in ''|*[!0-9]*|???????*) echo 未知; return ;; esac
+  [ "$_size" -le 1048576 ] || { echo 未知; return; }
+  _summary=$(awk -v kind="$1" '
+    BEGIN {n=0; last="无"}
+    (kind=="start" && $0 ~ /^[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] 后台启动提交失败：/) ||
+    (kind=="heal" && $0 ~ /^[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] 规则自愈失败：/) {n++; last=substr($0,1,14)}
+    END {print n "|" last}
+  ' "$DATA/guard.log" 2>/dev/null) || _summary=未知
+  case "$_summary" in *[!0-9'|'\ :无-]*|'') echo 未知 ;; *) echo "$_summary" ;; esac
+}
 # 与 adblock.sh brand 的判断顺序一致；属性读取失败时不猜测品牌。
 _report_brand() {
   _miui=$(getprop ro.miui.ui.version.name 2>/dev/null) || return 1
@@ -74,7 +113,7 @@ elif [ -f "$_force_file" ] && [ ! -L "$_force_file" ] && [ -r "$_force_file" ]; 
   ' "$_force_file" 2>/dev/null) || _force_count=未知
   case "$_force_count" in 0|1|2|3|4) ;; *) _force_count=未知 ;; esac
 fi
-{
+_report=$({
   echo "=================== 净网 · 去广告 反馈报告 ==================="
   echo "生成时间：$(date '+%F %T %Z')"
   echo
@@ -88,32 +127,57 @@ fi
   echo
   echo "【模块】"
   grep -E '^(id|name|version|versionCode)=' "$MODDIR/module.prop" 2>/dev/null | sed 's/^/  /'
-  echo "  build.rev = $(cat "$DATA/build.rev" 2>/dev/null || echo 无)"
-  echo "  规则上限 = $(cat "$DATA/cap" 2>/dev/null || echo 默认200000)"
+  for _f in build.rev cap; do
+    _v=$(cat "$DATA/$_f" 2>/dev/null) || _v=未知
+    case "$_v" in ''|*[!0-9]*|?????????*) _v=未知 ;; esac
+    echo "  $_f = $_v"
+  done
   echo
   echo "【规则状态】"
-  echo "  应有规则 = $(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null || echo 0)"
-  echo "  生效规则 = $(grep -c '^0\.0\.0\.0' /system/etc/hosts 2>/dev/null || echo 0)"
-  echo "  挂载状态 = $(grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null && echo 已挂载 || echo 未挂载)"
+  echo "  应有规则 = $(_count "$DATA/hosts.full" '^0[.]0[.]0[.]0')"
+  echo "  生效规则 = $(_count /system/etc/hosts '^0[.]0[.]0[.]0')"
+  _mount=未知
+  if [ -r /proc/mounts ]; then
+    grep ' /system/etc/hosts ' /proc/mounts >/dev/null 2>&1; _rc=$?
+    case "$_rc" in 0) _mount=已挂载 ;; 1) _mount=未挂载 ;; esac
+  fi
+  echo "  挂载状态 = $_mount"
+  _compare=未知
+  if [ -f "$DATA/hosts.full" ] && [ -r "$DATA/hosts.full" ] && [ -f /system/etc/hosts ] && [ -r /system/etc/hosts ]; then
+    cmp -s "$DATA/hosts.full" /system/etc/hosts; _rc=$?
+    case "$_rc" in 0) _compare=相同 ;; 1) _compare=不同 ;; esac
+  fi
+  echo "  hosts.full 与系统 hosts 内容比较 = $_compare（未知含读取错误）"
+  echo "  挂载归属 = 未确认（内容相同不能证明所有权）"
   echo
   echo "【开关与状态】"
   for f in disabled paused suspended auto_update enabled \
            pathlock.enable splash.enable firewall.enable observe.enable; do
     [ -f "$DATA/$f" ] && echo "  $f = 存在"
   done
-  echo "  暂停截止 = $(cat "$DATA/suspend.until" 2>/dev/null || echo 无)"
+  _until=$(cat "$DATA/suspend.until" 2>/dev/null) || _until=未知
+  case "$_until" in ''|*[!0-9]*|????????????*) _until=未知 ;; esac
+  echo "  暂停截止 = $_until"
   echo
   echo "【规则来源】（序号|开关|条数；隐藏网址和名称）"
   _src_index=0
-  _src_ok=1
-  _sources=$(sh "$MODDIR/scripts/adblock.sh" sources 2>/dev/null) || _src_ok=0
-  printf '%s\n' "$_sources" | while IFS='|' read -r _id _enabled _name _count _url; do
-    case "$_id" in ''|*[!A-Za-z0-9_-]*) continue ;; esac
-    case "$_enabled" in 0|1) ;; *) continue ;; esac
-    case "$_count" in ''|*[!0-9]*) continue ;; esac
-    _src_index=$((_src_index+1))
-    printf '  来源%s|%s|%s\n' "$_src_index" "$_enabled" "$_count"
-  done
+  _src_ok=0; _sources=
+  if [ -f "$DATA/sources.conf" ] && [ ! -L "$DATA/sources.conf" ] && [ -r "$DATA/sources.conf" ]; then
+    _sources=$(awk -F'|' '$1 ~ /^[A-Za-z0-9_-]+$/ && ($2=="0" || $2=="1") {print $1 "|" $2}' "$DATA/sources.conf" 2>/dev/null) && _src_ok=1
+  fi
+  if [ "$_src_ok" = 1 ]; then
+    printf '%s\n' "$_sources" | while IFS='|' read -r _id _enabled; do
+      [ -n "$_id" ] || continue
+      _src_count=未知
+      # 不解析来源 URL；只检查以安全 ID 命名的本地文件。
+      _src_file=$MODDIR/rules/$_id.txt
+      if [ ! -e "$_src_file" ] && [ ! -L "$_src_file" ]; then
+        _src_file=$DATA/lists/$_id.txt
+      fi
+      _src_count=$(_count "$_src_file" '.')
+      _src_index=$((_src_index+1)); printf '  来源%s|%s|%s\n' "$_src_index" "$_enabled" "$_src_count"
+    done
+  else echo '  未知（配置不可读取）'; fi
   echo
   _brand_id=$(_report_brand) || _brand_id=
   case "$_brand_id" in xiaomi|huawei|oppo|vivo|samsung) ;; *) _brand_id=未知 ;; esac
@@ -133,97 +197,97 @@ fi
   echo "  仅为 force_block.txt 登记数，不代表实际拦截；手动例外、挂载和其他来源均可能影响结果。"
   echo
   echo "【已下载的规则文件】"
-  _files=0; for _file in "$DATA/lists"/*.txt; do [ -f "$_file" ] && _files=$((_files+1)); done
+  _files=未知
+  if [ -d "$DATA/lists" ] && [ -r "$DATA/lists" ] && [ -x "$DATA/lists" ]; then
+    _files=0; for _file in "$DATA/lists"/*.txt; do [ -f "$_file" ] && _files=$((_files+1)); done
+  fi
   echo "  规则文件数 = $_files（文件名已隐藏）"
   echo
   echo "【白名单/黑名单】（域名已打码，只看条数是否合理）"
-  _wl=$(grep -vcE '^[[:space:]]*(#|$)' "$DATA/whitelist.txt" 2>/dev/null | head -1); echo "  白名单 = ${_wl:-0} 条"
-  echo "  手动放行 = $(grep -c . "$DATA/whitelist.manual.txt" 2>/dev/null || echo 0) 条"
-  _bl=$(grep -vcE '^[[:space:]]*(#|$)' "$DATA/blacklist.txt" 2>/dev/null | head -1); echo "  黑名单 = ${_bl:-0} 条"
-  _cs=$(grep -c '^custom_' "$DATA/sources.conf" 2>/dev/null | head -1); echo "  自定义源 = ${_cs:-0} 个"
+  echo "  白名单 = $(_count "$DATA/whitelist.txt" '^[[:space:]]*[^#[:space:]]') 条"
+  echo "  手动放行 = $(_count "$DATA/whitelist.manual.txt" '.') 条"
+  echo "  黑名单 = $(_count "$DATA/blacklist.txt" '^[[:space:]]*[^#[:space:]]') 条"
+  echo "  自定义源 = $(_count "$DATA/sources.conf" '^custom_') 个"
   echo
   echo "【后台进程】"
   for n in guard fgwatch learn stats observe; do
-    p=$(cat "$DATA/$n.pid" 2>/dev/null)
-    if [ -n "$p" ] && [ -r "/proc/$p/cmdline" ] && grep -qa "/$n.sh" "/proc/$p/cmdline" 2>/dev/null; then
-      echo "  $n = 运行中 (pid $p)"
-    else
-      echo "  $n = 未运行"
+    p=
+    if [ -f "$DATA/$n.pid" ] && [ ! -L "$DATA/$n.pid" ]; then
+      IFS= read -r p < "$DATA/$n.pid" 2>/dev/null || p=
     fi
+    case "$p" in
+      ''|*[!0-9]*|??????????*) echo "  $n = 未知（进程记录缺失或无效）" ;;
+      *) if [ ! -r "/proc/$p/cmdline" ]; then
+           echo "  $n = 未确认（进程记录不可读取）"
+         else
+           grep -qa "/$n.sh" "/proc/$p/cmdline" 2>/dev/null; _prc=$?
+           case "$_prc" in
+             0) echo "  $n = 进程匹配 (pid $p；仅为瞬时观察)" ;;
+             1) echo "  $n = 未确认（进程与记录不匹配）" ;;
+             *) echo "  $n = 未知（读取失败）" ;;
+           esac
+         fi ;;
+    esac
   done
   echo
   echo "【历史占用】（判断是否规则过多）"
   echo "  hosts.full = $(_sz "$DATA/hosts.full")KB"
-  echo "  lists 合计 = $(du -sk "$DATA/lists" 2>/dev/null | cut -f1 || echo 0)KB"
+  echo "  lists 合计 = $(du -sk "$DATA/lists" 2>/dev/null | cut -f1)KB（空值为未知）"
   echo
   echo "【系统广告/组件状态】"
-if [ -f "$MODDIR/scripts/system.sh" ]; then
-  sh "$MODDIR/scripts/system.sh" status 2>/dev/null | sed 's/^/  /'
-else
-  echo "  （找不到 system.sh）"
-fi
+ echo "  未采集详细组件状态，以免包含应用信息。"
+ echo "  系统修改登记条数 = $(_count "$DATA/system_applied.txt" '.')（不代表当前系统状态）"
 echo
 echo "【最近一次更新的结果】"
-if [ -f "$DATA/update.log" ]; then
+ if [ -f "$DATA/update.log" ] && [ ! -L "$DATA/update.log" ] && [ -r "$DATA/update.log" ]; then
   echo "  日志时间 = $(date -r "$DATA/update.log" '+%F %T' 2>/dev/null || echo 未知)"
-  _fail=$(grep -c '✗' "$DATA/update.log" 2>/dev/null | head -1)
-  echo "  失败源数 = ${_fail:-0}"
-else
-  echo "  没有更新日志（从未点过「下载最新规则」）"
-fi
+  echo "  失败标记行数 = $(_count "$DATA/update.log" '✗')（最近日志，非历史总数）"
+ else
+  echo "  更新日志状态 = 未知（缺失或不可读取）"
+ fi
+ echo "【有限历史与缓存摘要】"
+ echo "  后台启动提交失败次数|末次时间 = $(_guard_summary start)"
+ echo "  规则自愈提交失败次数|末次时间 = $(_guard_summary heal)"
+ echo "  仅 guard.log 保留片段，时间无年份；不包含后台重建执行失败。"
+ echo "  开屏已登记锁定条数 = $(_count "$DATA/splash_locked.list" '.')（不代表当前仍锁定）"
+ echo "  开屏跳过登记条数 = $(_count "$DATA/splash_skip.txt" '.')"
+ if [ -d "$DATA/cache" ] && [ -r "$DATA/cache" ] && [ -x "$DATA/cache" ]; then
+   _cache_n=0; for _f in "$DATA"/cache/*.sig; do [ -f "$_f" ] && _cache_n=$((_cache_n+1)); done
+   echo "  解析缓存签名文件数 = $_cache_n（不代表有效或命中）"
+ else echo "  解析缓存签名文件数 = 未知"; fi
 echo
 echo "【能力探测】"
 # 关键能力探测：很多「功能不生效」最后都归到这几条
 echo "  nsenter  = $(command -v nsenter >/dev/null 2>&1 && echo 有 || echo 无)"
 echo "  uiautomator = $(command -v uiautomator >/dev/null 2>&1 && echo 有 || echo 无)"
-_probe_dir=$(umask 077; mktemp -d "$DATA/.report-probe.XXXXXXXX" 2>/dev/null)
-_probe_result=不可用
-if [ -n "$_probe_dir" ] && [ -d "$_probe_dir" ]; then
-  if (umask 077; : > "$_probe_dir/probe") 2>/dev/null; then
-    if chattr +i "$_probe_dir/probe" 2>/dev/null; then
-      _probe_result=可用
-      chattr -i "$_probe_dir/probe" 2>/dev/null || _probe_result=清理失败
-    fi
-    rm -f "$_probe_dir/probe" 2>/dev/null || _probe_result=清理失败
-  fi
-  rmdir "$_probe_dir" 2>/dev/null || _probe_result=清理失败
-fi
-echo "  chattr   = $_probe_result"
+echo "  chattr   = 未探测（反馈不执行写入探测）"
 echo "  SELinux  = $(getenforce 2>/dev/null || echo 未知)"
 echo "  Root     = $(id -u 2>/dev/null)"
 echo "  系统 hosts inode = $(stat -c '%i %s' /system/etc/hosts 2>/dev/null)"
 echo "  源文件 inode     = $(stat -c '%i %s' "$DATA/hosts.full" 2>/dev/null)"
-echo "  规则上限 = $(cat "$DATA/cap" 2>/dev/null || echo 200000)"
-echo "  白名单条数（真实）= $(grep -vcE '^[[:space:]]*(#|$)' "$DATA/whitelist.txt" 2>/dev/null | head -1)"
-# 包存在性三路探测：pm path 对 disable-user 的包在部分 HyperOS 上会返回空，
-# 单看它会误报「本机没有」（用户反馈的统计组件消失就是这个）
-for _p in com.miui.analytics com.miui.guardprovider com.miui.securitycenter; do
-  _a=$(pm path "$_p" >/dev/null 2>&1 && echo 1 || echo 0)
-  _b=$(pm list packages -u -e "$_p" 2>/dev/null | grep -qx "package:$_p" && echo 1 || echo 0)
-  _d=$(pm list packages -d "$_p" 2>/dev/null | grep -qx "package:$_p" && echo 1 || echo 0)
-  echo "  包 $_p : pm-path=$_a list=$_b disabled-list=$_d"
-done
 echo
 echo "日志和自检原文未包含：可能含自定义链接或其他敏感内容。"
   echo
   echo "=================== 报告结束 ==================="
-} > "$OUT" 2>&1
+} 2>&1) || exit 1
+printf '%s\n' "$_report" >&3 || exit 1
+exec 3>&-
 
 echo "$OUT"
-echo "size=$(_sz "$OUT")KB"
+_report_bytes=$(printf '%s\n' "$_report" | wc -c) || _report_bytes=
+case "$_report_bytes" in *[!0-9\ ]*|'') echo 'size=未知' ;; *) echo "size=$(((_report_bytes + 1023) / 1024))KB" ;; esac
 
 # share：生成完直接用系统分享面板发出去（用户不用去文件管理器翻目录）
 # 用 am 发 SEND 意图、把报告正文放进 EXTRA_TEXT：
 # 直接传 file:// 在 Android 7+ 会被拦（FileProvider 限制），传文本最稳，8KB 完全放得下。
 if [ "$SHARE" = 1 ]; then
-    if [ ! -s "$OUT" ]; then echo "share=fail 报告不存在"; exit 1; fi
     if command -v am >/dev/null 2>&1; then
-      _txt=$(cat "$OUT" 2>/dev/null)
       am start --user 0 -a android.intent.action.SEND -t text/plain \
         --es android.intent.extra.SUBJECT "净网去广告 反馈报告 $(date '+%m-%d %H:%M')" \
-        --es android.intent.extra.TEXT "$_txt" >/dev/null 2>&1 \
+        --es android.intent.extra.TEXT "$_report" >/dev/null 2>&1 \
         && echo "share=ok" || echo "share=fail"
     else
       echo "share=no-am"
     fi
 fi
+)

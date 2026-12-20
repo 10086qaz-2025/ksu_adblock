@@ -28,6 +28,13 @@ class ReportPrivacyTest(unittest.TestCase):
             (data / "update.log").write_text("✗ " + secret + "\n")
             (data / "guard.log").write_text(secret + "\n")
             (data / "custom_sources.txt").write_text("secret-name|" + secret + "\n")
+            (data / "sources.conf").write_text("custom_1|1|secret-name|" + secret + "\n")
+            (data / "lists" / "custom_1.txt").write_text("private-rule.example\n" + secret + "\n")
+            (data / "system_applied.txt").write_text("private.package:setting\n" + secret + "\n")
+            (data / "guard.pid").write_text(secret + "\n")
+            (data / "guard.log").write_text(
+                "12-01 01:02:03 后台启动提交失败：" + secret + "\n"
+                "12-02 02:03:04 规则自愈失败：" + secret + "\n")
             fakebin = root / "bin"
             fakebin.mkdir()
             chattr = fakebin / "chattr"
@@ -38,8 +45,14 @@ class ReportPrivacyTest(unittest.TestCase):
             subprocess.run(["sh", str(scripts / "report.sh"), str(out)], env=env, check=True,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20)
             report = out.read_text()
-            self.assertIn("来源1|1|42", report)
-            for sensitive in (secret, "alice", "password", "token=", "secret-name", "fragment", "example.org", "custom_1"):
+            self.assertIn("来源1|1|2", report)
+            self.assertIn("系统修改登记条数 = 2", report)
+            self.assertIn("后台启动提交失败次数|末次时间 = 1|12-01 01:02:03", report)
+            self.assertIn("规则自愈提交失败次数|末次时间 = 1|12-02 02:03:04", report)
+            self.assertIn("应有规则 = 未知", report)
+            self.assertIn("hosts.full 与系统 hosts 内容比较 = 未知", report)
+            self.assertIn("guard = 未知（进程记录缺失或无效）", report)
+            for sensitive in (secret, "alice", "password", "token=", "secret-name", "fragment", "example.org", "custom_1", "private-rule.example", "private.package"):
                 self.assertNotIn(sensitive, report)
             self.assertEqual((data / ".probe").read_text(), "user-owned")
             self.assertEqual(list(data.glob(".report-probe.*")), [])
@@ -47,11 +60,11 @@ class ReportPrivacyTest(unittest.TestCase):
 
     def test_probe_success(self):
         report = self.run_report('[ -f "$2" ] || exit 1; exit 0')
-        self.assertIn("chattr   = 可用", report)
+        self.assertIn("chattr   = 未探测", report)
 
     def test_probe_failure(self):
         report = self.run_report("exit 1")
-        self.assertIn("chattr   = 不可用", report)
+        self.assertIn("chattr   = 未探测", report)
 
 
 if __name__ == "__main__":

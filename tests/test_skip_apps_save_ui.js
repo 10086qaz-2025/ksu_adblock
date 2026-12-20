@@ -16,6 +16,7 @@ const context=vm.createContext({DATA:data,MOD:mod,APP_SETS_READY:true,SKIP:new S
     const r=cp.spawnSync('sh',['-c',cmd],{env,encoding:'utf8'});
     assert.equal(r.error,undefined);return {code:r.status,out:r.stdout};
   }});
+context.appCanWrite=()=>context.APP_SETS_READY;
 const start=html.indexOf("$('#sSkip').onclick="),end=html.indexOf('\n// 规则集：',start);
 assert(start>=0&&end>start);vm.runInContext(html.slice(start,end),context);
 async function click(){calls.length=0;messages.length=0;await button.onclick({currentTarget:button})}
