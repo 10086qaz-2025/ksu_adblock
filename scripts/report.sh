@@ -56,7 +56,8 @@ _guard_summary() {
   _summary=$(awk -v kind="$1" '
     BEGIN {n=0; last="无"}
     (kind=="start" && $0 ~ /^[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] 后台启动提交失败：/) ||
-    (kind=="heal" && $0 ~ /^[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] 规则自愈失败：/) {n++; last=substr($0,1,14)}
+    (kind=="heal" && $0 ~ /^[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] 规则自愈失败：/) ||
+    (kind=="heal_unknown" && $0 ~ /^[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9] 规则自愈状态未知：/) {n++; last=substr($0,1,14)}
     END {print n "|" last}
   ' "$DATA/guard.log" 2>/dev/null) || _summary=未知
   case "$_summary" in *[!0-9'|'\ :无-]*|'') echo 未知 ;; *) echo "$_summary" ;; esac
@@ -142,6 +143,18 @@ _report=$({
     case "$_rc" in 0) _mount=已挂载 ;; 1) _mount=未挂载 ;; esac
   fi
   echo "  挂载状态 = $_mount"
+  # 仅汇总当前进程命名空间的精确挂载点数量，不导出来源路径或推断所有权。
+  _mount_detail=未知
+  if [ -r /proc/self/mountinfo ]; then
+    _mount_detail=$(awk '
+      NF<10 || $1 !~ /^[0-9]+$/ || $2 !~ /^[0-9]+$/ {bad=1; next}
+      $5=="/system/etc" {etc++}
+      $5=="/system/etc/hosts" {hosts++}
+      END {if (!bad && NR>0) printf "%d|%d",etc,hosts; else exit 1}
+    ' /proc/self/mountinfo 2>/dev/null) || _mount_detail=未知
+    case "$_mount_detail" in ''|*[!0-9'|']*) _mount_detail=未知 ;; esac
+  fi
+  echo "  本进程精确挂载点数（system/etc|hosts） = $_mount_detail（不含上层覆盖或其他命名空间）"
   _compare=未知
   if [ -f "$DATA/hosts.full" ] && [ -r "$DATA/hosts.full" ] && [ -f /system/etc/hosts ] && [ -r /system/etc/hosts ]; then
     cmp -s "$DATA/hosts.full" /system/etc/hosts; _rc=$?
@@ -247,7 +260,8 @@ echo "【最近一次更新的结果】"
  fi
  echo "【有限历史与缓存摘要】"
  echo "  后台启动提交失败次数|末次时间 = $(_guard_summary start)"
- echo "  规则自愈提交失败次数|末次时间 = $(_guard_summary heal)"
+  echo "  规则自愈提交失败次数|末次时间 = $(_guard_summary heal)"
+  echo "  规则自愈状态未知次数|末次时间 = $(_guard_summary heal_unknown)"
  echo "  仅 guard.log 保留片段，时间无年份；不包含后台重建执行失败。"
  echo "  开屏已登记锁定条数 = $(_count "$DATA/splash_locked.list" '.')（不代表当前仍锁定）"
  echo "  开屏跳过登记条数 = $(_count "$DATA/splash_skip.txt" '.')"

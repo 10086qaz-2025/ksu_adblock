@@ -5,13 +5,14 @@
 #   旧的全拦模式会把它们一起误伤（用户实测「模块开着就联不上」）。
 #   v1.7：共享系统 UID（<10000，如高通 SystemHelper 与 system 共用 1000）直接跳过，
 #         按 UID 拦等于把整个 system 出口掐了。默认目标也去掉高通那个。
-#   叠加轻量 appops 限制（默认只动 READ_PHONE_STATE / 定位），不删改任何系统 APK，可完整撤销。
+#   历史方案还叠加 appops 限制；旧状态归属未确认，当前不能保证完整撤销。
 #   原模块的 hosts 文件没有带过来（会和本模块的 hosts 冲突）。
 # 现有规则缺少可验证的归属，禁止自动修改或清除；尤其不能加载可能
 # 包含任意 shell 代码的旧配置。冻结发生在任何配置读取和外部命令之前。
 case "$1" in
   enable|disable|apply|clear|guard)
     echo 'safety-blocked: 防火墙规则归属不可确认；现有规则和备份已保留，请人工核查。' >&2
+    echo 'risk: 按 UID 拦截可能影响共享 UID 的其他应用，并可能中断网络；冻结不代表已有规则已移除。' >&2
     exit 1 ;;
   status)
     echo 'safety=blocked'
@@ -19,6 +20,9 @@ case "$1" in
     echo 'enabled=unknown'
     echo 'rules=unknown'
     echo 'marker=unknown'
+    echo 'risk_shared_uid=unknown'
+    echo 'risk_network_interruption=unknown'
+    echo 'existing_rules_removed=unknown'
     exit 0 ;;
   config)
     echo 'safety=blocked'

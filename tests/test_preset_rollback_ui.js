@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../webroot/index.html'),'utf8');
-const update=html.slice(html.indexOf('function updateResultMessage('),html.indexOf('// 预设只管理'));
+const update=html.slice(html.indexOf('function updateResultMessage('),html.indexOf('// 本页面内存专用：'))+'\n'+
+  html.slice(html.indexOf('async function runUpdate('),html.indexOf('// 预设只管理'));
 const preset=html.slice(html.indexOf('const PRESET_SOURCES='),html.indexOf('async function applyBrand('));
 const roll=html.slice(html.indexOf("$('#bRoll').onclick="),html.indexOf("$('#pLite').onclick="));
 assert(update&&preset&&roll);
@@ -8,6 +9,7 @@ async function test(){
  let writes=[],messages=[],mode=null,commands=[],checks=[],source='awavenue|0|A|0\nling10007|0|B|0',log={hidden:true,textContent:'',scrollHeight:0};
  const button={classList:{contains:()=>false}};
  const c=vm.createContext({console,Math,Date,Number,Object,Error,SH:'sh adblock',DATA:'/data',__op:true,
+   opRecord:{begin:()=>null,finish:()=>{}},
    $:s=>s==='#log'?log:button,ask:async()=>true,chooseUpdateMode:async()=>mode,
    busy:async(_b,fn)=>fn(),setPillText:()=>{},sleep:async()=>{},refresh:async()=>{},loadSources:async()=>{},
    toast:(s,t)=>messages.push([s,t]),execR:async cmd=>{commands.push(cmd);return checks.shift()},

@@ -19,6 +19,7 @@ class RuleHealTest(unittest.TestCase):
         for directory in (self.data / "lists", self.mod / "scripts", self.bin):
             directory.mkdir(parents=True)
         (self.data / "lists" / "source.txt").write_text("source\n")
+        (self.data / "hosts.full").write_text("")
         self.write_script(self.mod / "scripts" / "spawn.sh", '''
 log=$1; shift
 "$@" >"$log" 2>&1
@@ -38,6 +39,7 @@ case "$1" in
 esac
 ''')
         text = GUARD.read_text()
+        self.unknown = text.split("rh_unknown() {", 1)[1].split("\n}\n", 1)[0]
         self.function = text.split("rule_heal() {", 1)[1].split("\n}\n", 1)[0]
 
     def write_script(self, path, body):
@@ -48,7 +50,8 @@ esac
         variables = dict(os.environ, PATH=f"{self.bin}:/usr/bin:/bin",
                          ADB_DATA=str(self.data), REBUILD_RC="0", MOUNT_RC="0", RULES="10")
         variables.update(env)
-        script = 'DATA=$ADB_DATA\nMODDIR=$TEST_MOD\nglog() { echo "$*"; }\nrule_heal() {' + self.function + '\n}\nrule_heal\n'
+        script = ('DATA=$ADB_DATA\nMODDIR=$TEST_MOD\nglog() { echo "$*"; }\n'
+                  'rh_unknown() {' + self.unknown + '\n}\nrule_heal() {' + self.function + '\n}\nrule_heal\n')
         variables["TEST_MOD"] = str(self.mod)
         return subprocess.run(["/bin/sh", "-c", script], env=variables,
                               text=True, capture_output=True)
@@ -64,7 +67,7 @@ esac
         (self.data / '.autoheal.tried').mkdir()
         result = self.run_heal()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("未启动重建", result.stdout)
+        self.assertIn("旧预约需人工核查", result.stdout)
         self.assertEqual(self.calls(), [])
         self.assertFalse((self.data / "rebuild.log").exists())
 
@@ -115,14 +118,110 @@ fi
         result = self.run_heal()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("无法启动重建", result.stdout)
-        self.assertTrue((self.data / ".autoheal.tried").exists())
+        self.assertEqual(len(list(self.data.glob(".autoheal.tried.*"))), 1)
 
     def test_concurrent_heals_start_at_most_one_worker(self):
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=2) as pool:
             list(pool.map(lambda _: self.run_heal(), range(2)))
         self.assertLessEqual(self.calls().count('rebuild'), 1)
-        self.assertTrue((self.data / '.autoheal.tried').is_file())
+        self.assertEqual(len(list(self.data.glob('.autoheal.tried.*'))), 1)
+
+    def test_previous_boot_marker_does_not_block(self):
+        (self.data / '.autoheal.tried.00000000-0000-0000-0000-000000000000').touch()
+        self.run_heal()
+        self.assertEqual(self.calls().count('rebuild'), 1)
+
+    def test_legacy_marker_blocks_and_is_preserved(self):
+        marker = self.data / '.autoheal.tried'
+        marker.touch()
+        result = self.run_heal()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('人工核查', result.stdout)
+        self.assertEqual(self.calls(), [])
+        self.assertTrue(marker.exists())
+
+    def test_healthy_rules_do_not_warn_about_legacy_marker(self):
+        (self.data / '.autoheal.tried').touch()
+        (self.data / 'hosts.full').write_text('0.0.0.0 example\n' * 10)
+        result = self.run_heal()
+        self.assertEqual(result.returncode, 0)
+        self.assertNotIn('旧预约', result.stdout)
+        self.assertEqual(self.calls(), [])
+
+    def test_legacy_warning_once_per_process(self):
+        (self.data / '.autoheal.tried').touch()
+        variables = dict(os.environ, ADB_DATA=str(self.data), TEST_MOD=str(self.mod))
+        script = ('DATA=$ADB_DATA\nMODDIR=$TEST_MOD\nglog() { echo "$*"; }\n'
+                  'rh_unknown() {' + self.unknown + '\n}\n'
+                  'rule_heal() {' + self.function + '\n}\nrule_heal\nrule_heal\n')
+        result = subprocess.run(['/bin/sh', '-c', script], env=variables,
+                                text=True, capture_output=True)
+        self.assertEqual(result.stdout.count('旧预约需人工核查'), 1)
+        self.assertEqual(self.calls(), [])
+
+    def test_missing_rules_are_healed(self):
+        (self.data / 'hosts.full').unlink()
+        result = self.run_heal()
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(self.calls(), ['rebuild', 'mount', 'status-desc'])
+
+    def test_dangling_rules_link_is_unknown_and_preserved(self):
+        path = self.data / 'hosts.full'
+        path.unlink()
+        path.symlink_to(self.data / 'missing-target')
+        result = self.run_heal()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('不可读', result.stdout)
+        self.assertEqual(self.calls(), [])
+        self.assertTrue(path.is_symlink())
+        self.assertFalse((self.data / 'missing-target').exists())
+
+    def test_rule_count_failure_is_unknown(self):
+        self.write_script(self.bin / 'grep', 'exit 2\n')
+        result = self.run_heal()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('规则计数失败', result.stdout)
+        self.assertEqual(self.calls(), [])
+
+    def test_unknown_reasons_are_deduplicated_and_reset(self):
+        path = self.data / 'hosts.full'
+        path.unlink()
+        path.symlink_to(self.data / 'missing-target')
+        self.write_script(self.bin / 'grep', 'exit 2\n')
+        variables = dict(os.environ, ADB_DATA=str(self.data), TEST_MOD=str(self.mod),
+                         PATH=f'{self.bin}:/usr/bin:/bin')
+        script = ('DATA=$ADB_DATA\nMODDIR=$TEST_MOD\nglog() { echo "$*"; }\n'
+                  'rh_unknown() {' + self.unknown + '\n}\n'
+                  'rule_heal() {' + self.function + '\n}\n'
+                  'rule_heal; rule_heal\n'
+                  'rm "$DATA/hosts.full"; : > "$DATA/hosts.full"\n'
+                  'rule_heal; rule_heal\n'
+                  'rm "$DATA/hosts.full"; ln -s missing-target "$DATA/hosts.full"\n'
+                  'rule_heal; rule_heal\n')
+        result = subprocess.run(['/bin/sh', '-c', script], env=variables,
+                                text=True, capture_output=True)
+        self.assertEqual(result.stdout.count('规则副本不可读'), 2)
+        self.assertEqual(result.stdout.count('规则计数失败'), 1)
+        self.assertEqual(self.calls(), [])
+
+    def test_healthy_rules_reset_unknown_warning(self):
+        path = self.data / 'hosts.full'
+        path.unlink()
+        path.symlink_to('missing-target')
+        variables = dict(os.environ, ADB_DATA=str(self.data), TEST_MOD=str(self.mod))
+        script = ('DATA=$ADB_DATA\nMODDIR=$TEST_MOD\nglog() { echo "$*"; }\n'
+                  'rh_unknown() {' + self.unknown + '\n}\n'
+                  'rule_heal() {' + self.function + '\n}\n'
+                  'rule_heal; rule_heal\n'
+                  'rm "$DATA/hosts.full"\n'
+                  'i=0; while [ "$i" -lt 10 ]; do echo "0.0.0.0 x" >> "$DATA/hosts.full"; i=$((i+1)); done\n'
+                  'rule_heal\nrm "$DATA/hosts.full"; ln -s missing-target "$DATA/hosts.full"\n'
+                  'rule_heal\n')
+        result = subprocess.run(['/bin/sh', '-c', script], env=variables,
+                                text=True, capture_output=True)
+        self.assertEqual(result.stdout.count('规则副本不可读'), 2)
+        self.assertEqual(self.calls(), [])
 
 
 if __name__ == "__main__":

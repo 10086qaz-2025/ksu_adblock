@@ -441,7 +441,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 .ruleitem .sw{width:44px;height:26px}
 .ruleitem .sw i::before{width:20px;height:20px}
 .ruleitem .sw input:checked+i::before{transform:translateX(18px)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.138 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.139 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -1263,9 +1263,34 @@ function showSourceCache(){
   $('#src').innerHTML=cache.rows.map(r=>`<div class="row"><div>${esc(SRC[r.id])}<div class="mut">${r.c?r.c.toLocaleString()+' 行':'未下载'}</div></div><label class="sw"><input type="checkbox" disabled ${r.en==='1'?'checked':''}><i></i></label></div>`).join('');
   return true;
 }
+// 后台快照仅供展示：不用于预设、写入或构造实时状态。
+async function showSourceSnapshot(){
+  const epoch=window.__srcEpoch||0,syncVersion=sourceSyncVersion;
+  let result;
+  try{result=await execR(`sh ${MOD}/scripts/snapshot.sh read`,1500)}catch(e){return false}
+  if(result.code||window.__srcWrites||sourceSyncPending||window.__sourceLive||epoch!==(window.__srcEpoch||0)||syncVersion!==sourceSyncVersion)return false;
+  const lines=String(result.out).trim().split('\n');
+  if(lines.length<5||lines.length>32||!/^freshness=(fresh|stale)$/.test(lines[0])||lines[1]!=='snapshot=v1'||!/^time=\d{1,12}$/.test(lines[2])||!/^boot=[a-fA-F0-9-]{1,64}$/.test(lines[3]))return false;
+  const at=Number(lines[2].slice(5))*1000,rows=[],ids=new Set();
+  if(!Number.isSafeInteger(at)||!Number.isFinite(new Date(at).getTime()))return false;
+  for(const line of lines.slice(4)){
+    const m=/^source_([a-z0-9_]+)=([01])$/.exec(line);
+    if(!m||!Object.prototype.hasOwnProperty.call(SRC,m[1])||ids.has(m[1]))return false;
+    ids.add(m[1]);rows.push({id:m[1],en:m[2]});
+  }
+  if(!ids.has('builtin'))return false;
+  invalidateSourceState();
+  sourceReadOnly('后台快照（只读） · 采集时间：'+new Date(at).toLocaleString()+' · '+(lines[0]==='freshness=fresh'?'未过期':'已过期')+' · 不含条数及自定义源；同步后才能操作');
+  const label=id=>esc(SRC[id].replace(/（[^）]*\d[^）]*条[^）]*）/g,'').replace(/\s*\d+(?:\.\d+)?\s*万?\s*条/g,''));
+  $('#src').innerHTML=rows.map(r=>`<div class="row"><div>${label(r.id)}<div class="mut">条数未采集</div></div><label class="sw"><input type="checkbox" disabled ${r.en==='1'?'checked':''}><i></i></label></div>`).join('')+
+    Object.keys(SRC).filter(id=>!ids.has(id)).map(id=>`<div class="row"><div>${label(id)}<div class="mut">状态未知 · 条数未采集</div></div></div>`).join('');
+  return {fresh:lines[0]==='freshness=fresh',epoch:window.__srcEpoch||0};
+}
 let sourceSyncPending=null;
+let sourceSyncVersion=0;
 function syncSources(){
   if(sourceSyncPending)return sourceSyncPending;
+  sourceSyncVersion++;
   const p=loadSources(),seq=window.__srcReadSeq;
   sourceSyncPending=(async()=>{try{const live=await p;if(window.__sourceLive!==live)throw new Error('规则来源状态已变化，请重新读取')}catch(e){if(seq===window.__srcReadSeq)sourceReadOnly('同步失败或结果已过期；当前列表只读，请重试');throw e}finally{sourceSyncPending=null}})();
   return sourceSyncPending;
@@ -3696,8 +3721,28 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
     if(sourceSyncPending)return sourceSyncPending.catch(()=>{});
     const live=window.__sourceLive,age=live&&Date.now()-live.at;
     if(live&&Number.isFinite(age)&&age>=0&&age<300000)return Promise.resolve();
+    if(live){invalidateSourceState();sourceReadOnly('规则源状态已过期；当前列表只读，正在读取');}
     if(showSourceCache()){window.__rulesLoaded=true;return Promise.resolve()}
-    return sourcesLoading=syncSources().then(()=>{window.__rulesLoaded=true}).catch(()=>{}).then(()=>{sourcesLoading=null});
+    const epoch=window.__srcEpoch||0,syncVersion=sourceSyncVersion;
+    return sourcesLoading=(async()=>{
+      const snapshot=await showSourceSnapshot();
+      if(snapshot){
+        window.__rulesLoaded=true;
+        if(snapshot.fresh)return;
+        // 过期快照仅作等待期间的预览，仍自动尝试读取实时列表。
+        if(sourceSyncPending||window.__sourceLive||window.__srcWrites||snapshot.epoch!==(window.__srcEpoch||0)||syncVersion!==sourceSyncVersion)return;
+        const message=$('#srcstat').textContent;
+        try{await syncSources()}catch(e){
+          if(!window.__sourceLive&&!window.__srcWrites&&sourceSyncVersion===syncVersion+1&&
+             ((window.__srcEpoch||0)===snapshot.epoch||(window.__srcEpoch||0)===snapshot.epoch+1))
+            sourceReadOnly(message+' · 自动同步失败，请手动重试');
+        }
+        return;
+      }
+      // 读取期间若手动同步或发生写入，不启动额外同步，也不覆盖其结果。
+      if(sourceSyncPending||window.__sourceLive||window.__srcWrites||epoch!==(window.__srcEpoch||0)||syncVersion!==sourceSyncVersion)return;
+      try{await syncSources();window.__rulesLoaded=true}catch(e){}
+    })().finally(()=>{sourcesLoading=null});
   };
   window.__tabHooks.home=()=>{const now=Date.now();if(window.__homeFresh&&now-(window.__homeFreshAt||0)<15000)return;window.__homeFreshAt=now;refresh().then(()=>{window.__homeFresh=1;return loadStats()}).catch(()=>{})};
   // 兜底：万一首屏那次没成功，进名单页时再补载一次

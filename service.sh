@@ -6,11 +6,11 @@ MODDIR=${0%/*}
 DATA=/data/adb/ksu_adblock
 until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 5; done
 echo 0 > $DATA/boot_count
-# 上一轮开机留下的 pid 文件全部作废：重启后 pid 从头分配，旧 pid 很可能正被别的进程占着，
-# 守护会误以为「自己已经在跑」而不再启动（各脚本里还会再核对一次命令行，这里是第一道保险）。
-# 这个时候本轮的守护都还没启动，删掉的一定是旧文件
+# 沿用旧版 PID 清理行为；软重启可能仍有旧 worker 在运行，不能据此确认去重。
+# 完整修复需要统一进程身份和启动预约，不能仅靠 PID 文件判断。
 for _n in guard fgwatch learn stats skip appwatch observe; do rm -f $DATA/$_n.pid; done
-# 规则自愈每个开机周期允许重试一次
+# 沿用旧版预约清理以避免永久阻断自愈；旧 worker 状态仍可能未知。
+# 新式 boot ID 预约不在服务重启时清除。
 rm -f $DATA/.autoheal.tried 2>/dev/null
 
 # 上次开机若停在「应用排除暂停」状态（paused 且没有 suspended），恢复完整规则。
@@ -19,10 +19,10 @@ if [ -f "$DATA/paused" ] && [ ! -f "$DATA/suspended" ]; then
   sh "$MODDIR/scripts/adblock.sh" resume >/dev/null 2>&1
 fi
 
-# 挂载 hosts（内部含 bind → overlay 两级兜底）
+# 尝试挂载 hosts；发现归属不明的现存挂载时不自动卸载或覆盖。
 # 注意：挂载会让 /proc/mounts 出现 /system/etc/hosts 的一条 bind，部分 App（银行/游戏反作弊/
 # 环境检测）看到就拒绝启动或报「检测到挂载」。这是 hosts 类模块的固有代价，不是本模块的故障；
-# 遇到这类 App，先在首页关掉「启用拦截」（现在会真正卸载），用完再打开。
+# 遇到这类 App 可尝试在首页关闭拦截；挂载归属不明时关闭可能无法完成，需核查状态。
 # ---- 顺序很重要：先补齐规则副本，再挂载 ----
 # v3.9.96 及以前是「先 mount、后台再 rebuild」，而那个后台是裸 `( … ) &` 子 shell，
 # 会跟着 service.sh 一起被系统杀掉。结果重建从没跑完、hosts.full 一直是空的、

@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 const html=fs.readFileSync(require('node:path').join(__dirname,'../webroot/index.html'),'utf8');
 assert.match(html,/data-state="unknown" id="pBrand">系统广告（待确认）<\/button>/,'首页首屏不能把未读取状态显示为关闭');
 const first=html.indexOf('async function paintPresetState(){');
-const last=html.indexOf('async function runUpdate(',first);
+const last=html.indexOf('function updateResultMessage(',first);
 assert(first>=0&&last>first);
 const buttons={}; for(const id of ['pLite','pBal','pStrong','pDef','pBrand']){
   const on=new Set();buttons[id]={textContent:id,dataset:{},setAttribute(){},removeAttribute(){},classList:{toggle:(x,b)=>b?on.add(x):on.delete(x),contains:x=>on.has(x),remove:x=>on.delete(x)}};

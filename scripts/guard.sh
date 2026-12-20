@@ -93,21 +93,53 @@ ensure_all() {
 # 规则副本自愈：hosts.full 空了、但「已经下载过源」——说明是重建没跑完（被杀/断电），
 # 不是用户没下规则。后台补一次，每开机周期最多一次，避免反复空转。
 # 这是「升级后规则一直 0、必须手动一键修复」的最后一道保险。
+rh_unknown() {
+  if [ "${_rh_last_unknown:-}" != "$1" ]; then
+    glog "规则自愈状态未知：$1，未启动重建"
+    _rh_last_unknown=$1
+  fi
+  return 1
+}
 rule_heal() {
   [ -f "$DATA/disabled" ] && return 0
   [ -f "$DATA/suspended" ] && return 0
   [ -f "$DATA/rebuild.pending" ] && return 0
   [ -d "$DATA/build.lock" ] && return 0
-  [ -f "$DATA/.autoheal.tried" ] && return 0
-  _rf=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _rf=${_rf:-0}
-  [ "$_rf" -ge 10 ] && return 0
+  # 可搜索的数据目录中明确不存在副本，才作为零条；链接或不可读均为未知。
+  if [ ! -d "$DATA" ] || [ ! -r "$DATA" ] || [ ! -x "$DATA" ] || [ -L "$DATA/hosts.full" ]; then
+    rh_unknown '规则副本不可读'; return 1
+  fi
+  if [ ! -e "$DATA/hosts.full" ]; then
+    _rf=0
+  else
+    if [ ! -f "$DATA/hosts.full" ] || [ ! -r "$DATA/hosts.full" ]; then
+      rh_unknown '规则副本不可读'; return 1
+    fi
+    _rf=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _rh_count_rc=$?
+    if [ "$_rh_count_rc" -gt 1 ]; then
+      rh_unknown '规则计数失败'; return 1
+    fi
+    case "$_rf" in ''|*[!0-9]*) rh_unknown '规则计数无效'; return 1 ;; esac
+  fi
+  if [ "$_rf" -ge 10 ]; then _rh_last_unknown=; return 0; fi
   _has=0
   for _f in "$DATA"/lists/*.txt "$DATA"/local/*.txt; do
     [ -s "$_f" ] && { _has=1; break; }
   done
-  [ "$_has" = 1 ] || return 0
+  if [ "$_has" != 1 ]; then _rh_last_unknown=; return 0; fi
+  # 旧标记无法判断所属 boot 或 worker 状态，不迁移、不删除、不重试。
+  if [ -e "$DATA/.autoheal.tried" ] || [ -L "$DATA/.autoheal.tried" ]; then
+    rh_unknown '旧预约需人工核查'; return 1
+  fi
+  _rh_boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+  if ! printf '%s\n' "$_rh_boot" | grep -Eq '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'; then
+    rh_unknown '无法读取 boot ID'; return 1
+  fi
+  _rh_last_unknown=
+  _rh_marker=$DATA/.autoheal.tried.$_rh_boot
+  if [ -e "$_rh_marker" ] || [ -L "$_rh_marker" ]; then return 0; fi
   # 排他创建：并发调用只能有一个启动自愈；异常遗留标记不自动清除。
-  if ! (umask 077; set -C; : > "$DATA/.autoheal.tried") 2>/dev/null; then
+  if ! (umask 077; set -C; : > "$_rh_marker") 2>/dev/null; then
     glog "规则自愈失败：无法记录尝试，未启动重建"
     return 1
   fi
@@ -223,6 +255,19 @@ auto_update() {
   [ "$_au_rc" = 0 ] || { glog '自动更新未启动或状态未知'; return 1; }
 }
 
+# 仅提交轻量只读快照，不等待 worker，也不把提交当成采集成功。
+# guard 重启、系统时间回退或后台启动失败均可能导致快照过期；界面必须回读时间。
+snapshot_tick() {
+  _sn_now=$(date +%s 2>/dev/null) || return 0
+  case "$_sn_now" in ''|*[!0-9]*|?????????????*) return 0 ;; esac
+  if [ -n "${_sn_last:-}" ]; then
+    if [ "$_sn_now" -lt "$_sn_last" ]; then _sn_last=$_sn_now; return 0; fi
+    [ $((_sn_now - _sn_last)) -ge 300 ] || return 0
+  fi
+  _sn_last=$_sn_now
+  sh "$MODDIR/scripts/spawn.sh" /dev/null sh "$MODDIR/scripts/snapshot.sh" refresh >/dev/null 2>&1 || :
+}
+
 status_lines() {
   g=0; gd_alive && g=1; echo guard=$g
   fg=0; fg_alive && fg=1
@@ -238,8 +283,9 @@ case "$1" in
     if gd_alive; then read -r gp < "$DATA/guard.pid"; [ "$gp" != "$$" ] && exit 0; fi
     trap : USR1                                          # 先装信号处理再写 pid（power.sh 凭 pid 发信号）
     migrate; echo $$ > "$DATA/guard.pid"; glog "守护进程启动"
+    _sn_last=
     # 后台检查间隔按省电档位（P_GUARD）：低档位更省电，nap_i 可被 USR1 立即打断
-    while true; do power_load; ensure_all; auto_update; nap_i "${P_GUARD:-60}"; done ;;
+    while true; do power_load; ensure_all; auto_update; snapshot_tick; nap_i "${P_GUARD:-60}"; done ;;
   ensure)
     migrate; ensure_all
     if ! gd_alive; then glog "启动：守护进程"; spawn "$MODDIR/scripts/guard.sh" daemon; fi

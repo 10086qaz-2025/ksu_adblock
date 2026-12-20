@@ -59,11 +59,26 @@ class FirewallFreezeTest(unittest.TestCase):
         before = self.snapshot()
         result = self.run_command("status")
         self.assertEqual(result.returncode, 0)
-        for line in ("safety=blocked", "enabled=unknown", "rules=unknown", "marker=unknown"):
+        for line in ("safety=blocked", "enabled=unknown", "rules=unknown", "marker=unknown",
+                     "risk_shared_uid=unknown", "risk_network_interruption=unknown",
+                     "existing_rules_removed=unknown"):
             self.assertIn(line, result.stdout.splitlines())
         result = self.run_command("config")
         self.assertEqual(result.returncode, 0)
         self.assertIn("config=unknown", result.stdout.splitlines())
+        self.assertEqual(self.snapshot(), before)
+        self.assertFalse(self.log.exists())
+
+    def test_mock_dual_stack_and_unknown_rules_never_touched(self):
+        # The simulated backend owns independent v4/v6/nft state. The freeze
+        # must not even query it: matching rules may belong to someone else.
+        state = self.data / "mock_backend"
+        state.mkdir()
+        for name in ("ipv4", "ipv6", "nft"):
+            (state / name).write_text("unknown owner: reject uid 10001\n")
+        before = self.snapshot()
+        for command in ("enable", "disable", "apply", "clear", "guard", "status", "config"):
+            self.run_command(command)
         self.assertEqual(self.snapshot(), before)
         self.assertFalse(self.log.exists())
 

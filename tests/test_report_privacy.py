@@ -34,7 +34,8 @@ class ReportPrivacyTest(unittest.TestCase):
             (data / "guard.pid").write_text(secret + "\n")
             (data / "guard.log").write_text(
                 "12-01 01:02:03 后台启动提交失败：" + secret + "\n"
-                "12-02 02:03:04 规则自愈失败：" + secret + "\n")
+                "12-02 02:03:04 规则自愈失败：" + secret + "\n"
+                "12-03 03:04:05 规则自愈状态未知：" + secret + "\n")
             fakebin = root / "bin"
             fakebin.mkdir()
             chattr = fakebin / "chattr"
@@ -49,8 +50,10 @@ class ReportPrivacyTest(unittest.TestCase):
             self.assertIn("系统修改登记条数 = 2", report)
             self.assertIn("后台启动提交失败次数|末次时间 = 1|12-01 01:02:03", report)
             self.assertIn("规则自愈提交失败次数|末次时间 = 1|12-02 02:03:04", report)
+            self.assertIn("规则自愈状态未知次数|末次时间 = 1|12-03 03:04:05", report)
             self.assertIn("应有规则 = 未知", report)
             self.assertIn("hosts.full 与系统 hosts 内容比较 = 未知", report)
+            self.assertRegex(report, r"本进程精确挂载点数（system/etc\|hosts） = (未知|\d+\|\d+)")
             self.assertIn("guard = 未知（进程记录缺失或无效）", report)
             for sensitive in (secret, "alice", "password", "token=", "secret-name", "fragment", "example.org", "custom_1", "private-rule.example", "private.package"):
                 self.assertNotIn(sensitive, report)
