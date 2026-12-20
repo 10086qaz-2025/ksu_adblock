@@ -5,7 +5,7 @@ const source=html.slice(html.indexOf("$('#src').addEventListener('change'"),html
 assert(preset.includes('async function applyPreset')&&source.includes('sourceSaved'));
 let result,handler,messages=[];
 const context=vm.createContext({
-  $:()=>({addEventListener:(_event,fn)=>{handler=fn}}),SH:'adblock',SRC:{},__toastSeq:0,
+  window:{__sourceLive:{}},sourceCanWrite:()=>true,$:()=>({addEventListener:(_event,fn)=>{handler=fn}}),SH:'adblock',SRC:{},__toastSeq:0,
   ask:async()=>true,chooseUpdateMode:async()=>null,busy:async(_b,f)=>f(),
   adb:{sources:async()=>`awavenue|1|x|1\nling10007|1|x|1`,sourceSet:async()=>{}},
   execR:async()=>{if(result instanceof Error)throw result;return result},

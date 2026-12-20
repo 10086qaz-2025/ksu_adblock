@@ -441,7 +441,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 .ruleitem .sw{width:44px;height:26px}
 .ruleitem .sw i::before{width:20px;height:20px}
 .ruleitem .sw input:checked+i::before{transform:translateX(18px)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.135 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.136 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -547,7 +547,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 <div class="card"><h2>规则来源</h2>
 
   <div class="mut" id="srcstat" style="margin-bottom:8px">正在读取…</div>
-  <div class="btns"><button class="sec" data-nc="1" id="srcToggle">展开规则源列表</button></div>
+  <div class="btns"><button class="sec" data-nc="1" id="srcToggle">展开规则源列表</button><button class="sec" data-nc="1" id="srcSync">同步规则源</button></div>
   <div id="srcBody" hidden>
   <div class="btns"><button class="sec" data-nc="1" id="bProbe">测试下载线路（记住最快的）</button></div>
   <pre id="plog" hidden></pre>
@@ -1134,15 +1134,20 @@ function execR(cmd,ms=40000){return new Promise((res,rej)=>{
 const F={auto:true,apps:true,pending:'待生效',warn:'规则尚未生效，请重启一次手机以挂载模块的 hosts 文件。',
   async init(){if(typeof ksu==='undefined'){const b=$('#bad');b.textContent='请在支持 WebUI 的管理器中打开此页面（如 KernelSU 管理器：模块 → WebUI）。若你的管理器不支持 WebUI，可点模块的「操作」按钮更新规则，或在 root 终端执行 sh /data/adb/modules/ksu_adblock/scripts/adblock.sh update';b.style.display='block';throw 0}}};
 function invalidateSourceState(){
-  delete window.__srcOn;window.__srcEpoch=(window.__srcEpoch||0)+1;
+  delete window.__srcOn;delete window.__sourceLive;window.__srcEpoch=(window.__srcEpoch||0)+1;
   const b=$('#pBrand');if(!b)return;
   b.dataset.label='系统广告（按品牌）';b.dataset.state='unknown';
   if(!b.classList.contains('busy'))b.textContent='系统广告（待确认）';
   b.classList.remove('on');b.removeAttribute('aria-pressed');
 }
+async function sourceMutation(fn){
+  window.__srcWrites=(window.__srcWrites||0)+1;
+  invalidateSourceState();sourceReadOnly('规则源正在修改；当前列表只读，请稍后同步');
+  try{return await fn()}finally{window.__srcWrites--;invalidateSourceState()}
+}
 const adb={
   status:()=>exec(`${SH} status`),sources:async()=>{const r=await execR(`${SH} sources`);if(r.code)throw new Error('读取规则源失败');return r.out},
-  sourceSet:async(i,v)=>{invalidateSourceState();try{const r=await execR(`${SH} source_set ${i} ${v}`);if(r.code)throw new Error('规则源设置失败：'+(r.out||'请重试'));return r.out}finally{invalidateSourceState()}},rebuild:()=>exec(`${SH} rebuild`),mount:()=>exec(`${SH} mount`),
+  sourceSet:async(i,v)=>sourceMutation(async()=>{const r=await execR(`${SH} source_set ${i} ${v}`);if(r.code)throw new Error('规则源设置失败：'+(r.out||'请重试'));return r.out}),rebuild:()=>exec(`${SH} rebuild`),mount:()=>exec(`${SH} mount`),
   enable:async()=>{const r=await execR(`${SH} enable`);if(r.code)throw new Error(r.out||'启用未完成，请检查状态');return r.out},
   disable:async()=>{const r=await execR(`${SH} disable`);if(r.code)throw new Error(r.out||'关闭未完成，请检查状态');return r.out},auto:async v=>{const r=await execR(`${SH} auto ${v}`);if(r.code)throw new Error(r.out||'自动更新设置未完成');return r.out},
   update:(mode,id)=>exec(`(nohup sh -c '${SH} update ${mode||''}; r=$?; echo UPDATE_EXIT=$r' > ${DATA}/update-ui-${id}.log 2>&1 </dev/null &)`),
@@ -1229,20 +1234,54 @@ function focusRow(id){
   setTimeout(()=>{try{row.scrollIntoView({block:'center'})}catch(e){}},60);
   setTimeout(()=>row.classList.remove('hl'),2800);
 }
+// 缓存只保存内置源的状态摘要，不保存名称、订阅链接或名单。
+function sourceReadOnly(message){
+  delete window.__sourceLive;delete window.__srcOn;delete window.__cline;
+  const box=$('#src');if(box)box.querySelectorAll('input,button').forEach(el=>{el.disabled=true});
+  const st=$('#srcstat');if(st)st.textContent=message;
+}
+function sourceCanWrite(live){
+  if(!live||window.__sourceLive!==live)return false;
+  const age=Date.now()-live.at;
+  if(Number.isFinite(age)&&age>=0&&age<300000)return true;
+  sourceReadOnly('规则源状态已过期；当前列表只读，请先同步');
+  toast('规则源状态已过期，请先同步','warn');return false;
+}
+function showSourceCache(){
+  let cache;
+  try{const raw=localStorage.getItem('sourceSummaryV1');if(!raw||raw.length>65536)return false;cache=JSON.parse(raw)}catch(e){return false}
+  const now=Date.now();
+  if(!cache||cache.readOnly!==true||!Number.isFinite(cache.at)||cache.at>now||now-cache.at>=300000||!Array.isArray(cache.rows)||!cache.rows.length||cache.rows.length>Object.keys(SRC).length)return false;
+  const ids=new Set();
+  if(cache.rows.some(r=>!r||Object.keys(r).sort().join(',')!=='c,en,id'||typeof r.id!=='string'||!Object.prototype.hasOwnProperty.call(SRC,r.id)||ids.has(r.id)||(ids.add(r.id),false)||!['0','1'].includes(r.en)||!Number.isSafeInteger(r.c)||r.c<0))return false;
+  invalidateSourceState();
+  sourceReadOnly('缓存预览（只读） · '+new Date(cache.at).toLocaleString()+' · 同步后才能操作；不含自定义源');
+  $('#src').innerHTML=cache.rows.map(r=>`<div class="row"><div>${esc(SRC[r.id])}<div class="mut">${r.c?r.c.toLocaleString()+' 行':'未下载'}</div></div><label class="sw"><input type="checkbox" disabled ${r.en==='1'?'checked':''}><i></i></label></div>`).join('');
+  return true;
+}
+let sourceSyncPending=null;
+function syncSources(){
+  if(sourceSyncPending)return sourceSyncPending;
+  const p=loadSources(),seq=window.__srcReadSeq;
+  sourceSyncPending=(async()=>{try{const live=await p;if(window.__sourceLive!==live)throw new Error('规则来源状态已变化，请重新读取')}catch(e){if(seq===window.__srcReadSeq)sourceReadOnly('同步失败或结果已过期；当前列表只读，请重试');throw e}finally{sourceSyncPending=null}})();
+  return sourceSyncPending;
+}
 async function loadSources(){
+  sourceReadOnly('正在同步规则源；当前列表只读');
   const epoch=window.__srcEpoch||0,seq=window.__srcReadSeq=(window.__srcReadSeq||0)+1;
   let text;
   try{text=await adb.sources()}
   catch(e){
-    if(epoch===(window.__srcEpoch||0)&&seq===window.__srcReadSeq){invalidateSourceState();paintPresetState().catch(()=>{})}
+    if(epoch===(window.__srcEpoch||0)&&seq===window.__srcReadSeq){sourceReadOnly('同步失败；当前列表只读，请重试');invalidateSourceState();paintPresetState().catch(()=>{})}
     throw e;
   }
-  if(epoch!==(window.__srcEpoch||0)||seq!==window.__srcReadSeq)throw new Error('规则来源状态已变化，请重新读取');
+  if(window.__srcWrites||epoch!==(window.__srcEpoch||0)||seq!==window.__srcReadSeq)throw new Error('规则来源状态已变化，请重新读取');
   const raw=text.trim().split('\n').filter(Boolean);
   // 哪些是自定义源、链接是什么、哪些行不合法，全由脚本 sources 报出来（自定义源多一栏链接，
   // 不合法的行以 _ghost 开头）——界面不再自己读清单、自己编号，列表和实际生效的永远是同一条
   const rows=raw.filter(l=>!l.startsWith('_ghost|')).map(l=>{const a=l.split('|');
     return{id:a[0],en:a[1],name:a[2],c:Number(a[3])||0,url:a[0].startsWith('custom_')?a.slice(4).join('|'):''}});
+  if(!rows.length||rows.some(r=>!r.id||!['0','1'].includes(r.en)))throw new Error('规则来源数据不完整');
   const ghosts=raw.filter(l=>l.startsWith('_ghost|')).map(l=>l.split('|')[2]||'');
   const cline={};for(const r of rows)if(r.url)cline[r.id]={nm:r.name,url:r.url};
   window.__cline=cline;
@@ -1283,16 +1322,20 @@ async function loadSources(){
   // 不合法行的「删」按钮（按整行删，交给脚本 custom_del）
   $('#src').querySelectorAll('.cdel2').forEach(el=>{
     el.onclick=()=>busy(el,async()=>{
+      const live=window.__sourceLive;if(!sourceCanWrite(live))return;
       if(!await ask('删除这条无效的自定义源？'))return;
+      if(!sourceCanWrite(live))return;
       await removeCustomSource(el.dataset.b);
     });
   });
   // 自定义源的「删」按钮（按链接删；它下载的规则文件由脚本一并清掉）
   $('#src').querySelectorAll('.cdel').forEach(el=>{
     el.onclick=()=>busy(el,async()=>{
+      const live=window.__sourceLive;if(!sourceCanWrite(live))return;
       const e=(window.__cline||{})[el.dataset.k];
       if(!e||!e.url){toast('没找到这个自定义源，请退出页面重新进入','warn');return}
       if(!await ask('删除自定义源「'+e.nm+'」？\n\n规则会重新生成，其他来源不变。'))return;
+      if(!sourceCanWrite(live))return;
       await removeCustomSource(b64(e.url));
     });
   });
@@ -1319,7 +1362,12 @@ async function loadSources(){
       st.textContent='已启用 '+on+'/'+o.length+' 个规则源 · 合计 '+(total?total.toLocaleString():'未下载');
     }
   }catch(e){}
-  try{await paintPresetState()}catch(e){}
+  const live=window.__sourceLive={at:Date.now()};
+  try{const safe=rows.filter(r=>Object.prototype.hasOwnProperty.call(SRC,r.id)).map(r=>({id:r.id,en:r.en,c:r.c}));
+    if(safe.length&&new Set(safe.map(r=>r.id)).size===safe.length) localStorage.setItem('sourceSummaryV1',JSON.stringify({at:Date.now(),readOnly:true,rows:safe}));
+  }catch(e){}
+  try{paintPresetState().catch(()=>{})}catch(e){}
+  return live;
 }
 
 
@@ -1538,6 +1586,7 @@ async function saveList(w,sel,btn){
   toast(r.out.includes('apply-deferred')?'黑名单已保存；当前暂停或禁用，应用已延后':'黑名单已保存，重建已完成；实际应用和 DNS 状态请核查','warn')})}
 
 $('#src').addEventListener('change',async e=>{const i=e.target;if(!i.dataset||!i.dataset.id)return;
+  const live=window.__sourceLive;if(!sourceCanWrite(live)){i.checked=!i.checked;return}
   // 打开 gov 源会连应用安装校验一起拦，装不上 APK，先给更详细的确认
   if(i.dataset.id==='gov'&&i.checked){
     if(!await ask('「政务+安装校验」源会拦掉工信部/公安部官网，以及小米/OPPO 的应用安装校验域名。\n\n拦了可能：备案查询打不开、装 APK 失败、应用商店异常。\n\n确实不需要这些功能再开。')){i.checked=false;return}
@@ -1548,6 +1597,7 @@ $('#src').addEventListener('change',async e=>{const i=e.target;if(!i.dataset||!i
     const nm=SRC[i.dataset.id]||i.dataset.name||i.dataset.id;
     if(!await ask((i.checked?'开启':'关闭')+'「'+nm+'」？\n\n'+(i.checked?'会重新生成规则，未下载的会先下载。':'将尝试重建规则；其他来源或强制名单可能仍拦截相同域名，挂载失败时变化也可能尚未生效。'))){i.checked=!i.checked;return}
   }
+  if(!sourceCanWrite(live)){i.checked=!i.checked;return}
   // 点击立刻给反馈：以前从确认框关掉到「已完成」之间几秒到几十秒什么都没有，
   // 用户不知道点没点上（反馈「点开关没有任何提醒」）。
   i.disabled=true;
@@ -1558,6 +1608,7 @@ $('#src').addEventListener('change',async e=>{const i=e.target;if(!i.dataset||!i
   const _seq=__toastSeq;
   let sourceSaved=false;
   try{
+    if(!sourceCanWrite(live)){i.checked=!i.checked;return}
     await adb.sourceSet(i.dataset.id,i.checked?1:0);
     sourceSaved=true;
     if(_needDl){
@@ -1856,7 +1907,7 @@ $('#pBrand').onclick=e=>applyBrand(e.currentTarget);
 $('#pDef').onclick=e=>applyPreset('def',e.currentTarget);
 async function removeCustomSource(encoded){
   let d;
-  try{d=await execR(`${SH} custom_del '${encoded}'`,30000)}catch(e){toast('删除结果未知，可能已部分修改；请刷新核查','warn');return}
+  try{d=await sourceMutation(()=>execR(`${SH} custom_del '${encoded}'`,30000))}catch(e){toast('删除结果未知，可能已部分修改；请刷新核查','warn');return}
   const status=kv(d.out||'').status;
   if(d.code||status!=='deleted'){toast('删除未确认，未重新生成；请刷新核查','warn');return}
   let build;
@@ -1874,7 +1925,7 @@ $('#cAdd').onclick=e=>busy(e.currentTarget,async()=>{
   // 查重、写文件、编号都交给脚本（custom_add）。以前是界面自己写文件再数行数当编号：
   // 清单最后一行没有结尾换行时脚本读不到，这一条永远进不了配置 —— 提示「已存在」，列表里却没有
   let added;
-  try{added=await execR(`${SH} custom_add '${b64(nm+'|'+url)}'`,30000)}catch(e){toast('添加结果未知，请刷新列表核查','warn');return}
+  try{added=await sourceMutation(()=>execR(`${SH} custom_add '${b64(nm+'|'+url)}'`,30000))}catch(e){toast('添加结果未知，请刷新列表核查','warn');return}
   if(added.code){toast('添加未确认，请刷新列表核查','warn');return}
   const r=kv(added.out||'');
   if(r.status==='exists'){
@@ -3121,7 +3172,7 @@ $('#splist').addEventListener('click',async e=>{
     }
     if(_spOpen)await loadSplash();await splashStatus()})});
 // 通用折叠：点按钮直接展开/收起，不弹确认；展开时才加载数据
-function bindFold(btnId,bodyId,onOpen){
+function bindFold(btnId,bodyId,onOpen,everyOpen){
   const b=$(btnId);if(!b)return;
   let open=false,loaded=false;
   b.onclick=()=>{
@@ -3130,10 +3181,11 @@ function bindFold(btnId,bodyId,onOpen){
     const label=b.dataset.label||b.textContent.replace(/^收起/,'展开');
     b.dataset.label=label;
     b.textContent=open?label.replace(/^展开/,'收起'):label;
-    if(open&&!loaded&&onOpen){loaded=true;Promise.resolve().then(onOpen).catch(()=>{loaded=false})}
+    if(open&&(!loaded||everyOpen)&&onOpen){loaded=true;Promise.resolve().then(onOpen).catch(()=>{loaded=false})}
   };
 }
-bindFold('#srcToggle','#srcBody',()=>loadSources());
+bindFold('#srcToggle','#srcBody',()=>window.__tabHooks.rules(),true);
+$('#srcSync').onclick=()=>syncSources().catch(()=>toast('同步失败，请重试','warn'));
 // 测试下载线路：并行测各镜像，把最快几条记住，之后更新优先用它们
 $('#bProbe').onclick=e=>busy(e.currentTarget,async()=>{
   const box=$('#plog');box.hidden=false;box.textContent='正在测试下载线路（并行，每条最多 8 秒）…';
@@ -3589,9 +3641,12 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
   // 保存前有 __listsLoaded 护栏，不会把没载入的空内容存进去（不会丢数据）。
   let sourcesLoading=null;
   window.__tabHooks.rules=()=>{
-    if(window.__rulesLoaded)return Promise.resolve();
     if(sourcesLoading)return sourcesLoading;
-    return sourcesLoading=loadSources().then(()=>{window.__rulesLoaded=true}).catch(()=>{}).then(()=>{sourcesLoading=null});
+    if(sourceSyncPending)return sourceSyncPending.catch(()=>{});
+    const live=window.__sourceLive,age=live&&Date.now()-live.at;
+    if(live&&Number.isFinite(age)&&age>=0&&age<300000)return Promise.resolve();
+    if(showSourceCache()){window.__rulesLoaded=true;return Promise.resolve()}
+    return sourcesLoading=syncSources().then(()=>{window.__rulesLoaded=true}).catch(()=>{}).then(()=>{sourcesLoading=null});
   };
   window.__tabHooks.home=()=>{const now=Date.now();if(window.__homeFresh&&now-(window.__homeFreshAt||0)<15000)return;window.__homeFreshAt=now;refresh().then(()=>{window.__homeFresh=1;return loadStats()}).catch(()=>{})};
   // 兜底：万一首屏那次没成功，进名单页时再补载一次

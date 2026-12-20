@@ -70,11 +70,7 @@ public class SkipService extends AccessibilityService {
     // 「跳过」虽然不能作为任意子串匹配，但应保留包名以启用安全的跳过按钮识别。
     private Set<String> skipPackages = new HashSet<>();
     private Set<String> pairPackages = new HashSet<>();
-    private StructStat rulesStamp;
-    private long rulesModifiedMillis;
-    private boolean rulesMissing;
-    private long lastRulesCheckAt = -1;
-    private long rulesMissingSince = -1;
+    private RulesReloader<RuleStamp, RuleSnapshot> rulesReloader;
     private static final long RULES_RETRY_MS = 1000;
     private File rulesFile;
     private File offFile;
@@ -414,38 +410,24 @@ public class SkipService extends AccessibilityService {
                 && a.st_ctime == b.st_ctime;
     }
 
-    private void reloadIfStale() {
-        if (rulesFile == null) return;
-        long now = SystemClock.elapsedRealtime();
-        if (lastRulesCheckAt >= 0 && now >= lastRulesCheckAt
-                && now - lastRulesCheckAt < RULES_RETRY_MS) return;
-        lastRulesCheckAt = now;
-        try {
-            StructStat before;
-            try {
-                before = Os.stat(rulesFile.getAbsolutePath());
-            } catch (ErrnoException e) {
-                if (e.errno != OsConstants.ENOENT) throw e;
-                // Confirm absence on a later event so a replace-via-unlink does not erase rules.
-                if (rulesMissingSince < 0) rulesMissingSince = now;
-                if (now - rulesMissingSince < RULES_RETRY_MS) return;
-                kwCache.clear(); coordCache.clear(); skipPackages.clear(); pairPackages.clear();
-                rulesStamp = null;
-                rulesMissing = true;
-                return;
-            }
-            rulesMissingSince = -1;
-            long modifiedMillis = rulesFile.lastModified();
-            if (!rulesMissing && sameRulesFile(before, rulesStamp)
-                    && modifiedMillis == rulesModifiedMillis) return;
-            Map<String, List<String>> keywords = new HashMap<>();
-            Map<String, String> coordinates = new HashMap<>();
-            Set<String> skips = new HashSet<>();
-            Set<String> pairs = new HashSet<>();
-            try (FileInputStream in = new FileInputStream(rulesFile);
-                 BufferedReader br = new BufferedReader(new InputStreamReader(in))) {
-            if (!sameRulesFile(before, Os.fstat(in.getFD())))
-                throw new java.io.IOException("规则文件在打开时发生变化");
+    private static final class RuleStamp {
+        final StructStat stat;
+        final long millis;
+        RuleStamp(StructStat stat, long millis) { this.stat = stat; this.millis = millis; }
+    }
+
+    private static final class RuleSnapshot {
+        final Map<String, List<String>> keywords = new HashMap<>();
+        final Map<String, String> coordinates = new HashMap<>();
+        final Set<String> skips = new HashSet<>();
+        final Set<String> pairs = new HashSet<>();
+    }
+
+    private RuleSnapshot parseRules(BufferedReader br) throws java.io.IOException {
+        RuleSnapshot result = new RuleSnapshot();
+        Map<String, List<String>> keywords = result.keywords;
+        Map<String, String> coordinates = result.coordinates;
+        Set<String> skips = result.skips, pairs = result.pairs;
             String line;
             while ((line = br.readLine()) != null) {
                 line = line.trim();
@@ -475,23 +457,49 @@ public class SkipService extends AccessibilityService {
                     l.add(val);
                 }
             }
-            if (!sameRulesFile(before, Os.fstat(in.getFD())))
-                throw new java.io.IOException("规则文件在读取时发生变化");
-            }
-            if (!sameRulesFile(before, Os.stat(rulesFile.getAbsolutePath()))
-                    || modifiedMillis != rulesFile.lastModified())
-                throw new java.io.IOException("规则文件在读取后发生替换");
-            kwCache = keywords;
-            coordCache = coordinates;
-            skipPackages = skips;
-            pairPackages = pairs;
-            rulesStamp = before;
-            rulesModifiedMillis = modifiedMillis;
-            rulesMissing = false;
-            Log.i(TAG, "规则已载入: " + kwCache.size() + " 个应用，" + coordCache.size() + " 个坐标规则");
-        } catch (Exception t) {
-            rulesMissingSince = -1;
-            Log.w(TAG, "读规则失败: " + t);
+        return result;
+    }
+
+    private void reloadIfStale() {
+        if (rulesFile == null) return;
+        if (rulesReloader == null) {
+            rulesReloader = new RulesReloader<>(new RulesReloader.Source<RuleStamp>() {
+                public RuleStamp stat() throws Exception {
+                    try {
+                        StructStat stat = Os.stat(rulesFile.getAbsolutePath());
+                        return new RuleStamp(stat, rulesFile.lastModified());
+                    } catch (ErrnoException e) {
+                        if (e.errno == OsConstants.ENOENT) return null;
+                        throw e;
+                    }
+                }
+                public RulesReloader.Opened<RuleStamp> open() throws Exception {
+                    final FileInputStream in = new FileInputStream(rulesFile);
+                    final RulesReloader.CountingInputStream counted = new RulesReloader.CountingInputStream(in);
+                    final BufferedReader reader = new BufferedReader(new InputStreamReader(counted));
+                    return new RulesReloader.Opened<RuleStamp>() {
+                        public RuleStamp stat() throws Exception {
+                            // The path millis is independently checked again after closing.
+                            return new RuleStamp(Os.fstat(in.getFD()), rulesFile.lastModified());
+                        }
+                        public BufferedReader reader() { return reader; }
+                        public void verifyComplete() throws Exception {
+                            counted.verifyComplete(Os.fstat(in.getFD()).st_size);
+                        }
+                        public void close() throws Exception { reader.close(); }
+                    };
+                }
+            }, this::parseRules,
+            (a, b) -> a != null && b != null && sameRulesFile(a.stat, b.stat) && a.millis == b.millis,
+            RuleSnapshot::new, RULES_RETRY_MS);
+        }
+        try {
+            rulesReloader.check(SystemClock.elapsedRealtime());
+            RuleSnapshot snapshot = rulesReloader.snapshot();
+            kwCache = snapshot.keywords; coordCache = snapshot.coordinates;
+            skipPackages = snapshot.skips; pairPackages = snapshot.pairs;
+        } catch (Exception e) {
+            Log.w(TAG, "读规则失败: " + e);
         }
     }
 

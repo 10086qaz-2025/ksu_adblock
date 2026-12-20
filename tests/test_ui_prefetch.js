@@ -7,8 +7,9 @@ const sources=html.slice(html.indexOf('  let sourcesLoading=null;'),html.indexOf
 assert(job.includes('const runJob=')&&sources.includes('__tabHooks.rules='));
 assert(!html.includes("if(document.hidden||curTab!=='home')return;\n    await window.__tabHooks.rules()"),'no automatic home prefetch');
 let sourceCalls=0,ruleCalls=0,resolveSource,rejectSource,resolveRule;
-const c=vm.createContext({Promise,window:{__tabHooks:{}},
-  loadSources(){sourceCalls++;return new Promise((resolve,reject)=>{resolveSource=resolve;rejectSource=reject})},
+const c=vm.createContext({Promise,sourceSyncPending:null,window:{__tabHooks:{}},
+  showSourceCache(){return sourceCalls===2},
+  syncSources(){sourceCalls++;return new Promise((resolve,reject)=>{resolveSource=resolve;rejectSource=reject})},
   APP_JOBS:{rules(){ruleCalls++;return new Promise(r=>resolveRule=r)}}});
 vm.runInContext(job+'\n'+sources,c);
 (async()=>{

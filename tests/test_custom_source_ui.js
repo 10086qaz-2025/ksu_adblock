@@ -4,7 +4,7 @@ const start=html.indexOf('async function removeCustomSource('),end=html.indexOf(
 assert(start>=0&&end>start);
 const nodes={},messages=[],calls=[];let mode='';
 function $(s){return nodes[s]||(nodes[s]={value:'',textContent:''})}
-const c=vm.createContext({$,SH:'sh adblock',busy:async(_b,fn)=>fn(),b64:s=>Buffer.from(s).toString('base64'),
+const c=vm.createContext({$,SH:'sh adblock',busy:async(_b,fn)=>fn(),sourceMutation:fn=>fn(),b64:s=>Buffer.from(s).toString('base64'),
   kv:s=>Object.fromEntries(s.split('\n').filter(l=>l.includes('=')).map(l=>{let i=l.indexOf('=');return [l.slice(0,i),l.slice(i+1)]})),
   toast:(s,t)=>messages.push([s,t]),refresh:async()=>{},loadSources:async()=>{if(mode==='listfail')throw new Error('refresh failed')},focusRow:()=>{},
   execR:async cmd=>{calls.push(cmd);

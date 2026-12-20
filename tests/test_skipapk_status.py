@@ -70,19 +70,19 @@ class StatusTests(unittest.TestCase):
 const fs=require('fs'), vm=require('vm'), assert=require('assert');
 const source=fs.readFileSync(process.argv[1],'utf8');
 const fn=source.slice(source.indexOf('async function apkRefresh(){'),source.indexOf("$('#apkInstall')&&",source.indexOf('async function apkRefresh(){')));
-const elements={apkStat:{style:{}},apkToggle:{},apkSw:{style:{}}};
+const elements={apkStat:{style:{}}};
 let response;
 const ctx={APK:'apk', $:s=>elements[s.slice(1)], execR:async()=>{if(response instanceof Error)throw response;return response},kv:s=>Object.fromEntries(s.trim().split('\n').filter(Boolean).map(x=>x.split('=')))};
 vm.createContext(ctx);vm.runInContext(fn,ctx);
-(async()=>{for(const [r,disabled,expected] of [
- [{code:0,out:'installed=1\nenabled=1\nsync_error=1'},false,'规则同步失败'],
- [{code:0,out:'installed=0\nenabled=0'},true,'未安装'],
- [{code:1,out:'installed=0\nenabled=0'},true,'状态未知'],
- [{code:0,out:''},true,'状态未知'],
- [{code:0,out:'installed=1\nenabled=unknown'},true,'状态未知'],
- [{code:0,out:'installed=1\nenabled=1\nconflict=unknown'},false,'无法确认是否存在'],
- [new Error('failure'),true,'状态未知']]){
- response=r;await ctx.apkRefresh();assert.equal(elements.apkToggle.disabled,disabled);assert(elements.apkStat.textContent.includes(expected));
+(async()=>{for(const [r,expected] of [
+ [{code:0,out:'installed=1\nenabled=1\nsync_error=1'},'规则同步失败'],
+ [{code:0,out:'installed=0\nenabled=0'},'未安装'],
+ [{code:1,out:'installed=0\nenabled=0'},'状态未知'],
+ [{code:0,out:''},'状态未知'],
+ [{code:0,out:'installed=1\nenabled=unknown'},'状态未知'],
+ [{code:0,out:'installed=1\nenabled=1\nconflict=unknown'},'无法确认潜在冲突'],
+ [new Error('failure'),'状态未知']]){
+ response=r;await ctx.apkRefresh();assert(elements.apkStat.textContent.includes(expected));
  if(expected==='状态未知')assert(!elements.apkStat.textContent.includes('无障碍未开启'));
 }})().catch(e=>{console.error(e);process.exit(1)});
 '''

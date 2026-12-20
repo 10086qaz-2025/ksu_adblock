@@ -8,9 +8,9 @@ const html = fs.readFileSync(path.join(__dirname, '../webroot/index.html'), 'utf
 const start = html.indexOf("$('#src').addEventListener('change',");
 const end = html.indexOf("$('#tEn').addEventListener('change',", start);
 assert(start >= 0 && end > start, 'source change handler not found');
-const source = html.slice(start, end);
+const source = html.slice(html.indexOf('function sourceCanWrite('), html.indexOf('function showSourceCache(')) + html.slice(start, end);
 
-async function run({id, checked, confirm = true, rebuild = {code: 0, out: 'Rules: 10'}}) {
+async function run({id, checked, confirm = true, readonly = false, expired = false, future = false, invalidateDuringConfirm = false, expireDuringConfirm = false, rebuild = {code: 0, out: 'Rules: 10'}}) {
   const events = [], messages = [];
   let handler;
   const target = {dataset: {id, c: '10'}, checked, disabled: false};
@@ -19,8 +19,9 @@ async function run({id, checked, confirm = true, rebuild = {code: 0, out: 'Rules
       assert.equal(selector, '#src');
       return {addEventListener: (event, fn) => { assert.equal(event, 'change'); handler = fn; }};
     },
-    SRC: {}, SH: 'sh mocked', __toastSeq: 0,
-    ask: async text => { events.push(['ask', text]); return confirm; },
+    window: {__sourceLive:readonly?null:{at:Date.now()-(expired?300001:0)+(future?60000:0)}}, SRC: {}, SH: 'sh mocked', __toastSeq: 0,
+    sourceReadOnly:()=>{context.window.__sourceLive=null},
+    ask: async text => { events.push(['ask', text]); if(invalidateDuringConfirm)context.window.__sourceLive=null; if(expireDuringConfirm)context.window.__sourceLive.at-=300001; return confirm; },
     adb: {sourceSet: async (...args) => { events.push(['sourceSet', ...args]); }},
     execR: async command => {
       events.push(['execR', command]);
@@ -39,6 +40,13 @@ async function run({id, checked, confirm = true, rebuild = {code: 0, out: 'Rules
 }
 
 (async () => {
+  const readonly=await run({id:'builtin',checked:true,readonly:true});
+  assert.deepEqual(readonly.events,[],'只读预览不得发起任何写操作');
+  const raced=await run({id:'builtin',checked:true,invalidateDuringConfirm:true});
+  assert.deepEqual(raced.events.map(e=>e[0]),['ask'],'确认期间状态变化不得写入');
+  const expired=await run({id:'builtin',checked:true,expired:true});assert.deepEqual(expired.events,[],'过期状态不得写入');
+  const future=await run({id:'builtin',checked:true,future:true});assert.deepEqual(future.events,[],'时钟回退状态不得写入');
+  const expiredDuring=await run({id:'builtin',checked:true,expireDuringConfirm:true});assert.deepEqual(expiredDuring.events.map(e=>e[0]),['ask'],'确认期间过期不得写入');
   for (const id of ['xsof', 'monitor']) {
     const cancelled = await run({id, checked: true, confirm: false});
     assert.match(cancelled.events[0][1], /反诈/);
