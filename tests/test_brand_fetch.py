@@ -42,7 +42,7 @@ class BrandFetchTests(unittest.TestCase):
                               stderr=subprocess.STDOUT, timeout=30)
 
     def test_write_failure_is_reported(self):
-        self.env['ADB_HOSTS'] = str(self.hosts / 'missing' / 'hosts')
+        (self.data / 'hosts.full').mkdir()
         self.env['ADB_NO_MOUNT'] = '1'
         result = self.run_script('fetch', 'xiaomi')
         self.assertNotEqual(result.returncode, 0, result.stdout)
@@ -54,7 +54,8 @@ class BrandFetchTests(unittest.TestCase):
         result = self.run_script('fetch', 'xiaomi')
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn('apply-deferred', result.stdout)
-        self.assertTrue(self.hosts.exists())
+        self.assertTrue((self.data / 'hosts.full').is_file())
+        self.assertFalse(self.hosts.exists())
         self.assertFalse(Path(self.env['TEST_MOUNT_LOG']).exists())
 
 

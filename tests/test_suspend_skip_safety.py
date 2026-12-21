@@ -22,6 +22,7 @@ class SuspendSkipSafety(unittest.TestCase):
         self.module = self.root / 'module'
         self.scripts = self.module / 'scripts'
         self.scripts.mkdir(parents=True)
+        (self.module / 'system/etc').mkdir(parents=True)
         self.data = self.root / 'state'
         self.data.mkdir()
         self.ext = self.root / 'external'
@@ -111,7 +112,8 @@ exit 0
             with self.subTest(action=action):
                 (self.ext / 'skip_off').unlink(missing_ok=True)
                 (self.root / 'skip-calls').unlink(missing_ok=True)
-                self.run_action(action, '1')
+                result = self.run_action(action, '1')
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertTrue((self.ext / 'skip_off').is_file())
                 self.assertIn('setoff', (self.root / 'skip-calls').read_text())
 

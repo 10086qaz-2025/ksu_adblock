@@ -12,7 +12,8 @@ const click=async id=>$(id).onclick({currentTarget:{}}),reset=()=>{messages.leng
 (async()=>{
  state={code:1,out:'enabled=1'};await click('#bMount');assert.equal(calls.length,1);assert.match(messages.at(-1)[0],/状态未知/);
   reset();state={code:0,out:'enabled=1'};operation={code:1,out:'ok'};await click('#bMount');assert.equal(messages.at(-1)[1],'warn');assert.equal($('#hostsStageRow').hidden,false);assert(!calls.includes('adblock stage-hosts'));
-  reset();operation={code:0,out:'hosts-staged-for-reboot=1\n'};await click('#bHostsStage');assert.deepEqual(calls,['adblock stage-hosts']);assert.match(messages.at(-1)[0],/完整重启后自检/);
+  reset();operation={code:0,out:'hosts-staged-for-reboot=1\n'};await click('#bHostsStage');assert.deepEqual(calls,['adblock stage-hosts']);assert.match(messages.at(-1)[0],/当前挂载未改动/);
+  reset();operation={code:1,out:'hosts-candidate-pending=1\n'};await click('#bHostsStage');assert.match(messages.at(-1)[0],/等待受支持的开机交付/);
   reset();operation={code:0,out:'hosts-visible-matches=1\nok\n'};await click('#bMount');assert.match(messages.at(-1)[0],/当前进程可见/);assert.equal(messages.at(-1)[1],'warn');
  reset();operation={code:1,out:'挂载归属未知'};await click('#bRepair');assert.match(messages.at(-1)[0],/未完成/);assert.match($('#repairResult').textContent,/挂载归属未知/);assert(calls.includes('adblock repair 2>&1'));
  reset();operation={code:1,out:'修复失败：挂载归属未知，未修改配置或挂载'};await click('#bRepair');assert.match($('#repairResult').textContent,/本次修复没有执行/);assert.match($('#repairResult').textContent,/重启后再次自检/);assert.match($('#log').textContent,/修复失败：挂载归属未知/);assert(records.some(x=>x[0]==='repair'&&x[1]==='attention'));assert(records.some(x=>x[0]==='inline'&&x[1].includes('本次修复没有执行')));

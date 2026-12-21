@@ -10,6 +10,8 @@ import unittest
 
 
 SOURCE = Path(__file__).resolve().parents[1] / "scripts" / "adblock.sh"
+CLEAN_HOSTS = '127.0.0.1 localhost\n::1 localhost ip6-localhost\n'
+ROOT_MOUNT = '1 0 0:1 / / rw - tmpfs tmpfs rw\n'
 
 
 class HostsRebuildTest(unittest.TestCase):
@@ -28,10 +30,22 @@ class HostsRebuildTest(unittest.TestCase):
         # No reads or writes of actual Android /data, /system or /sdcard paths.
         for prefix in ("/data", "/system", "/system_ext", "/sdcard"):
             text = text.replace(prefix, str(self.root / prefix.lstrip('/')))
+        self.mountinfo = self.root / 'mountinfo'
+        self.mountinfo.write_text(ROOT_MOUNT)
+        text = text.replace('/proc/self/mountinfo', str(self.mountinfo))
         self.script.write_text(text)
         shutil.copyfile(SOURCE.parent / 'whitelist_txn.sh', self.module / 'scripts/whitelist_txn.sh')
+        tools = self.root / 'bin'
+        tools.mkdir()
+        for name in ('mount', 'umount', 'ndc', 'cmd', 'chcon'):
+            stub = tools / name
+            stub.write_text('#!/bin/sh\ncase ${0##*/} in mount|umount) echo called >> "$TEST_MOUNT_LOG";; esac\nexit 99\n')
+            stub.chmod(0o755)
+        self.mount_log = self.root / 'mount-called'
         self.env = dict(os.environ, ADB_DATA=str(self.data),
-                        ADB_HOSTS=str(self.hosts), ADB_NO_MOUNT="1")
+                        ADB_HOSTS=str(self.hosts), ADB_NO_MOUNT="1",
+                        TEST_MOUNT_LOG=str(self.mount_log),
+                        PATH=str(tools) + ':' + os.environ['PATH'])
         (self.data / "sources.conf").write_text("example|1|Example|builtin:rules/example.txt\n")
         (self.module / "rules" / "example.txt").write_text("ads.example.test\n")
         (self.data / "whitelist.init").touch()
@@ -44,25 +58,36 @@ class HostsRebuildTest(unittest.TestCase):
         self.assertIn("Rules:", result.stdout, result.stderr)
         return result
 
-    @unittest.skipUnless(os.geteuid() == 0, 'owned module target requires root')
-    def test_identical_rebuild_preserves_module_hosts_inode(self):
-        self.rebuild()
+    def test_identical_rebuild_preserves_manager_hosts_inode(self):
+        full = self.data / 'hosts.full'
+        self.assertIn('apply-deferred', self.rebuild().stdout)
+        self.assertFalse(self.hosts.exists())
+        self.hosts.write_bytes(full.read_bytes())
         old_inode = self.hosts.stat().st_ino
         content = self.hosts.read_bytes()
         self.rebuild()
+        self.assertEqual(full.read_bytes(), content)
         self.assertEqual(self.hosts.read_bytes(), content)
         self.assertEqual(self.hosts.stat().st_ino, old_inode)
+        self.assertFalse(self.mount_log.exists())
 
-    def test_changed_rebuild_keeps_old_inode_untouched(self):
+    def test_changed_rebuild_atomically_replaces_only_full_candidate(self):
+        full = self.data / 'hosts.full'
         self.rebuild()
-        with self.hosts.open('rb') as old:
-            old_inode = os.fstat(old.fileno()).st_ino
+        self.hosts.write_bytes(full.read_bytes())
+        manager_inode = self.hosts.stat().st_ino
+        with full.open('rb') as old:
+            old_full_inode = os.fstat(old.fileno()).st_ino
             old_content = old.read()
             (self.module / 'rules/example.txt').write_text('different.example.test\n')
             self.rebuild()
-            self.assertNotEqual(self.hosts.stat().st_ino, old_inode)
+            self.assertNotEqual(full.stat().st_ino, old_full_inode)
+            self.assertIn(b'0.0.0.0 different.example.test', full.read_bytes())
             old.seek(0)
             self.assertEqual(old.read(), old_content)
+        self.assertEqual(self.hosts.stat().st_ino, manager_inode)
+        self.assertEqual(self.hosts.read_bytes(), old_content)
+        self.assertFalse(self.mount_log.exists())
 
     def test_10007_exceptions_can_remove_entire_source(self):
         (self.data / 'sources.conf').write_text('ling10007|1|Example|https://example.invalid/list\n')
@@ -83,21 +108,24 @@ class HostsRebuildTest(unittest.TestCase):
 
     def test_paused_rebuild_updates_full_but_keeps_live_clean(self):
         (self.data / "paused").touch()
-        self.hosts.write_text("old live content\n")
+        self.hosts.write_text(CLEAN_HOSTS)
+        old_inode = self.hosts.stat().st_ino
         self.rebuild()
         self.assertIn("0.0.0.0 ads.example.test", (self.data / "hosts.full").read_text())
-        self.assertEqual(self.hosts.read_text(), (self.data / "hosts.clean").read_text())
-        self.assertNotIn("ads.example.test", self.hosts.read_text())
+        self.assertEqual(self.hosts.read_text(), CLEAN_HOSTS)
+        self.assertEqual(self.hosts.stat().st_ino, old_inode)
         self.assertTrue((self.data / "paused").exists())
 
-    def test_disabled_rebuild_preserves_full_and_writes_clean(self):
+    def test_disabled_rebuild_preserves_full_and_manager_hosts(self):
         (self.data / "disabled").touch()
         old = "0.0.0.0 previous.example.test\n"
         (self.data / "hosts.full").write_text(old)
         self.hosts.write_text("old live content\n")
+        old_inode = self.hosts.stat().st_ino
         self.rebuild()
         self.assertEqual((self.data / "hosts.full").read_text(), old)
-        self.assertEqual(self.hosts.read_text(), (self.data / "hosts.clean").read_text())
+        self.assertEqual(self.hosts.read_text(), "old live content\n")
+        self.assertEqual(self.hosts.stat().st_ino, old_inode)
         self.assertTrue((self.data / "disabled").exists())
 
     def test_write_hosts_rejects_missing_and_empty_without_truncating(self):
@@ -116,58 +144,56 @@ class HostsRebuildTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(self.hosts.read_text(), "keep existing hosts\n")
 
-    def test_pause_remounts_when_live_file_is_a_different_copy(self):
-        # 模拟旧挂载指向 hosts.full：替换 mount_now 为纯文件桩，绝不调用真实 mount。
-        text = self.script.read_text()
-        start = text.index('mount_now() {')
-        end = text.index('\n}\n\n# 重建锁', start) + 3
-        text = text[:start] + '''mount_now() {
-          printf called > "$DATA/mount-called"
-          cp "$HOSTS" "$TEST_SYSTEM_HOSTS"
-        }
-''' + text[end:]
-        self.script.write_text(text)
+    def test_pause_prepares_clean_disk_file_without_binding(self):
         live = self.root / 'system/etc/hosts'
         live.parent.mkdir(parents=True)
-        live.write_text('0.0.0.0 old.example.test\n')
-        self.hosts.write_text('0.0.0.0 old.example.test\n')
-        env = self.env | {'ADB_NO_MOUNT': '0', 'TEST_SYSTEM_HOSTS': str(live)}
-        result = subprocess.run(['sh', str(self.script), 'pause'], env=env,
-                                text=True, capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue((self.data / 'mount-called').exists())
-        self.assertEqual(live.read_text(), (self.data / 'hosts.clean').read_text())
+        for contents in ('0.0.0.0 old.example.test\n', CLEAN_HOSTS):
+            with self.subTest(live_contents=contents):
+                live.write_text(contents)
+                self.hosts.write_text('0.0.0.0 old.example.test\n')
+                with self.hosts.open() as old:
+                    result = subprocess.run(['sh', str(self.script), 'pause'],
+                                            env=self.env | {'ADB_NO_MOUNT': '0'},
+                                            text=True, capture_output=True)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertNotEqual(self.hosts.stat().st_ino, os.fstat(old.fileno()).st_ino)
+                    self.assertEqual(old.read(), '0.0.0.0 old.example.test\n')
+                self.assertEqual(self.hosts.read_text(), CLEAN_HOSTS)
+                self.assertEqual(live.read_text(), contents)
+                self.assertFalse(self.mount_log.exists())
+                (self.data / 'paused').unlink()
 
-    def test_pause_does_not_remount_when_live_file_is_already_clean(self):
-        text = self.script.read_text()
-        start = text.index('mount_now() {')
-        end = text.index('\n}\n\n# 重建锁', start) + 3
-        self.script.write_text(text[:start] + 'mount_now() { touch "$DATA/mount-called"; }\n' + text[end:])
+    def test_pause_rejects_conflicting_existing_mount(self):
         live = self.root / 'system/etc/hosts'
         live.parent.mkdir(parents=True)
-        clean = '127.0.0.1 localhost\n::1 localhost ip6-localhost\n'
-        live.write_text(clean)
-        self.hosts.write_text('old hosts\n')
-        env = self.env | {'ADB_NO_MOUNT': '0'}
-        result = subprocess.run(['sh', str(self.script), 'pause'], env=env,
-                                text=True, capture_output=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse((self.data / 'mount-called').exists())
-
-    def test_pause_mount_failure_can_be_retried(self):
-        text = self.script.read_text()
-        start = text.index('mount_now() {')
-        end = text.index('\n}\n\n# 重建锁', start) + 3
-        self.script.write_text(text[:start] + 'mount_now() { return 1; }\n' + text[end:])
-        live = self.root / 'system/etc/hosts'
-        live.parent.mkdir(parents=True)
-        live.write_text('old hosts\n')
-        self.hosts.write_text('old hosts\n')
+        live.write_text('foreign mounted hosts\n')
+        self.mountinfo.write_text(ROOT_MOUNT + f'2 1 0:2 / {live} rw - tmpfs tmpfs rw\n')
+        self.hosts.write_text('old manager hosts\n')
         result = subprocess.run(['sh', str(self.script), 'pause'],
                                 env=self.env | {'ADB_NO_MOUNT': '0'}, text=True, capture_output=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn('pause-mount-failed', result.stdout)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn('挂载归属未知', result.stderr)
+        self.assertEqual(live.read_text(), 'foreign mounted hosts\n')
+        self.assertEqual(self.hosts.read_text(), 'old manager hosts\n')
         self.assertFalse((self.data / 'paused').exists())
+        self.assertFalse(self.mount_log.exists())
+
+    def test_pause_disk_write_failure_can_be_retried(self):
+        self.hosts.mkdir()
+        def pause():
+            return subprocess.run(['sh', str(self.script), 'pause'],
+                                  env=self.env | {'ADB_NO_MOUNT': '0'}, text=True, capture_output=True)
+        result = pause()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('pause-failed', result.stdout)
+        self.assertFalse((self.data / 'paused').exists())
+        self.assertTrue(self.hosts.is_dir())
+        self.hosts.rmdir()
+        result = pause()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.data / 'paused').exists())
+        self.assertEqual(self.hosts.read_text(), CLEAN_HOSTS)
+        self.assertFalse(self.mount_log.exists())
 
     def test_resume_mount_failure_preserves_pause_marker(self):
         text = self.script.read_text()
@@ -183,21 +209,31 @@ class HostsRebuildTest(unittest.TestCase):
         self.assertIn('resume-mount-failed', result.stdout)
         self.assertTrue((self.data / 'paused').exists())
 
-    def test_rollback_survives_pause_and_resume(self):
-        previous = '0.0.0.0 previous.example.test\n'
-        (self.data / 'hosts.prev').write_text(previous)
-        (self.data / 'hosts.full').write_text('0.0.0.0 newer.example.test\n')
-        self.hosts.write_text('0.0.0.0 newer.example.test\n')
-        for action in ('rollback', 'pause', 'resume'):
+    def write_rollback_fixture(self):
+        previous = '# ksu_adblock\n0.0.0.0 previous.example.test\n'
+        backup = self.data / 'hosts.prev'
+        backup.write_text(previous)
+        backup.chmod(0o644)
+        return previous
+
+    @unittest.skipUnless(os.geteuid() == 0, 'validated backup must be root-owned')
+    def test_rollback_survives_pause_and_no_mount_resume(self):
+        previous = self.write_rollback_fixture()
+        newer = '# ksu_adblock\n0.0.0.0 newer.example.test\n'
+        (self.data / 'hosts.full').write_text(newer)
+        self.hosts.write_text(newer)
+        for action, manager_hosts in (('rollback', newer), ('pause', CLEAN_HOSTS), ('resume', CLEAN_HOSTS)):
             result = subprocess.run(['sh', str(self.script), action], env=self.env,
                                     text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, (action, result.stdout, result.stderr))
-        self.assertEqual((self.data / 'hosts.full').read_text(), previous)
-        self.assertEqual(self.hosts.read_text(), previous)
+            self.assertEqual((self.data / 'hosts.full').read_text(), previous)
+            self.assertEqual(self.hosts.read_text(), manager_hosts)
+            self.assertEqual((self.data / 'paused').exists(), action == 'pause')
+        self.assertFalse(self.mount_log.exists())
 
+    @unittest.skipUnless(os.geteuid() == 0, 'validated backup must be root-owned')
     def test_rollback_while_paused_keeps_live_hosts_clean(self):
-        previous = '0.0.0.0 previous.example.test\n'
-        (self.data / 'hosts.prev').write_text(previous)
+        previous = self.write_rollback_fixture()
         (self.data / 'hosts.full').write_text('0.0.0.0 newer.example.test\n')
         (self.data / 'paused').touch()
         self.hosts.write_text('127.0.0.1 localhost\n')
@@ -206,6 +242,8 @@ class HostsRebuildTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.hosts.read_text(), '127.0.0.1 localhost\n')
         self.assertEqual((self.data / 'hosts.full').read_text(), previous)
+        self.assertTrue((self.data / 'paused').exists())
+        self.assertIn('apply-deferred', result.stdout)
 
     def test_default_whitelist_removed_then_readded_forced_domain(self):
         domain = 'ads.example.test'

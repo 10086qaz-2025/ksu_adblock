@@ -10,7 +10,7 @@ SCRIPT = pathlib.Path(__file__).resolve().parents[1] / 'scripts/adblock.sh'
 
 class SwitchFailureTests(unittest.TestCase):
     def run_switch(self, action, *, disabled=False, build=0, mount=0,
-                   apk=0, mounted=False, unmount=0, suspended=False):
+                    apk=0, mounted=False, unmount=0, suspended=False, clean=0):
         source = SCRIPT.read_text()
         branches = source[source.index('  enable)\n'):source.index('  auto)')]
         with tempfile.TemporaryDirectory() as temp:
@@ -27,6 +27,8 @@ class SwitchFailureTests(unittest.TestCase):
 build() { return "$BUILD_RESULT"; }
 mount_clear() { [ ! -s "$MOUNTS" ]; }
 mount_now() { echo mount >> "$DATA/calls"; return "$MOUNT_RESULT"; }
+write_clean_hosts() { : > "$DATA/hosts.clean"; }
+write_hosts() { [ "$CLEAN_RESULT" = 0 ] && [ -f "$1" ]; }
 flush_dns() { :; }
 umount() { [ "$UMOUNT_RESULT" = 0 ] || return 1; : > "$MOUNTS"; }
 sh() {
@@ -39,7 +41,7 @@ case "$1" in
             env = dict(os.environ, DATA=temp, MODDIR=temp, _SKIP_LEGACY='1',
                        ADB_EXT=str(root / 'ext'), MOUNTS=str(mounts),
                        BUILD_RESULT=str(build), MOUNT_RESULT=str(mount),
-                       APK_RESULT=str(apk), UMOUNT_RESULT=str(unmount))
+                        APK_RESULT=str(apk), UMOUNT_RESULT=str(unmount), CLEAN_RESULT=str(clean))
             result = subprocess.run(['sh', '-c', shell, 'test', action],
                                     env=env, text=True, capture_output=True)
             return result, (root / 'disabled').exists(), (root / 'calls').read_text() if (root / 'calls').exists() else ''
@@ -67,7 +69,7 @@ case "$1" in
         self.assertNotIn('unsetoff', calls)
 
     def test_disable_failures_continue_to_apk(self):
-        for kwargs in ({'build': 1}, {'apk': 1}):
+        for kwargs in ({'clean': 1}, {'apk': 1}):
             with self.subTest(kwargs=kwargs):
                 result, disabled, calls = self.run_switch('disable', **kwargs)
                 self.assertNotEqual(result.returncode, 0)

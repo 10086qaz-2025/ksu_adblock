@@ -78,9 +78,10 @@ ensure_all() {
   fi
   # 临时暂停（银行/游戏检测挂载时用）到期自动恢复，用户不用记着手动打开
   if [ -f "$DATA/suspended" ]; then
-    _u=$(cat "$DATA/suspend.until" 2>/dev/null); _now=$(date +%s)
-    case "${_u:-x}" in
-      ''|*[!0-9]*) ADB_AUTOMATIC_RESUME=1 sh "$MODDIR/scripts/adblock.sh" unsuspend >/dev/null 2>&1 ;;
+    _u=; [ -L "$DATA/suspend.until" ] || _u=$(cat "$DATA/suspend.until" 2>/dev/null)
+    _now=$(date +%s)
+    case "$_u:$_now" in
+      :*|*:|*[!0-9:]*) : ;; # Unknown deadline: keep the user's pause.
       *) if [ "$_now" -ge "$_u" ]; then
            glog "临时暂停到期，恢复拦截"
            ADB_AUTOMATIC_RESUME=1 sh "$MODDIR/scripts/adblock.sh" unsuspend >/dev/null 2>&1

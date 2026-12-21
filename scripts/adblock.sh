@@ -33,7 +33,7 @@ else
   done
 fi
 
-if [ "$1" = stage-hosts ]; then
+if [ "$1" = stage-hosts ] || [ "$1" = boot-hosts ]; then
   [ -d "$DATA" ] && [ ! -L "$DATA" ] || exit 1
 else
   mkdir -p "$LISTS" "$DATA/local"
@@ -66,6 +66,7 @@ state_lock() {
   [ "${ADB_STATE_LOCK_HELD:-0}" = 1 ] && return 0
   _state_wait=0
   until mkdir "$STATE_LOCK" 2>/dev/null; do
+    [ "$1" != nowait ] || return 1
     _state_wait=$((_state_wait + 1))
     [ "$_state_wait" -lt 10 ] || { echo '状态锁被占用，未修改暂停状态，请重试' >&2; return 1; }
     sleep 1
@@ -87,7 +88,10 @@ cleanup_locks() {
 }
 trap 'cleanup_locks' EXIT
 trap 'exit 1' HUP INT TERM
-case "$1" in pause|resume|suspend|unsuspend|stage-hosts) state_lock || exit 1 ;; esac
+case "$1" in
+  pause|resume|suspend|unsuspend|stage-hosts|enable|disable|rollback) state_lock || exit 1 ;;
+  boot-hosts) state_lock nowait || exit 1 ;;
+esac
 conf_lock() {
   _wait=0
   until mkdir "$CONF_LOCK" 2>/dev/null; do
@@ -103,6 +107,7 @@ conf_lock() {
 build_lock() {
   _bl=$DATA/build.lock; _i=0
   while ! mkdir "$_bl" 2>/dev/null; do
+    [ "$1" != nowait ] || return 1
     _i=$((_i+1)); [ "$_i" -ge 120 ] && { echo 'build-lock-timeout: 重建锁被占用或异常退出后遗留，请人工核查' >&2; return 1; }
     sleep 0.5 2>/dev/null || sleep 1
   done
@@ -196,7 +201,7 @@ if [ "$1" = whitelist_init ]; then
   build_unlock || exit 1
   exit 0
 fi
-if [ "$1" != stage-hosts ]; then
+if [ "$1" != stage-hosts ] && [ "$1" != boot-hosts ]; then
 if wl_pending; then
   : # 状态查询仍可用；保存和生成规则会在持锁后拒绝未完成事务。
 elif [ ! -f "$WL" ] || [ -L "$WL" ] || [ ! -f "$DATA/whitelist.init" ] || [ -L "$DATA/whitelist.init" ]; then
@@ -388,7 +393,7 @@ merge_sources() {
   fi
   rm -f "$_sm_tmp"; return 1
 }
-if [ "$1" != stage-hosts ]; then
+if [ "$1" != stage-hosts ] && [ "$1" != boot-hosts ]; then
   conf_lock || exit 1
   if ! merge_sources; then
     SOURCE_CONFIG_UNKNOWN=1
@@ -529,7 +534,7 @@ good_first() {
 
 write_hosts() {
   [ -s "$1" ] || { echo "hosts 输入不存在或为空: $1" >&2; return 1; }
-  [ ! -d "$HOSTS" ] && [ ! -L "$HOSTS" ] || { echo 'hosts 目标不是普通文件，未写入' >&2; return 1; }
+  [ ! -L "$HOSTS" ] && { [ ! -e "$HOSTS" ] || [ -f "$HOSTS" ]; } || { echo 'hosts 目标不是普通文件，未写入' >&2; return 1; }
   # 内容完全相同且目标是安全的自有普通文件时，不应无谓替换 inode：
   # 现有 bind 可能仍引用它。不同内容仍走原子替换，不原地截断。
   if [ -f "$HOSTS" ] && [ -r "$HOSTS" ] &&
@@ -579,7 +584,7 @@ mount_clear() {
     { sep=0; for(i=7;i<=NF;i++) if($i=="-"){sep=i;break}
       if(!sep || sep+3>NF) bad=1
       if($5=="/") root=1
-      if($5=="/system/etc" || $5=="/system/etc/hosts") conflict=1
+      if($5=="/system/etc" || $5=="/system/etc/hosts" || ($5=="/system" && $(sep+1)=="overlay")) conflict=1
     }
     END { if(bad || !root) exit 2; if(conflict) exit 1 }' /proc/self/mountinfo
   _mc=$?
@@ -606,8 +611,21 @@ mount_view_matches() {
   cmp -s "$1" /system/etc/hosts
 }
 
+hosts_source_valid() {
+  [ -f "$1" ] && [ ! -L "$1" ] && [ -r "$1" ] || return 1
+  _hmeta=$(stat -c '%u:%a:%h:%s' "$1" 2>/dev/null) || return 1
+  case "$_hmeta" in 0:[0-7][0145][0145]:1:*) ;; *) return 1 ;; esac
+  _hsize=${_hmeta##*:}
+  case "$_hsize" in ''|*[!0-9]*|?????????*) return 1 ;; esac
+  [ "$_hsize" -gt 0 ] && [ "$_hsize" -le 67108864 ] &&
+    [ "$(head -n 1 "$1" 2>/dev/null)" = '# ksu_adblock' ]
+}
+
 # 挂载 hosts：仅在目标没有任何现有挂载时创建 bind。
 mount_now() {
+  # Always serialize the final check and apply with pause, disable and rollback.
+  # Rule generation alone never takes the state lock.
+  state_lock || return 1
   if [ -L "$DATA/disabled" ] || { [ -e "$DATA/disabled" ] && [ ! -f "$DATA/disabled" ]; }; then
     echo '禁用标记状态未知，未更改挂载' >&2; return 1
   fi
@@ -618,37 +636,33 @@ mount_now() {
   # 安装脚本里重新生成规则时（ADB_NO_MOUNT=1）只更新文件、不动挂载：重启后开机脚本会按新规则挂上。
   # 安装过程中卸了挂不回去，手机会在重启前处于「没有拦截」的状态，不值得冒险
   [ "${ADB_NO_MOUNT:-0}" = 1 ] && return 0
-  # 选定挂载源：模块内 hosts 只是 3 行模板（升级时跳过重建就会这样）时，
-  # 退回完整规则副本 $DATA/hosts.full，否则开机后一直 0 条规则（v3.9.4 实机复现）
-  _src=$HOSTS
-  if [ -L "$DATA/paused" ] || { [ -e "$DATA/paused" ] && [ ! -f "$DATA/paused" ]; }; then
-    echo '暂停标记状态未知，未判断挂载结果' >&2
-    return 1
+  for _mh_flag in paused suspended; do
+    if [ -L "$DATA/$_mh_flag" ] || { [ -e "$DATA/$_mh_flag" ] && [ ! -f "$DATA/$_mh_flag" ]; }; then
+      echo '暂停标记状态未知，未判断挂载结果' >&2; return 1
+    fi
+  done
+  if [ -f "$DATA/suspended" ] && [ "${ADB_UNSUSPENDING:-0}:$1" != 1:resume-full ]; then
+    echo '当前处于定时暂停，未挂载' >&2; return 1
   fi
-  if [ -L "$DATA/hosts.full" ] || { [ -e "$DATA/hosts.full" ] && [ ! -f "$DATA/hosts.full" ]; }; then
-    echo '完整规则副本状态未知，未更改挂载' >&2
-    return 1
-  fi
-  if [ "$1" = resume-full ]; then
-    # resume keeps the pause marker until mounting succeeds. Only accept the
-    # complete copy just written by that branch, not a stale or clean copy.
-    if [ ! -s "$DATA/hosts.full" ] || ! cmp -s "$HOSTS" "$DATA/hosts.full"; then
-      echo '恢复时完整规则副本不一致，未更改挂载' >&2; return 1
-    fi
-  elif [ -f "$DATA/paused" ]; then
-    if [ ! -f "$DATA/hosts.clean" ] || [ -L "$DATA/hosts.clean" ] || ! cmp -s "$HOSTS" "$DATA/hosts.clean"; then
-      echo '暂停状态下 hosts 与干净副本不一致，未判断已生效' >&2
-      return 1
-    fi
-  elif [ -s "$DATA/hosts.full" ] && ! cmp -s "$HOSTS" "$DATA/hosts.full"; then
-    # Only the exact shipping template justifies falling back to hosts.full.
-    # A small or unreadable file is not evidence that it is the template.
-    if [ -f "$HOSTS" ] && [ ! -L "$HOSTS" ] &&
-       printf '# ksu_adblock\n127.0.0.1 localhost\n::1 localhost ip6-localhost\n' | cmp -s "$HOSTS" -; then
-      _src=$DATA/hosts.full
-    else
-      echo '模块 hosts 与完整规则副本不一致，未判断哪一份为当前规则' >&2; return 1
-    fi
+  # The candidate can change only under build.lock; never use it as a new bind source.
+  _mh_release_build=0
+  if [ "$BUILD_LOCKED" != 1 ]; then build_lock nowait || return 1; _mh_release_build=1; fi
+  mount_commit "$1"
+  _mh_rc=$?
+  [ "$_mh_release_build" != 1 ] || build_unlock || return 1
+  return "$_mh_rc"
+}
+
+mount_commit() {
+  if [ "$1" != resume-full ] && [ -f "$DATA/paused" ]; then
+    _src=$DATA/hosts.clean
+    printf '127.0.0.1 localhost\n::1 localhost ip6-localhost\n' | cmp -s "$_src" - || return 1
+  elif [ -e "$DATA/hosts.full" ] || [ -L "$DATA/hosts.full" ]; then
+    _src=$DATA/hosts.full
+    hosts_source_valid "$_src" || return 1
+  else
+    _src=$HOSTS
+    hosts_source_valid "$_src" || return 1
   fi
   [ -f "$_src" ] && [ ! -L "$_src" ] && [ -r "$_src" ] && [ -s "$_src" ] || { echo '挂载源状态未知' >&2; return 1; }
   if mount_view_matches "$_src"; then
@@ -662,8 +676,10 @@ mount_now() {
   if ! mount_clear; then
     return 1
   fi
-  if mount -o bind "$_src" /system/etc/hosts 2>/dev/null; then
-    flush_dns; return 0
+  if [ "$_src" != "$HOSTS" ]; then write_hosts "$_src" || return 1; fi
+  mount_clear || return 1
+  if mount -o bind "$HOSTS" /system/etc/hosts 2>/dev/null && mount_view_matches "$HOSTS"; then
+    flush_dns; echo 'hosts-visible-matches=1'; return 0
   fi
   # 不退回目录 overlay：它可能遮盖其他模块在 /system/etc 下的挂载。
   return 1
@@ -1019,9 +1035,7 @@ build() {
   if [ -f "$DATA/disabled" ]; then
     # 只把 clean 模板写进生效文件（关闭状态本来就该是干净的），
     # hosts.full 保持上次的完整规则不动，build.rev 也不动（逻辑没变）
-    if ! write_hosts "$DATA/hosts.clean"; then build_unlock; return 1; fi
     build_work_cleanup || { echo '规则临时目录含未知残留，已保留' >&2; build_unlock; return 1; }
-    flush_dns
     build_unlock
     return 0
   fi
@@ -1068,12 +1082,8 @@ build() {
       fi
     done
   fi
-  # 暂停状态下不覆盖实际生效的 hosts（保持干净版本），只更新 full 副本
-  if [ -f "$DATA/paused" ]; then
-    if ! write_hosts "$DATA/hosts.clean"; then rm -f "$_full_stage" "$_build_stage/rev"; rmdir "$_build_stage" 2>/dev/null; build_unlock; return 1; fi
-  else
-    if ! write_hosts "$t.hosts"; then rm -f "$_full_stage" "$_build_stage/rev"; rmdir "$_build_stage" 2>/dev/null; build_unlock; return 1; fi
-  fi
+  # Only publish the disk candidate; the manager-facing inode is a separate
+  # commit. Never rename it from a generator, even with ADB_NO_MOUNT=1.
   if ! build_targets_check || [ "$(build_target_state "$DATA/.srcs.prev")" != "$BUILD_SRC_STATE" ] || ! mv -fT "$_full_stage" "$DATA/hosts.full"; then
     echo '规则目标已改变或无法安全发布' >&2
     rm -f "$_full_stage" "$_build_stage/rev"; rmdir "$_build_stage" 2>/dev/null; build_unlock; return 1
@@ -1091,14 +1101,13 @@ build() {
   fi
   rmdir "$_build_stage" 2>/dev/null || { build_unlock; return 1; }
   build_work_cleanup || { echo '规则临时目录含未知残留，已保留' >&2; build_unlock; return 1; }
-  flush_dns
   build_unlock
 }
 
 cnt() { n=$(grep -c "$1" "$2" 2>/dev/null); echo ${n:-0}; }
 count_rules() { cnt '^0\.0\.0\.0 ' "$HOSTS"; }
 hosts_match_status() {
-  if [ ! -r /system/etc/hosts ] || [ ! -s "$DATA/hosts.full" ] || [ ! -r "$DATA/hosts.full" ]; then
+  if [ ! -r /system/etc/hosts ] || [ -L /system/etc/hosts ] || [ -L "$DATA/hosts.full" ] || [ ! -f "$DATA/hosts.full" ] || [ ! -r "$DATA/hosts.full" ]; then
     echo hosts_match=unknown; return
   fi
   cmp -s /system/etc/hosts "$DATA/hosts.full" 2>/dev/null
@@ -1107,6 +1116,13 @@ hosts_match_status() {
     1) echo hosts_match=0 ;;
     *) echo hosts_match=unknown ;;
   esac
+}
+hosts_prepared_status() {
+  for _hp in "$HOSTS" "$DATA/hosts.full"; do
+    if [ ! -f "$_hp" ] || [ -L "$_hp" ] || [ ! -r "$_hp" ]; then echo hosts_prepared=unknown; return; fi
+  done
+  cmp -s "$HOSTS" "$DATA/hosts.full"
+  case "$?" in 0) echo hosts_prepared=1 ;; 1) echo hosts_prepared=0 ;; *) echo hosts_prepared=unknown ;; esac
 }
 # 首页和状态页不能把读取错误当作零条规则。
 status_count() {
@@ -1151,14 +1167,14 @@ case "$1" in
       exit 0
     fi
     [ -f "$DATA/disabled" ] && { echo "拦截处于禁用状态，先启用再回滚"; exit 0; }
-    mount_clear || { echo '恢复失败：挂载归属未知，备份未修改' >&2; exit 1; }
     build_lock || { echo "恢复失败：规则正在生成"; exit 1; }
-    cp -f "$DATA/hosts.prev" "$DATA/hosts.rollback.tmp" 2>/dev/null &&
-      mv -f "$DATA/hosts.rollback.tmp" "$DATA/hosts.full" 2>/dev/null || { echo "恢复失败"; exit 1; }
+    hosts_source_valid "$DATA/hosts.prev" && build_target_state "$DATA/hosts.full" >/dev/null || exit 1
+    _rollback=$(umask 077; mktemp "$DATA/.rollback.XXXXXXXX") || exit 1
+    if ! cp "$DATA/hosts.prev" "$_rollback" || ! chmod 644 "$_rollback" || ! mv -fT "$_rollback" "$DATA/hosts.full"; then
+      rm -f "$_rollback"; echo '恢复失败'; exit 1
+    fi
     if [ ! -f "$DATA/paused" ] && [ ! -f "$DATA/suspended" ]; then
-      write_hosts "$DATA/hosts.full" || { echo "恢复失败：写入 hosts 失败"; exit 1; }
-      flush_dns
-      mount_now || { echo "规则已回滚，但挂载失败"; exit 1; }
+      mount_now || { echo '规则候选已回滚；系统当前视图未确认'; echo 'hosts-candidate-pending=1'; exit 1; }
     fi
     echo "已恢复到 $(cat $DATA/hosts.prev.time 2>/dev/null || echo '上次更新前') 的规则（$(cnt '^0\.0\.0\.0 ' "$DATA/hosts.full") 条）"
     if [ -f "$DATA/paused" ] || [ -f "$DATA/suspended" ]; then echo 'apply-deferred'; fi
@@ -1175,11 +1191,7 @@ case "$1" in
     if ! write_hosts "$DATA/hosts.clean"; then
       rm -f "$DATA/paused"; echo "pause-failed"; exit 1
     fi
-    # 如果当前挂载的是 hosts.full 或 overlay 副本，仅写模块文件不会生效。
-    # 内容不同才重新挂载，正常 bind 模式仍走轻量路径。
-    if [ "${ADB_NO_MOUNT:-0}" != 1 ] && ! cmp -s /system/etc/hosts "$HOSTS"; then
-      mount_now || { rm -f "$DATA/paused"; echo "pause-mount-failed"; exit 1; }
-    fi
+    mount_clear || { echo 'pause-mount-unconfirmed'; exit 1; }
     flush_dns
     echo ok ;;
   resume)
@@ -1207,7 +1219,6 @@ case "$1" in
         fi
         build || { echo "resume-build-failed"; exit 1; }
       fi
-      write_hosts "$DATA/hosts.full" || { echo "resume-write-failed"; exit 1; }
       if [ "$_mounted" = 1 ]; then
         flush_dns
         mount_now resume-full || { echo "resume-mount-failed"; exit 1; }
@@ -1224,7 +1235,7 @@ case "$1" in
     # 关闭拦截时生效文件是干净的 3 行，但规则副本里还是 17 万条 ——
     # 以前这里读生效文件，界面就显示「已拦截域名数 0」，看着像规则全丢了。
     echo rules=$(status_rules)
-    echo live=$(status_count /etc/hosts)
+    echo live=$(status_count /system/etc/hosts)
     _first=; if IFS= read -r _first < /system/etc/hosts 2>/dev/null || [ -n "$_first" ]; then
       case "$_first" in '# ksu_adblock'*) echo active=1 ;; *) echo active=0 ;; esac
     elif [ -r /system/etc/hosts ] && [ ! -s /system/etc/hosts ]; then echo active=0
@@ -1254,6 +1265,7 @@ case "$1" in
     touch "$DATA/suspended" || { echo '暂停失败：无法保存状态' >&2; exit 1; }
     echo $(( $(date +%s) + _secs )) > "$DATA/suspend.until" 2>/dev/null || { echo '暂停失败：无法保存恢复时间' >&2; exit 1; }
     touch "$DATA/paused" || { echo '暂停失败：无法保存暂停状态' >&2; exit 1; }
+    write_clean_hosts && write_hosts "$DATA/hosts.clean" || { echo '暂停状态已保存，但未能准备干净的开机文件' >&2; exit 1; }
     flush_dns
     if [ "$_SKIP_LEGACY" = 1 ]; then
       _skip_ext=${ADB_EXT:-/data/media/0/Android/data/io.ksuadblock.skip/files}
@@ -1266,6 +1278,14 @@ case "$1" in
     # 立即刷新 KSU 模块页描述（以前不刷，用户看到「已生效」以为没暂停成功）
     sh "$SELF" status-desc >/dev/null 2>&1 ;;
   unsuspend)  # 立即恢复
+    mount_clear || { echo '恢复未确认：挂载归属未知' >&2; exit 1; }
+    if [ "${ADB_AUTOMATIC_RESUME:-0}" = 1 ]; then
+      [ -f "$DATA/suspended" ] && [ ! -L "$DATA/suspended" ] &&
+        [ -f "$DATA/suspend.until" ] && [ ! -L "$DATA/suspend.until" ] || exit 1
+      _deadline=$(cat "$DATA/suspend.until" 2>/dev/null); _now=$(date +%s)
+      case "$_deadline:$_now" in :*|*:|*[!0-9:]*) exit 1 ;; esac
+      [ "${#_deadline}" -le 10 ] && [ "${#_now}" -le 10 ] && [ "$_now" -ge "$_deadline" ] || exit 1
+    fi
     # 排除列表非空时，必须有仍在运行的监听器提供前台观察；不能猜测。
     _excluded=0
     if [ -s "$DATA/excluded_apps.txt" ] && [ ! -f "$DATA/disabled" ]; then
@@ -1278,9 +1298,9 @@ case "$1" in
       grep -qxF "$_pkg" "$DATA/excluded_apps.txt" && _excluded=1
     fi
     if [ "$_excluded" = 1 ]; then
+      mount_clear || { echo '恢复未确认：挂载归属未知' >&2; exit 1; }
       touch "$DATA/paused" || { echo '恢复失败：无法保留应用排除状态' >&2; exit 1; }
-      [ -s "$DATA/hosts.clean" ] || write_clean_hosts || { echo '恢复失败：无法生成干净 hosts' >&2; exit 1; }
-      write_hosts "$DATA/hosts.clean" && _MOUNT_FORCE=1 mount_now || { echo '恢复失败：无法应用排除状态' >&2; rollback_unsuspend; exit 1; }
+      write_clean_hosts && write_hosts "$DATA/hosts.clean" && mount_clear || { echo '恢复失败：无法应用排除状态' >&2; rollback_unsuspend; exit 1; }
     else
       # resume 失败时保留 suspended，供用户或守护进程重试。
       ADB_UNSUSPENDING=1 _MOUNT_FORCE=1 sh "$SELF" resume || { echo '恢复失败：规则未能生效' >&2; rollback_unsuspend; exit 1; }
@@ -1336,6 +1356,7 @@ case "$1" in
   enable)
     _was_disabled=0
     [ ! -f "$DATA/disabled" ] || _was_disabled=1
+    if [ "$_was_disabled" = 1 ]; then mount_clear || { echo '启用失败：挂载归属未知，开关未改变' >&2; exit 1; }; fi
     rm -f "$DATA/disabled" || { echo '启用失败：无法修改开关状态' >&2; exit 1; }
     if ! build; then
       if [ "$_was_disabled" = 1 ]; then
@@ -1357,7 +1378,7 @@ case "$1" in
     mount_clear || { echo '关闭失败：无法安全卸载未知挂载，状态未修改' >&2; exit 1; }
     _disable_failed=0
     touch "$DATA/disabled" || { echo '关闭失败：无法写入禁用标记' >&2; _disable_failed=1; }
-    build || { echo '关闭部分成功：规则生成失败' >&2; _disable_failed=1; }
+    write_clean_hosts && write_hosts "$DATA/hosts.clean" || { echo '关闭状态已保存，但未能准备干净的开机文件' >&2; _disable_failed=1; }
     mount_clear || { echo '关闭部分成功：挂载状态已改变' >&2; _disable_failed=1; }
     flush_dns
     if [ "$_SKIP_LEGACY" = 1 ]; then
@@ -1376,19 +1397,19 @@ case "$1" in
         echo 'rebuild: entry acknowledgement unknown' >&2
     fi
     build || { echo 'rebuild-failed'; exit 1; }
-    # 规则刚重建：强制真正重挂，否则 ksu magic mount 的副本仍是旧规则。
+    # 重建完成仅代表候选已落盘；是否可见必须在安全的提交入口回读。
     # 三种情况必须跳过挂载：
     #   1) ADB_NO_MOUNT=1 —— 安装期/后台重建只更新文件，重启或后面由调用方挂
     #   2) suspended —— 用户主动暂停中，重挂会破坏暂停（银行/反作弊 App 又要报挂载）
-    #   3) disabled  —— mount_now 内部已只会卸载，这里跳过更明确
+    #   3) disabled  —— 不重新启用或挂载
     if [ "${ADB_NO_MOUNT:-0}" = 1 ] || [ -f "$DATA/suspended" ] || [ -f "$DATA/disabled" ]; then
       echo 'apply-deferred'
     else
-      _MOUNT_FORCE=1 mount_now || { echo 'mount-failed'; exit 1; }
+      mount_now || { echo 'hosts-candidate-pending=1'; echo 'mount-failed'; exit 1; }
       [ ! -f "$DATA/paused" ] || echo 'apply-deferred'
     fi
     sh "$SELF" status-desc >/dev/null 2>&1
-    echo "Rules: $(count_rules)"
+    echo "Rules: $(status_rules)"
     # 重建后回读生效文件，若还有关键域名残留就明确报出来（而不是让自检一直红）
     _live_n=$(grep -c '^0\.0\.0\.0' /system/etc/hosts 2>/dev/null); _live_n=${_live_n:-0}
     echo "Live: $_live_n"
@@ -1445,26 +1466,40 @@ case "$1" in
       echo fail
       exit 1
     fi ;;
-  stage-hosts)
-    # Only prepare our on-disk hosts for a manager/boot reload. Never touch
-    # the live mount, restart Android, or loosen protection on unknown mounts.
-    for _flag in disabled paused suspended; do
-      if [ -e "$DATA/$_flag" ] || [ -L "$DATA/$_flag" ]; then
-        echo 'stage-blocked: 暂停、禁用或开关状态未知'; exit 1
-      fi
-    done
+  stage-hosts|boot-hosts)
+    # Boot runs before the verified manager hands off to its mount backend.
+    # Neither entry is allowed to remove, stack or modify a live mount.
     [ "$HOSTS" = "$MODDIR/system/etc/hosts" ] && [ -d "$MODDIR/system/etc" ] &&
       [ ! -L "$MODDIR/system" ] && [ ! -L "$MODDIR/system/etc" ] &&
       [ "$(readlink -f "$MODDIR/system/etc" 2>/dev/null)" = "$MODDIR/system/etc" ] || { echo 'stage-blocked: 模块目录不可确认'; exit 1; }
-    build_lock || exit 1
+    if [ "$1" = boot-hosts ]; then
+      _bc=$(getprop sys.boot_completed 2>/dev/null) || exit 1
+      [ "$_bc" = '' ] || [ "$_bc" = 0 ] || exit 1
+      build_lock nowait || exit 1
+    else
+      build_lock || exit 1
+    fi
+    _boot_inactive=0
+    for _flag in disabled paused suspended; do
+      [ ! -L "$DATA/$_flag" ] || { echo 'stage-blocked: invalid flag'; exit 1; }
+      if [ -e "$DATA/$_flag" ]; then
+        [ -f "$DATA/$_flag" ] || exit 1
+        _boot_inactive=1
+      fi
+    done
+    mount_clear || { echo 'hosts-candidate-pending=1'; exit 1; }
+    if [ "$_boot_inactive" = 1 ]; then
+      [ "$1" = boot-hosts ] || { echo 'stage-blocked: 暂停或禁用'; exit 1; }
+      # If the manager mounts anything, it must not mount old blocking rules.
+      write_clean_hosts && write_hosts "$DATA/hosts.clean" && cmp -s "$HOSTS" "$DATA/hosts.clean" || exit 1
+      echo 'hosts-boot-clean=1'; exit 0
+    fi
     _full=$DATA/hosts.full
-    [ -f "$_full" ] && [ ! -L "$_full" ] && [ -r "$_full" ] &&
-      [ "$(head -n 1 "$_full" 2>/dev/null)" = '# ksu_adblock' ] &&
-      LC_ALL=C $AWK 'NR>1 && $1=="0.0.0.0" && NF==2 {n++} END{exit !n}' "$_full" 2>/dev/null || { echo 'stage-blocked: 没有可确认的完整规则副本'; exit 1; }
+    hosts_source_valid "$_full" || { echo 'stage-blocked: 没有可确认的完整规则副本'; exit 1; }
     [ ! -L "$HOSTS" ] && { [ ! -e "$HOSTS" ] || [ -f "$HOSTS" ]; } || { echo 'stage-blocked: 模块目标不可确认'; exit 1; }
     if ! cmp -s "$_full" "$HOSTS"; then write_hosts "$_full" || exit 1; fi
     cmp -s "$_full" "$HOSTS" || exit 1
-    echo 'hosts-staged-for-reboot=1' ;;
+    if [ "$1" = boot-hosts ]; then echo 'hosts-boot-prepared=1'; else echo 'hosts-staged-for-reboot=1'; fi ;;
   fetch)
     # 只下载一个源（品牌规则等场景用）：已下载过就直接重建生效，不碰其他规则
     _id=$2
@@ -1509,10 +1544,10 @@ case "$1" in
     if [ "${ADB_NO_MOUNT:-0}" = 1 ] || [ -f "$DATA/suspended" ] || [ -f "$DATA/disabled" ]; then
       echo 'apply-deferred'
     else
-      _MOUNT_FORCE=1 mount_now || { echo 'mount-failed'; exit 1; }
+      mount_now || { echo 'hosts-candidate-pending=1'; echo 'mount-failed'; exit 1; }
       [ ! -f "$DATA/paused" ] || echo 'apply-deferred'
     fi
-    echo "当前规则数：$(count_rules)"
+    echo "当前规则数：$(status_rules)"
     echo DONE ;;
   refresh)
     # 每日自动更新用：只下载 + 重建 + 就地刷新（不重挂，inode 不变时无缝生效）
@@ -1645,10 +1680,10 @@ case "$1" in
     if [ "${ADB_NO_MOUNT:-0}" = 1 ] || [ -f "$DATA/suspended" ] || [ -f "$DATA/disabled" ]; then
       echo 'apply-deferred'
     else
-      _MOUNT_FORCE=1 mount_now || { echo '白名单已保存，但挂载失败' >&2; exit 1; }
+      mount_now || { echo '白名单已保存，但挂载失败'; echo 'hosts-candidate-pending=1'; exit 1; }
       [ ! -f "$DATA/paused" ] || echo 'apply-deferred'
     fi
-    echo "Rules: $(count_rules)" ;;
+    echo "Rules: $(status_rules)" ;;
   forceblock)
     # forceblock <域名...>：加入强制拦截名单，优先级高于白名单/例外
     _fb=$DATA/force_block.txt
@@ -1671,13 +1706,14 @@ case "$1" in
     # 数值就是「慢慢弹出来」。合成一条后只剩 1 次往返。
     [ -f $DATA/disabled ] && echo enabled=0 || echo enabled=1
     echo rules=$(status_rules)
-    echo live=$(status_count /etc/hosts)
+    echo live=$(status_count /system/etc/hosts)
     _first=; if IFS= read -r _first < /system/etc/hosts 2>/dev/null || [ -n "$_first" ]; then
       case "$_first" in '# ksu_adblock'*) echo active=1 ;; *) echo active=0 ;; esac
     elif [ -r /system/etc/hosts ] && [ ! -s /system/etc/hosts ]; then echo active=0
     else echo active=unknown; fi
     if grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then echo mounted=1; else echo mounted=0; fi
     hosts_match_status
+    hosts_prepared_status
     echo cap=$(cat $DATA/cap 2>/dev/null || echo 200000)
     echo updated=$(cat $DATA/last_update 2>/dev/null || echo never)
     [ -f $DATA/auto_update ] && echo auto=1 || echo auto=0
@@ -1783,13 +1819,8 @@ case "$1" in
     _n=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _n=${_n:-0}
     if [ "$_n" -lt 10 ]; then
       _probe=$((_probe+1))
-      # disabled 状态下 rebuild 按设计不生成规则（避免关着拦截还占资源），
-      # 但 repair 的目的就是把规则救回来 —— 先临时解除禁用，重建完再恢复原状。
-      _was_disabled=0
-      [ -f "$DATA/disabled" ] && { _was_disabled=1; rm -f "$DATA/disabled"; }
-      # rebuild 是 case 子命令，不是函数：必须通过 $SELF 调用
-      ADB_NO_MOUNT=1 sh "$SELF" rebuild >/dev/null 2>&1
-      [ "$_was_disabled" = 1 ] && touch "$DATA/disabled"
+      # Never momentarily enable blocking to recover a missing copy.
+      [ -e "$DATA/disabled" ] || ADB_NO_MOUNT=1 sh "$SELF" rebuild >/dev/null 2>&1
       _n=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _n=${_n:-0}
       if [ "$_n" -ge 10 ]; then echo "fixed=rebuild($_n)"; _fixed=$((_fixed+1)); else echo "fail=rebuild"; _fail=$((_fail+1)); fi
     fi
@@ -2053,18 +2084,26 @@ case "$1" in
       exit 1
     fi
     # 留存更新前的规则，全部下载失败时不覆盖旧备份。
-    if [ -s "$HOSTS" ] && [ ! -f "$DATA/disabled" ]; then
-      cp -f "$HOSTS" "$DATA/hosts.prev" 2>/dev/null && date '+%F %T' > "$DATA/hosts.prev.time" 2>/dev/null
+    if hosts_source_valid "$DATA/hosts.full" && [ ! -f "$DATA/disabled" ]; then
+      if build_target_state "$DATA/hosts.prev" >/dev/null; then
+        _prev=$(umask 077; mktemp "$DATA/.hosts-prev.XXXXXXXX") || exit 1
+        if cp "$DATA/hosts.full" "$_prev" && chmod 644 "$_prev" && mv -fT "$_prev" "$DATA/hosts.prev"; then
+          :
+        else
+          rm -f "$_prev"; echo 'UPDATE_FAILED: 无法安全备份规则'; exit 1
+        fi
+      else
+        echo 'UPDATE_FAILED: 备份目标不可确认'; exit 1
+      fi
     fi
     build || { echo 'UPDATE_FAILED: 规则生成失败'; exit 1; }
-    # 下载完新规则必须真正重挂：模块文件曾被升级换过 inode 时，
-    # 就地写入到不了正在生效的那份，只有强制重挂才能换上
-    if [ -f "$DATA/suspended" ]; then
-      echo '拦截仍处于临时暂停；规则已更新，恢复后生效。'
+    if [ "${ADB_NO_MOUNT:-0}" = 1 ] || [ -f "$DATA/suspended" ] || [ -f "$DATA/disabled" ]; then
+      echo 'apply-deferred'
     else
-      _MOUNT_FORCE=1 mount_now || { echo 'UPDATE_FAILED: 挂载失败'; exit 1; }
+      mount_now || { echo 'hosts-candidate-pending=1'; echo 'UPDATE_FAILED: 挂载失败'; exit 1; }
+      [ ! -f "$DATA/paused" ] || echo 'apply-deferred'
     fi
-    echo "当前规则数：$(count_rules)"
+    echo "当前规则数：$(status_rules)"
     sh "$SELF" status-desc >/dev/null 2>&1
     [ "$ok" -gt 0 ] && date '+%F %T' > "$DATA/last_update"
     date '+%F %T' > "$DATA/auto-last"

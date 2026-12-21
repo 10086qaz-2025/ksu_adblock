@@ -63,7 +63,7 @@ class BootRebuildTest(unittest.TestCase):
             (bin_dir / "getprop").chmod(0o755)
             (scripts / "adblock.sh").write_text('''#!/bin/sh
 BUILDREV=131
-echo "$1:${ADB_NO_MOUNT:-0}" >> "$ADB_DATA/calls"
+echo "$1:${ADB_NO_MOUNT:-0}" >> "$ADB_DATA/${TEST_PHASE:-service}.calls"
 case "$1" in
   rebuild)
     if [ -n "${ADB_REBUILD_ACK_DIR:-}" ]; then
@@ -88,8 +88,11 @@ esac
             boot_safety.write_text((SERVICE.parent / 'post-fs-data.sh').read_text().replace(
                 'DATA=/data/adb/ksu_adblock', f"DATA='{data}'", 1))
             boot_id = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+            previous_boot = '00000000-0000-0000-0000-000000000000'
+            if previous_boot == boot_id:
+                previous_boot = '00000000-0000-0000-0000-000000000001'
             record = data / 'boot-safety.v1'
-            record.write_text(f'{boot_id} 2\n')
+            record.write_text(f'{previous_boot} 1\n')
             record.chmod(0o600)
             (data / 'boot_count').write_text('legacy record\n')
             # Run only the actual boot mount section; later daemon/APK work is unrelated.
@@ -98,8 +101,14 @@ esac
             service = mod / "service.sh"
             service.write_text(source)
             env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}",
-                       ADB_DATA=str(data), TEST_MOD=str(mod), REBUILD_RC=str(rebuild_rc),
+                       ADB_DATA=str(data), ADB_NO_MOUNT='0', TEST_MOD=str(mod), REBUILD_RC=str(rebuild_rc),
                        REBUILT=str(rebuilt), MOUNT_RC=str(mount_rc))
+            early_env = dict(env, TEST_PHASE='early')
+            for action in ([], ['status'], []):
+                subprocess.run(['sh', str(boot_safety), *action], env=early_env,
+                               check=True, capture_output=True, timeout=10)
+            self.assertEqual(record.read_text(), f'{boot_id} 2\n')
+            self.assertEqual((data / 'early.calls').read_text().splitlines(), ['boot-hosts:0'])
             if preclaim:
                 subprocess.run(['sh', str(scripts / 'rebuild_gate.sh'), 'claim'], env=env, check=True, capture_output=True)
             for _ in range(runs):
@@ -119,7 +128,9 @@ esac
                 summary = subprocess.run(['sh', str(scripts / 'rebuild_ack.sh'), 'summary'], env=env,
                                          check=True, capture_output=True, text=True)
                 self.assertIn('rebuild_ack_entered=1\n', summary.stdout)
-            calls = (data / 'calls').read_text().splitlines() if (data / 'calls').exists() else []
+            service_calls = data / 'service.calls'
+            calls = service_calls.read_text().splitlines() if service_calls.exists() else []
+            self.assertNotIn('boot-hosts:0', calls)
             return calls, (data / 'rebuild.pending').exists()
 
     def test_failed_pending_rebuild_not_repeated(self):

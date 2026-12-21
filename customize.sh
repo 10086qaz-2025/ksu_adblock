@@ -21,10 +21,10 @@ if [ ! -L "$_ILOG" ] && [ -f "$_ILOG" ] && [ -r "$_ILOG" ] &&
   case "$_ilog_size" in ''|*[!0-9]*|???????*) : ;; *) [ "$_ilog_size" -le 1048576 ] && _ILOG_OK=1 ;; esac
 fi
 ilog() { [ "$_ILOG_OK" = 1 ] && echo "[$(date '+%F %T')] $*" >> "$_ILOG" 2>/dev/null || :; }
-ilog "=== 开始安装 v3.9.153 测试版 ==="
+ilog "=== 开始安装 v3.9.154 测试版 ==="
 ilog "MODPATH=$MODPATH KSU=$KSU APATCH=$APATCH MAGISK=$MAGISK_VER"
 ui_print "========================================"
-ui_print " 净网 · 去广告  v3.9.153 测试版"
+ui_print " 净网 · 去广告  v3.9.154 测试版"
 ui_print " 一站式：域名拦截 + 开屏跳过 + 缓存锁定"
 ui_print "        + 系统监控屏蔽 + 组件上传拦截"
 ui_print ""
@@ -235,6 +235,7 @@ unknown)
       if ADB_DATA="$DATA_DIR" ADB_HOSTS="$MODPATH/system/etc/hosts" ADB_NO_MOUNT=1 ADB_UPGRADE_RULES=1 \
         sh "$MODPATH/scripts/adblock.sh" rebuild >/dev/null 2>&1 &&
         [ "$(cat "$DATA_DIR/build.rev" 2>/dev/null)" = "$_brev" ] &&
+        install_copy_full_rules &&
         cmp -s "$DATA_DIR/hosts.full" "$MODPATH/system/etc/hosts"; then
         _install_built=1
         ui_print '- 新规则已写入模块，当前挂载未改动，重启后自检'
@@ -269,7 +270,7 @@ fresh)
   ui_print "- 首次安装：生成内置基础规则（离线可用，约 190 条，只需几秒）…"
   # 首装规则少（只有内置 259 条），同步跑完很快，不必延到后台。
   # 真正慢的是「老用户 17 万条 + BUILDREV 变更」那种，已改为开机后台（见上面分支）。
-  if ADB_NO_MOUNT=1 sh "$MODPATH/scripts/adblock.sh" rebuild >/dev/null 2>&1; then
+  if ADB_DATA="$DATA_DIR" ADB_NO_MOUNT=1 sh "$MODPATH/scripts/adblock.sh" rebuild >/dev/null 2>&1 && install_copy_full_rules; then
     ui_print "  · 规则文件已生成，实际挂载仍需确认"
   else
     _wl_init_ok=0

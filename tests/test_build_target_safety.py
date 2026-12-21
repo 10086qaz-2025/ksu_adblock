@@ -179,7 +179,8 @@ class BuildTargetSafety(unittest.TestCase):
         (self.module / 'rules/example.txt').write_text('old.example.test\nnew.example.test\n')
         accepted = upgrade()
         self.assertEqual(accepted.returncode, 0, accepted.stderr)
-        self.assertEqual(full.read_bytes(), self.hosts.read_bytes())
+        self.assertEqual(self.hosts.read_text(), 'old module output\n')
+        self.assertEqual(self.hosts.stat().st_ino, old_inode.stat().st_ino)
         self.assertIn('0.0.0.0 new.example.test', full.read_text())
         self.assertEqual(old_inode.read_text(), 'old module output\n')
 

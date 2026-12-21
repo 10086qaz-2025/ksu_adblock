@@ -38,6 +38,25 @@ i=0; while [ "$i" -lt 12 ]; do echo "domain$i.example.com"; i=$((i+1)); done > "
                         RELEASE=str(self.base / 'release'), FAIL=str(self.base / 'fail'))
         self.script = str(self.mod / 'scripts/adblock.sh')
 
+    def inject_candidate_publish_failure(self):
+        # Fail only the staged full candidate's atomic rename, not preparation,
+        # rollback backup, or a different process's successful rebuild.
+        real_mv = shutil.which('mv')
+        self.assertIsNotNone(real_mv)
+        self.env['TEST_REAL_MV'] = real_mv
+        mv = self.bin / 'mv'
+        mv.write_text('''#!/bin/sh
+if [ "${TEST_FAIL_CANDIDATE_PUBLISH:-0}" = 1 ] && [ "$1" = -fT ] && [ "$3" = "$ADB_DATA/hosts.full" ]; then
+  case "$2" in
+    "$ADB_DATA"/.build-publish.*/full)
+      echo 'test: candidate publish rename failed' >&2
+      exit 1 ;;
+  esac
+fi
+exec "$TEST_REAL_MV" "$@"
+''')
+        mv.chmod(0o755)
+
     def tearDown(self):
         self.tmp.cleanup()
 
@@ -139,15 +158,22 @@ i=0; while [ "$i" -lt 12 ]; do echo "domain$i.example.com"; i=$((i+1)); done > "
 
     def test_build_failure_does_not_advance_timestamps(self):
         (self.base / 'release').touch()
-        # A directory cannot be written as the hosts file.
-        (self.base / 'hosts').mkdir()
+        self.inject_candidate_publish_failure()
         self.data.mkdir()
+        previous = self.data / 'hosts.full'
+        previous.write_text('# ksu_adblock\n0.0.0.0 old.example.com\n')
+        rev = self.data / 'build.rev'
+        rev.write_text('123\n')
         (self.data / 'last_update').write_text('old\n')
         (self.data / 'last_auto_ts').write_text('123\n')
-        proc = self.run_update(ADB_AUTO_UPDATE='1')
+        proc = self.run_update(ADB_AUTO_UPDATE='1', TEST_FAIL_CANDIDATE_PUBLISH='1')
         out, _ = proc.communicate(timeout=20)
         self.assertNotEqual(proc.returncode, 0, out)
-        self.assertNotIn('\nDONE\n', out)
+        self.assertIn('test: candidate publish rename failed', out)
+        self.assertIn('UPDATE_FAILED', out)
+        self.assertNotIn('DONE', out.splitlines())
+        self.assertEqual(previous.read_text(), '# ksu_adblock\n0.0.0.0 old.example.com\n')
+        self.assertEqual(rev.read_text(), '123\n')
         self.assertEqual((self.data / 'last_update').read_text(), 'old\n')
         self.assertEqual((self.data / 'last_auto_ts').read_text(), '123\n')
 
@@ -166,13 +192,17 @@ i=0; while [ "$i" -lt 12 ]; do echo "domain$i.example.com"; i=$((i+1)); done > "
   build_lock || return 1
   # Keep source switches stable''', 1)
         script.write_text(source)
+        self.inject_candidate_publish_failure()
         self.data.mkdir()
-        (self.data / 'hosts.full').write_text('old snapshot\n')
-        (self.base / 'hosts').write_text('old live\n')
+        old_snapshot = '# ksu_adblock\n0.0.0.0 old.example.com\n'
+        (self.data / 'hosts.full').write_text(old_snapshot)
+        live = self.base / 'hosts'
+        live.write_text('old live\n')
         (self.base / 'release').touch()
         gate = self.base / 'build-entered'
         release = self.base / 'build-release'
-        proc = self.run_update(TEST_BUILD_GATE='1', BUILD_ENTERED=str(gate),
+        proc = self.run_update(TEST_FAIL_CANDIDATE_PUBLISH='1',
+                               TEST_BUILD_GATE='1', BUILD_ENTERED=str(gate),
                                BUILD_RELEASE=str(release))
         try:
             for _ in range(400):
@@ -183,18 +213,23 @@ i=0; while [ "$i" -lt 12 ]; do echo "domain$i.example.com"; i=$((i+1)); done > "
                 time.sleep(.025)
             else:
                 self.fail('update did not reach build')
+            self.assertEqual((self.data / 'hosts.prev').read_text(), old_snapshot)
             (self.data / 'blacklist.txt').write_text('newer.example.com\n')
             rebuilt = subprocess.run(['sh', self.script, 'rebuild'], env=self.env,
                                      capture_output=True, text=True, timeout=20)
             self.assertEqual(rebuilt.returncode, 0, rebuilt.stdout + rebuilt.stderr)
             expected = (self.data / 'hosts.full').read_text()
             self.assertIn('newer.example.com', expected)
-            (self.base / 'hosts').unlink()
-            (self.base / 'hosts').mkdir()  # Force update's write_hosts to fail.
+            expected_rev = (self.data / 'build.rev').read_text()
             release.touch()
             out, _ = proc.communicate(timeout=20)
             self.assertNotEqual(proc.returncode, 0, out)
+            self.assertIn('test: candidate publish rename failed', out)
+            self.assertIn('UPDATE_FAILED', out)
+            self.assertNotIn('DONE', out.splitlines())
             self.assertEqual((self.data / 'hosts.full').read_text(), expected)
+            self.assertEqual((self.data / 'build.rev').read_text(), expected_rev)
+            self.assertEqual(live.read_text(), 'old live\n')
         finally:
             release.touch()
             if proc.poll() is None:
@@ -209,13 +244,21 @@ i=0; while [ "$i" -lt 12 ]; do echo "domain$i.example.com"; i=$((i+1)); done > "
         self.data.mkdir()
         (self.data / 'suspended').touch()
         (self.data / 'paused').touch()
+        live = self.base / 'hosts'
+        live.write_text('127.0.0.1 localhost\n')
+        live_inode = live.stat().st_ino
         (self.base / 'release').touch()
         proc = self.run_update(ADB_NO_MOUNT='0')
         out, _ = proc.communicate(timeout=30)
         self.assertEqual(proc.returncode, 0, out)
-        self.assertIn('仍处于临时暂停', out)
+        self.assertIn('apply-deferred', out.splitlines())
+        self.assertIn('DONE', out.splitlines())
+        self.assertIn('0.0.0.0 domain0.example.com', (self.data / 'hosts.full').read_text())
+        self.assertEqual(live.read_text(), '127.0.0.1 localhost\n')
+        self.assertEqual(live.stat().st_ino, live_inode)
         self.assertFalse((self.data / 'mount-called').exists())
         self.assertTrue((self.data / 'suspended').exists())
+        self.assertTrue((self.data / 'paused').exists())
 
 
 if __name__ == '__main__':

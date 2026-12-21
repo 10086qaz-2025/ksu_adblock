@@ -21,9 +21,12 @@ class ResumeConflicts(unittest.TestCase):
         self.live.write_text('other module\n' + ''.join(f'0.0.0.0 other{i}\n' for i in range(20)))
         self.mounts = self.root / 'mounts'
         self.mounts.write_text('')
+        self.mountinfo = self.root / 'mountinfo'
+        self.mountinfo.write_text('1 0 8:1 / / rw - ext4 /dev/root rw\n')
         script = (ROOT / 'scripts/adblock.sh').read_text()
         script = script.replace('/system/etc/hosts', str(self.live))
         script = script.replace('/proc/mounts', str(self.mounts))
+        script = script.replace('/proc/self/mountinfo', str(self.mountinfo))
         script = script.replace('/proc/$_fp/cmdline', str(self.root / 'fgwatch-cmdline'))
         script = script.replace('/data/', str(self.root / 'android-data') + '/')
         (self.mod / 'scripts/adblock.sh').write_text(script)
@@ -31,7 +34,7 @@ class ResumeConflicts(unittest.TestCase):
         self.bin = self.root / 'bin'
         self.bin.mkdir()
         for name, body in {
-            'mount': '[ "${MOUNT_FAIL:-0}" = 0 ] || exit 1\ncp "$ADB_HOSTS" "$LIVE"',
+            'mount': '[ "${MOUNT_FAIL:-0}" = 0 ] || exit 1\ncp "$ADB_HOSTS" "$LIVE" && printf "8 1 8:1 /module-hosts %s ro - ext4 /dev/root ro\\n" "$LIVE" >> "$INFO"',
             'umount': 'exit 0',
             'sleep': 'exit 0',
         }.items():
@@ -42,7 +45,7 @@ class ResumeConflicts(unittest.TestCase):
         self.hosts.write_text('clean\n')
         (self.data / 'hosts.full').write_text('# ksu_adblock\n0.0.0.0 module.example\n')
         self.env = dict(os.environ, ADB_DATA=str(self.data), ADB_HOSTS=str(self.hosts),
-                        LIVE=str(self.live), PATH=str(self.bin) + ':' + os.environ['PATH'])
+                        LIVE=str(self.live), INFO=str(self.mountinfo), PATH=str(self.bin) + ':' + os.environ['PATH'])
 
     def tearDown(self):
         self.tmp.cleanup()

@@ -30,14 +30,16 @@ assert(contrast(rgb('1B1C20'),rgb('E2E4E9'))>=4.5);
 assert(contrast(rgb('F5F6F8'),rgb('595A61'))>=4.5);
 // Decorative glass is static, monochrome, non-interactive, and scoped to neutral.
 const neutralCardLayers=[...html.matchAll(/html:is\(:not\(\[data-skin\]\),\[data-skin="neutral"\]\) \.card::before\{([^}]*)\}/g)].map(m=>m[1]);
-assert.equal(neutralCardLayers.length,2,'明暗中性卡片各有一个静态装饰层');
-assert.match(neutralCardLayers[0],/pointer-events:none/,'装饰层不得遮挡操作');
-for(const layer of neutralCardLayers){
+const visibleLayers=neutralCardLayers.filter(layer=>!/^display:none\s*$/.test(layer));
+assert.match(html,/\.card::before\{display:none\}/,'新控制台不再给每张中性卡片画装饰层');
+assert.match(visibleLayers[0],/pointer-events:none/,'装饰层不得遮挡操作');
+for(const layer of visibleLayers){
   assert.match(layer,/radial-gradient\(ellipse/);
   assert.doesNotMatch(layer,/(?:backdrop-filter|filter)\s*:/,'不能使用实时模糊');
   for(const color of layer.matchAll(/rgba\((\d+),(\d+),(\d+),/g))
     assert.equal(new Set(color.slice(1,4)).size,1,'装饰层必须保持灰阶');
 }
+assert.match(html,/\.status-contours\{[^}]*pointer-events:none/);
 assert.match(html,/\.apps-snapshot\{border-left:4px solid var\(--warn\)\}/,'警示颜色保留');
 assert.match(html,/\.pill\.on\{color:var\(--ok\)\}\.pill\.off\{color:var\(--bad\)\}/,'状态颜色保留');
 console.log('黑白主题颜色对比、柔光、层次和焦点样式: OK');

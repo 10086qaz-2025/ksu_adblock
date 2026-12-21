@@ -80,5 +80,12 @@ rmdir "$stage" || exit 1
 if [ "$NEW_COUNT" = 3 ]; then
   # O_EXCL through noclobber: no truncation or replacement of an existing path.
   (umask 077; set -C; : > "$MODDIR/disable") 2>/dev/null || exit 1
+elif [ "$#" = 0 ]; then
+  # New boot only (status and same-boot invocation already returned above).
+  # The helper refuses if the manager has already mounted or if locks are busy.
+  # No rebuild, network, mount, or blocking lock waits in this stage.
+  if [ -f "$MODDIR/scripts/adblock.sh" ]; then
+    sh "$MODDIR/scripts/adblock.sh" boot-hosts || echo 'hosts: boot preparation not confirmed' >&2
+  fi
 fi
 exit 0
