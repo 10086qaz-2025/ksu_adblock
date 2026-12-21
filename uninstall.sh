@@ -4,16 +4,23 @@ MODDIR=${0%/*}
 DATA=${ADB_DATA:-/data/adb/ksu_adblock}
 LOG=$DATA/uninstall.log
 
-mkdir -p "$DATA" 2>/dev/null || { echo "无法创建日志目录: $DATA" >&2; exit 1; }
-log() { echo "$*"; echo "$*" >> "$LOG" 2>/dev/null || echo "无法写入卸载日志: $LOG" >&2; }
+[ ! -L "$DATA" ] && mkdir -p "$DATA" 2>/dev/null || { echo '卸载数据目录不可信，未执行恢复' >&2; exit 1; }
+if [ ! -e "$LOG" ] && [ ! -L "$LOG" ]; then
+  (umask 077; set -C; : > "$LOG") 2>/dev/null || :
+fi
+if [ -L "$LOG" ] || [ ! -f "$LOG" ] || [ "$(stat -c '%u:%h' "$LOG" 2>/dev/null)" != "$(id -u):1" ]; then
+  echo '卸载日志位置不可确认，保留原文件；输出仅显示在卸载界面' >&2
+  LOG=/dev/null
+fi
+log() { echo "$*"; echo "$*" >> "$LOG" 2>/dev/null || echo '无法写入卸载日志' >&2; }
 failed=0
 firewall_was_enabled=0
-[ -e "$DATA/firewall.enable" ] && firewall_was_enabled=1
+if [ -e "$DATA/firewall.enable" ] || [ -L "$DATA/firewall.enable" ]; then firewall_was_enabled=1; fi
 splash_was_enabled=0
 [ -e "$DATA/splash.enable" ] && splash_was_enabled=1
 log '卸载恢复开始；本地记录保存在此目录。'
 # 先停止周期任务，避免恢复后重新加锁。
-if ! rm -f "$DATA/firewall.enable" "$DATA/pathlock.enable" "$DATA/splash.enable" "$DATA/observe.enable"; then
+if ! rm -f "$DATA/pathlock.enable" "$DATA/splash.enable" "$DATA/observe.enable"; then
   log '停止守护标记失败；保留数据，请人工检查。'
   failed=1
 fi
@@ -29,8 +36,14 @@ run_restore() {
     failed=1
   fi
 }
+if [ -e "$DATA/firewall.managed.state" ] || [ -L "$DATA/firewall.managed.state" ] ||
+   [ -e "$DATA/firewall.managed.token" ] || [ -L "$DATA/firewall.managed.token" ]; then
+  run_restore '新版防火墙' "$MODDIR/scripts/firewall_managed.sh" remove
+fi
 if [ "$firewall_was_enabled" = 1 ] || [ -d "$DATA/firewall_bak" ]; then
   run_restore firewall "$MODDIR/scripts/firewall.sh" clear
+  # The legacy marker is recovery evidence, not a verified running rule.
+  if [ "$firewall_was_enabled" = 1 ]; then log '防火墙旧标记已保留，不能据此推断旧规则已恢复'; fi
 else
   log 'firewall 没有启用或备份记录，跳过恢复。'
 fi
@@ -54,7 +67,13 @@ if [ -s "$DATA/pathlock_done.txt" ]; then
 fi
 # 其他 pending 也不能因卸载而遗失。
 for pending in "$DATA"/*.pending; do
-  [ -e "$pending" ] || continue
+  [ -e "$pending" ] || [ -L "$pending" ] || continue
+  if [ "$pending" = "$DATA/rebuild.pending" ] && [ ! -L "$pending" ] && [ -f "$pending" ] &&
+     [ "$(stat -c %s "$pending" 2>/dev/null)" -le 32 ] 2>/dev/null &&
+     awk 'NR==1 && ($0=="missing" || $0~/^[0-9]+$/) && length($0)<=10 {ok=1} END{exit !(NR==1&&ok)}' "$pending" 2>/dev/null; then
+    log '历史重建请求保留；它不是未完成的卸载恢复事务。'
+    continue
+  fi
   log "待处理记录: $pending"
   failed=1
 done

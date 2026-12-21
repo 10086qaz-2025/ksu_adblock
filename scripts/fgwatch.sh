@@ -14,7 +14,18 @@ other_running() {
   [ -n "$op" ] && [ "$op" != "$$" ] && kill -0 "$op" 2>/dev/null && grep -qa /fgwatch.sh "/proc/$op/cmdline" 2>/dev/null
 }
 if other_running; then exit 0; fi
-echo $$ > "$PIDF"
+. "$MODDIR/scripts/daemon_lock.sh" || exit 1
+daemon_claim fgwatch || exit 1
+echo $$ > "$PIDF" || exit 1
+_fg_owner=$$
+fg_start() {
+  IFS= read -r _fg_line < "/proc/$1/stat" 2>/dev/null || return 1
+  _fg_fields=${_fg_line##*) }; set -- $_fg_fields
+  [ "$#" -ge 20 ] && [ "$1" != Z ] || return 1
+  _fg_identity=${20}
+}
+fg_start "$_fg_owner" || exit 1
+_fg_started=$_fg_identity
 # A restarted watcher has no trustworthy observation until a new event arrives.
 rm -f "$DATA/foreground.pkg"
 _boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
@@ -48,18 +59,20 @@ parse() { # 事件行 → PKG（形如 [0,com.pkg/.Activity,reason] 或 [0,123,4
 
 while true; do
   t0=$(date +%s); last=
-  logcat -b events -v brief -T 1 wm_set_resumed_activity:I wm_resume_activity:I am_resume_activity:I '*:S' 2>/dev/null | while IFS= read -r line; do
+  logcat -b events -v brief -T 1 wm_set_resumed_activity:I wm_resume_activity:I am_resume_activity:I '*:S' 9<&- 2>/dev/null | while IFS= read -r line; do
     parse "$line" || continue
+    fg_start "$_fg_owner" && [ "$_fg_identity" = "$_fg_started" ] || break
     [ "$PKG" = "$last" ] && continue                 # 同一应用内的页面切换：忽略
     last=$PKG
     # Mark observations unknown while waiting, including on timeout; never reuse stale state.
     rm -f "$DATA/foreground.pkg"
     if ! state_lock; then last=; continue; fi
+    if ! fg_start "$_fg_owner" || [ "$_fg_identity" != "$_fg_started" ]; then rmdir "$STATE_LOCK" 2>/dev/null; break; fi
     printf '%s\n' "$PKG" > "$DATA/foreground.pkg.tmp.$$" && mv -f "$DATA/foreground.pkg.tmp.$$" "$DATA/foreground.pkg"
     # —— 应用排除：排除的应用在前台时暂停拦截，离开后恢复
     if [ ! -f "$DATA/suspended" ]; then
       if in_list "$PKG" "$EX"; then [ -f "$DATA/paused" ] || ADB_STATE_LOCK_HELD=1 $AB pause >/dev/null 2>&1
-      elif [ -f "$DATA/paused" ]; then ADB_STATE_LOCK_HELD=1 $AB resume >/dev/null 2>&1; fi
+      elif [ -f "$DATA/paused" ]; then ADB_AUTOMATIC_RESUME=1 ADB_STATE_LOCK_HELD=1 $AB resume >/dev/null 2>&1; fi
     fi
     rmdir "$STATE_LOCK" 2>/dev/null
     # —— 开屏跳过：只在「切换进入」所选应用时触发，且同一应用 45 秒内最多一次
@@ -70,7 +83,7 @@ while true; do
         ( sh "$MODDIR/scripts/skip.sh" routine "$PKG" >/dev/null 2>&1 ) &
       fi
     fi
-  done
+  done 9<&-
   # 读不到事件日志时不要空转：等一会儿再试
-  t1=$(date +%s); if [ $((t1 - t0)) -lt 5 ]; then sleep 60; else sleep 2; fi
+  t1=$(date +%s); if [ $((t1 - t0)) -lt 5 ]; then sleep 60 9<&-; else sleep 2 9<&-; fi
 done

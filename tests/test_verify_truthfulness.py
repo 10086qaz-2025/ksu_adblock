@@ -49,10 +49,22 @@ class VerifyTruthfulness(unittest.TestCase):
         self.assertIn('没有本模块标记', out)
         self.assertNotIn('当前 hosts 带本模块标记', out)
         self.assertIn('未进行 DNS 解析', out)
-        self.assertIn('原规则及备份保留', out)
-        self.assertIn('无法确认组件拦截或 IPv6 是否生效', out)
+        self.assertIn('新版防火墙启停或双栈状态未确认', out)
         self.assertFalse((self.root / 'calls').exists())
         self.assertNotIn('不会影响装 APK', out)
+
+    def test_managed_firewall_and_legacy_artifacts_are_reported_separately(self):
+        status = self.mod / 'scripts/firewall_managed.sh'
+        status.write_text("printf 'desired=on\\nipv4=on\\nipv6=on\\n'\n")
+        (self.data / 'firewall.enable').touch()
+        out = self.run_verify()
+        self.assertIn('新版 IPv4／IPv6 规则均已读回', out)
+        self.assertIn('未验证实际出站流量', out)
+        self.assertIn('有旧版启用标记或备份', out)
+        status.write_text("printf 'desired=on\\nipv4=on\\nipv6=unknown\\n'\n")
+        out = self.run_verify()
+        self.assertNotIn('规则均已读回', out)
+        self.assertIn('新版防火墙启停或双栈状态未确认', out)
 
     def test_missing_empty_and_marked_hosts(self):
         out = self.run_verify()

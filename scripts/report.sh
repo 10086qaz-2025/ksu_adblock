@@ -55,8 +55,54 @@ _xsof_records() {
   case "$_bytes" in ''|*[!0-9]*|???????*) echo 未知; return ;; esac
   [ "$_bytes" -le 1048576 ] || { echo 未知; return; }
   _summary=$(awk '/^xsof:(default|enabled):/{modern++;next} /^xsof:/{legacy++} END{print (legacy+0) "|" (modern+0)}' "$_f" 2>/dev/null) || _summary=
-  case "$_summary" in *'|'*) _old=${_summary%%|*}; _new=${_summary#*|} ;; *) echo 未知; return ;; esac
+  case "$_summary" in *'|'*) _old=${_summary%%"|"*}; _new=${_summary#*"|"} ;; *) echo 未知; return ;; esac
   case "$_old:$_new" in *[!0-9:]*|:*|*:) echo 未知 ;; *) echo "旧或不明=$_old 新格式=$_new" ;; esac
+}
+_presence() {
+  _p=$1; _parent=${_p%/*}
+  [ -d "$_parent" ] && [ ! -L "$_parent" ] && [ -r "$_parent" ] && [ -x "$_parent" ] || { echo 未知; return; }
+  if [ -L "$_p" ]; then echo 未知; elif [ -e "$_p" ]; then echo 存在; else echo 未发现; fi
+}
+_rebuild_entry_summary() {
+  _script=$MODDIR/scripts/rebuild_ack.sh
+  [ -f "$_script" ] && [ ! -L "$_script" ] && [ -r "$_script" ] || { echo 未知; return; }
+  _ack=$(sh "$_script" summary 2>/dev/null) || { echo 未知; return; }
+  [ "${#_ack}" -le 128 ] || { echo 未知; return; }
+  [ "$_ack" = 'rebuild_ack=none' ] && { echo 无记录; return; }
+  _parsed=$(printf '%s\n' "$_ack" | awk -F= '
+    NR==1 && $1=="rebuild_ack_jobs" && $2 ~ /^[0-9]+$/ {jobs=$2; next}
+    NR==2 && $1=="rebuild_ack_entered" && $2 ~ /^[0-9]+$/ {entered=$2; next}
+    NR==3 && $1=="rebuild_ack_unconfirmed" && $2 ~ /^[0-9]+$/ {pending=$2; next}
+    {bad=1}
+    END {if (NR==3 && !bad && jobs<=64 && entered+pending==jobs) printf "%d|%d|%d",jobs,entered,pending; else exit 1}
+  ' 2>/dev/null) || _parsed=
+  case "$_parsed" in ''|*[!0-9'|']*) echo 未知 ;; *) echo "$_parsed" ;; esac
+}
+_boot_marker_presence() {
+  _rb_boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) || _rb_boot=
+  printf '%s\n' "$_rb_boot" | grep -Eq '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' || { echo 未知; return; }
+  case "$1" in
+    auto) _presence "$DATA/.rebuild-auto-attempt.$_rb_boot" ;;
+    old) _presence "$DATA/.autoheal.tried.$_rb_boot" ;;
+    *) echo 未知 ;;
+  esac
+}
+_boot_safety_summary() {
+  _bs=$DATA/boot-safety.v1
+  if [ ! -e "$_bs" ] && [ ! -L "$_bs" ]; then
+    [ -d "$DATA" ] && [ ! -L "$DATA" ] && [ -r "$DATA" ] && [ -x "$DATA" ] && { echo 未初始化; return; }
+    echo 未知; return
+  fi
+  [ -f "$_bs" ] && [ ! -L "$_bs" ] && [ -r "$_bs" ] &&
+    [ "$(stat -c '%u:%a:%h:%s' "$_bs" 2>/dev/null)" = 0:600:1:39 ] || { echo 未知; return; }
+  _bs_line=$(cat "$_bs" 2>/dev/null) || { echo 未知; return; }
+  _bs_boot=${_bs_line% *}; _bs_count=${_bs_line##* }
+  printf '%s\n' "$_bs_boot" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo 未知; return; }
+  case "$_bs_count" in 0|1|2|3) : ;; *) echo 未知; return ;; esac
+  [ "$_bs_line" = "$_bs_boot $_bs_count" ] || { echo 未知; return; }
+  _bs_now=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) || { echo 未知; return; }
+  printf '%s\n' "$_bs_now" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo 未知; return; }
+  if [ "$_bs_now" = "$_bs_boot" ]; then echo "本次启动有效|计数=$_bs_count"; else echo 上一启动周期; fi
 }
 _guard_summary() {
   [ -f "$DATA/guard.log" ] && [ ! -L "$DATA/guard.log" ] && [ -r "$DATA/guard.log" ] || { echo 未知; return; }
@@ -232,6 +278,7 @@ _report=$({
     case "$_v" in ''|*[!0-9]*|?????????*) _v=未知 ;; esac
     echo "  $_f = $_v"
   done
+  echo "  开机安全记录 = $(_boot_safety_summary)（不暴露启动 ID）"
   echo
   echo "【规则状态】"
   echo "  应有规则 = $(_count "$DATA/hosts.full" '^0[.]0[.]0[.]0')"
@@ -270,6 +317,37 @@ _report=$({
   _until=$(cat "$DATA/suspend.until" 2>/dev/null) || _until=未知
   case "$_until" in ''|*[!0-9]*|????????????*) _until=未知 ;; esac
   echo "  暂停截止 = $_until"
+  echo "【防火墙诊断】（仅检查旧文件，不读取配置或修改规则）"
+  echo "  旧启用标记 = $(_presence "$DATA/firewall.enable")"
+  echo "  旧配置 = $(_presence "$DATA/firewall.conf")"
+  echo "  旧备份 = $(_presence "$DATA/firewall_bak")"
+  echo '  实际规则、归属与恢复状态 = 未知（标记存在不代表规则仍生效）'
+  echo "【路径锁定诊断】（只检查标记与数量，不读取路径）"
+  echo "  启用标记 = $(_presence "$DATA/pathlock.enable")"
+  echo "  待核查标记 = $(_presence "$DATA/pathlock.pending")"
+  echo "  操作锁 = $(_presence "$DATA/pathlock.lock")"
+  echo "  已登记路径数 = $(_count "$DATA/pathlock_done.txt" '.')（不证明当前锁定状态）"
+  echo "【开屏当前设置】（仅当前查询，不证明服务运行或跳过成功）"
+  echo "  独立策略标记 = $(_presence "$DATA/skip_independent")"
+  echo "  手势关闭标记 = $(_presence "$DATA/skip_feature.off")"
+  _skip_ext=${ADB_EXT:-/data/media/0/Android/data/io.ksuadblock.skip/files}
+  echo "  组件关闭标记 = $(_presence "$_skip_ext/skip_off")"
+  _skip_pkg=未知
+  if _pkgs=$(pm list packages io.ksuadblock.skip 2>/dev/null); then
+    case "$_pkgs" in 'package:io.ksuadblock.skip') _skip_pkg=已列出 ;; '') _skip_pkg=未列出 ;; esac
+  fi
+  echo "  组件包 = $_skip_pkg"
+  _skip_auth=未知
+  if _services=$(settings get secure enabled_accessibility_services 2>/dev/null); then
+    case "$_services" in
+      *[!a-zA-Z0-9_./:\$-]*) : ;;
+      *) case ":$_services:" in
+           *:io.ksuadblock.skip/io.ksuadblock.skip.SkipService:*|*:io.ksuadblock.skip/.SkipService:*) _skip_auth=已列出 ;;
+           *) _skip_auth=未列出 ;;
+         esac ;;
+    esac
+  fi
+  echo "  无障碍服务设置 = $_skip_auth"
   echo
   echo "【规则来源】（序号|开关|条数；隐藏网址和名称）"
   _src_index=0
@@ -391,7 +469,12 @@ echo "【后台自动更新日志】（不包含页面更新）"
  echo "【有限历史与缓存摘要】"
   echo "  后台启动提交失败次数|末次时间 = $(_guard_summary start)"
   echo "  规则自愈提交失败次数|末次时间 = $(_guard_summary heal)"
-  echo "  规则自愈状态未知次数|末次时间 = $(_guard_summary heal_unknown)"
+   echo "  规则自愈状态未知次数|末次时间 = $(_guard_summary heal_unknown)"
+   echo "  本次启动自动重建预约 = $(_boot_marker_presence auto)（仅代表尝试，不证明启动）"
+   echo "  本次启动旧自愈预约 = $(_boot_marker_presence old)（仅代表尝试，不证明启动）"
+   echo "  历史自愈标记 = $(_presence "$DATA/.autoheal.tried")（未知对象保留）"
+   echo "  历史待重建标记 = $(_presence "$DATA/rebuild.pending")（保留不等于仍需重建）"
+   echo "  本次启动重建入口 已准备|已观察|未确认 = $(_rebuild_entry_summary)（只覆盖部分后台重建，不代表完成或当前运行）"
  echo "  后台重建挂载失败标记行数 = $(_count "$DATA/rebuild.log" 'mount-failed|mount failed|failed [(]mount[)]')"
  echo "  后台重建执行失败标记行数 = $(_count "$DATA/rebuild.log" 'rebuild: failed|failed [(]rebuild[)]')"
  echo "  仅为现存日志片段；不输出日志原文，不能证明其他环节正常。"

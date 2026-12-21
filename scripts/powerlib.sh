@@ -43,4 +43,4 @@ power_load() {
   fi
 }
 # 可被信号打断的睡眠：改设置后 power.sh 发 USR1，守护进程立刻醒来按新频率运行
-nap_i() { sleep "$1" & PW_SP=$!; wait "$PW_SP" 2>/dev/null; kill "$PW_SP" 2>/dev/null; }
+nap_i() { sleep "$1" 9<&- & PW_SP=$!; wait "$PW_SP" 2>/dev/null; kill "$PW_SP" 2>/dev/null; }

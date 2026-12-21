@@ -52,6 +52,11 @@ class PathlockSafety(unittest.TestCase):
     def calls(self):
         return self.log.read_text() if self.log.exists() else ""
 
+    def fail_publish(self):
+        f = self.bin / 'mv'
+        f.write_text('#!/bin/sh\nexit 1\n')
+        f.chmod(0o755)
+
     def test_nonempty_and_trash_are_untouched(self):
         f = self.app / "file"
         f.write_text("important")
@@ -195,7 +200,7 @@ class PathlockSafety(unittest.TestCase):
         self.data.mkdir()
         done = self.data / 'pathlock_done.txt'
         done.write_text('old-record\n')
-        (self.data / 'pathlock_done.txt.new').mkdir()
+        self.fail_publish()
         result = self.run_script('apply', expect_success=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(done.read_text(), 'old-record\n')
@@ -207,7 +212,7 @@ class PathlockSafety(unittest.TestCase):
         f.touch()
         self.rule(f)
         self.data.mkdir()
-        (self.data / 'pathlock_done.txt.new').mkdir()
+        self.fail_publish()
         chattr = self.bin / 'chattr'
         chattr.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$LOG"\n[ "$1" = +i ]\n')
         result = self.run_script('apply', expect_success=False)
@@ -223,6 +228,23 @@ class PathlockSafety(unittest.TestCase):
             self.assertNotEqual(self.run_script(command, expect_success=False).returncode, 0)
         self.assertEqual(done.read_text(), 'old-record\n')
         self.assertEqual(self.calls(), '')
+
+    def test_unreadable_empty_path_does_not_block_later_supported_path(self):
+        bad = self.app / 'a-unsupported'
+        good = self.app / 'b-supported'
+        bad.touch(); good.touch()
+        self.rule(bad, good)
+        (self.bin / 'lsattr').write_text('#!/bin/sh\ncase "$2" in */a-unsupported) exit 1;; esac\nprintf "%s %s\\n" ---------------- "$2"\n')
+        result = self.run_script('enable', expect_success=False)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn('attributes_unavailable=1', result.stdout)
+        self.assertIn('locked=1', result.stdout)
+        self.assertEqual(self.calls().splitlines(), ['+i ' + str(good)])
+        self.assertFalse((self.data / 'pathlock.pending').exists())
+
+    def test_status_does_not_create_any_state(self):
+        self.run_script('status')
+        self.assertFalse(self.data.exists())
 
     def test_concurrent_lockapps_and_interrupted_apply(self):
         f = self.app / 'empty'

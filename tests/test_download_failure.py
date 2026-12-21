@@ -87,7 +87,7 @@ exec /usr/bin/mv "$@"
         self.assertEqual((self.lists / ".test.date").read_text(), "old date\n")
         self.assertEqual((self.data / "last_update").read_text(), "old last update\n")
         self.assertIn("0 个成功，1 个失败", result.stdout)
-        self.assertIn("已保留旧规则", result.stdout)
+        self.assertIn("下载失败且无有效缓存", result.stdout)
         self.assertNotIn("DONE", result.stdout)
         self.assertFalse((self.lists / "test.tmp").exists())
 

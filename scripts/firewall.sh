@@ -28,7 +28,35 @@ case "$1" in
     echo 'safety=blocked'
     echo 'config=unknown'
     exit 0 ;;
-  *) echo 'usage: firewall.sh enable|disable|apply|clear|guard|status|config'; exit 1 ;;
+  diagnose)
+    # Presence only: these legacy artifacts are not proof of rule ownership,
+    # effective rules, or successful restoration. Never open/source them.
+    _data=${ADB_DATA:-/data/adb/ksu_adblock}
+    echo 'safety=blocked'
+    echo 'diagnosis=presence-only'
+    if [ -d "$_data" ] && [ -r "$_data" ] && [ -x "$_data" ]; then
+      for _item in firewall.enable firewall.conf firewall_bak; do
+        case "$_item" in
+          firewall.enable) _key=legacy_marker ;;
+          firewall.conf) _key=legacy_config ;;
+          firewall_bak) _key=legacy_backup ;;
+        esac
+        if [ -e "$_data/$_item" ] || [ -L "$_data/$_item" ]; then
+          echo "$_key=present"
+        else
+          echo "$_key=not-observed"
+        fi
+      done
+    else
+      echo 'legacy_marker=unknown'
+      echo 'legacy_config=unknown'
+      echo 'legacy_backup=unknown'
+    fi
+    echo 'effective_rules=unknown'
+    echo 'rule_ownership=unknown'
+    echo 'restoration=unknown'
+    exit 0 ;;
+  *) echo 'usage: firewall.sh enable|disable|apply|clear|guard|status|config|diagnose'; exit 1 ;;
 esac
 SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
 MODDIR=${SELF%/scripts/*}

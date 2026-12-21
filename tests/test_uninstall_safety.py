@@ -104,6 +104,26 @@ class UninstallSafetyTest(unittest.TestCase):
         self.assertTrue((self.data / 'rebuild.pending').exists())
         self.assertIn('脚本缺失', (self.data / 'uninstall.log').read_text())
 
+    def test_valid_rebuild_request_is_not_uninstall_transaction(self):
+        pending = self.data / 'rebuild.pending'
+        for content in ('missing\n', '131\n'):
+            pending.write_text(content)
+            result = self.run_uninstall()
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(pending.read_text(), content)
+
+    def test_unknown_firewall_marker_and_symbolic_log_are_preserved(self):
+        foreign = self.data.parent / 'other'
+        foreign.write_text('keep')
+        (self.data / 'uninstall.log').symlink_to(foreign)
+        marker = self.data / 'firewall.enable'
+        marker.write_text('legacy')
+        self.stub('firewall', 'exit 1')
+        result = self.run_uninstall()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(foreign.read_text(), 'keep')
+        self.assertEqual(marker.read_text(), 'legacy')
+
 
 if __name__ == '__main__':
     unittest.main()

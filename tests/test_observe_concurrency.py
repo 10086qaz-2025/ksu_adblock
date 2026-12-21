@@ -184,7 +184,7 @@ exit 1
         for rebuild_rc, mount_rc, retained, expected in (
                 ('1', '0', True, 'rebuild: failed, pending retained'),
                 ('0', '1', True, 'rebuild: mount failed, pending retained'),
-                ('0', '0', False, 'rebuild: mounted')):
+                ('0', '0', True, 'rebuild: mounted; pending marker preserved')):
             pending.touch()
             result = subprocess.run(['sh', '-c', body, '_', str(self.module)],
                                     env=dict(self.env, REBUILD_RC=rebuild_rc, MOUNT_RC=mount_rc),

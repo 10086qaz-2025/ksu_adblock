@@ -73,6 +73,46 @@ i=0; while [ "$i" -lt 12 ]; do echo "domain$i.example.com"; i=$((i+1)); done > "
             if first.poll() is None:
                 first.kill(); first.communicate()
 
+    def test_missing_enabled_source_does_not_replace_existing_full_rules(self):
+        (self.mod / 'rules/sources.default').write_text(
+            'good|1|Good|https://good.test/list\n'
+            'missing|1|Missing|https://bad.test/list\n')
+        curl = self.bin / 'curl'
+        curl.write_text('''#!/bin/sh
+for arg in "$@"; do case "$arg" in https://bad.test/*) exit 1;; esac; done
+while [ "$1" != "-o" ] && [ $# -gt 0 ]; do shift; done
+shift; out=$1
+i=0; while [ "$i" -lt 12 ]; do echo "domain$i.example.com"; i=$((i+1)); done > "$out"
+''')
+        self.data.mkdir()
+        previous = self.data / 'hosts.full'
+        previous.write_text('original rules\n')
+        result = self.run_update()
+        out, _ = result.communicate(timeout=30)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('没有有效缓存', out)
+        self.assertEqual(previous.read_text(), 'original rules\n')
+
+    def test_source_toggle_during_download_prevents_publication(self):
+        self.data.mkdir()
+        previous = self.data / 'hosts.full'
+        previous.write_text('original rules\n')
+        proc = self.run_update()
+        try:
+            self.wait_marker()
+            toggle = subprocess.run(['sh', self.script, 'source_set', 'test', '0'], env=self.env,
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(toggle.returncode, 0, toggle.stderr)
+            (self.base / 'release').touch()
+            out, _ = proc.communicate(timeout=25)
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn('下载期间规则源配置已改变', out)
+            self.assertEqual(previous.read_text(), 'original rules\n')
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.communicate()
+
     def test_uncertain_lock_is_never_removed(self):
         lock = self.data / 'update.lock'
         lock.mkdir(parents=True)
@@ -116,12 +156,15 @@ i=0; while [ "$i" -lt 12 ]; do echo "domain$i.example.com"; i=$((i+1)); done > "
         # had already taken its rollback snapshot at that point.
         script = pathlib.Path(self.script)
         source = script.read_text()
-        source = source.replace('build() {\n  build_lock || return 1', '''build() {
+        needle = '\n  build_lock || return 1\n  # Keep source switches stable'
+        self.assertIn(needle, source)
+        source = source.replace(needle, '''
   if [ "${TEST_BUILD_GATE:-0}" = 1 ]; then
     touch "$BUILD_ENTERED"
     while [ ! -f "$BUILD_RELEASE" ]; do sleep 0.05; done
   fi
-  build_lock || return 1''', 1)
+  build_lock || return 1
+  # Keep source switches stable''', 1)
         script.write_text(source)
         self.data.mkdir()
         (self.data / 'hosts.full').write_text('old snapshot\n')

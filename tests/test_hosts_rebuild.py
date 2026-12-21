@@ -44,6 +44,26 @@ class HostsRebuildTest(unittest.TestCase):
         self.assertIn("Rules:", result.stdout, result.stderr)
         return result
 
+    @unittest.skipUnless(os.geteuid() == 0, 'owned module target requires root')
+    def test_identical_rebuild_preserves_module_hosts_inode(self):
+        self.rebuild()
+        old_inode = self.hosts.stat().st_ino
+        content = self.hosts.read_bytes()
+        self.rebuild()
+        self.assertEqual(self.hosts.read_bytes(), content)
+        self.assertEqual(self.hosts.stat().st_ino, old_inode)
+
+    def test_changed_rebuild_keeps_old_inode_untouched(self):
+        self.rebuild()
+        with self.hosts.open('rb') as old:
+            old_inode = os.fstat(old.fileno()).st_ino
+            old_content = old.read()
+            (self.module / 'rules/example.txt').write_text('different.example.test\n')
+            self.rebuild()
+            self.assertNotEqual(self.hosts.stat().st_ino, old_inode)
+            old.seek(0)
+            self.assertEqual(old.read(), old_content)
+
     def test_10007_exceptions_can_remove_entire_source(self):
         (self.data / 'sources.conf').write_text('ling10007|1|Example|https://example.invalid/list\n')
         (self.data / 'lists').mkdir(exist_ok=True)

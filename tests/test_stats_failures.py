@@ -4,6 +4,8 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from datetime import date
+from concurrent.futures import ThreadPoolExecutor
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -119,6 +121,28 @@ esac
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.stats / 'skips').read_text(), '5\n')
 
+    def test_missing_skip_history_cannot_zero_out_today(self):
+        (self.stats / 'days.log').write_text(f'{date.today().isoformat()} 29\n')
+        (self.stats / 'skipdays.log').unlink()
+        result = self.run_stats('status', 'ok')
+        self.assertIn('today=29\n', result.stdout)
+        self.assertIn('skiptoday=0\n', result.stdout)
+
+    def test_parallel_harvests_do_not_count_the_same_delta_twice(self):
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda _: self.run_stats('harvest', 'positive'), range(4)))
+        self.assertTrue(all(r.returncode == 0 for r in results))
+        self.assertEqual((self.stats / 'total').read_text(), '53\n')
+
+    def test_unknown_lock_blocks_reset_and_is_preserved(self):
+        lock = self.stats / '.write-lock.boot-a'
+        lock.mkdir()
+        unknown = lock / 'unknown'
+        unknown.touch()
+        self.assertNotEqual(self.run_stats('reset', 'ok').returncode, 0)
+        self.assertTrue(unknown.exists())
+        self.assertEqual((self.stats / 'total').read_text(), '50\n')
+
     def test_failed_partial_probe_is_not_added_to_retry_result(self):
         result = self.run_stats('harvest', 'fallback')
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -130,6 +154,7 @@ esac
         result = self.run_stats('harvest', 'positive')
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual((self.stats / 'total').read_text(), 'corrupt\n')
+        self.assertEqual((self.stats / 'last').read_text(), '9\n')
 
     def test_empty_total_is_not_treated_as_zero(self):
         (self.stats / 'total').write_text('')

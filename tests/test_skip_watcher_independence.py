@@ -21,7 +21,7 @@ class SkipWatcherIndependence(unittest.TestCase):
         self.data.mkdir()
         self.bin = self.root / 'bin'
         self.bin.mkdir()
-        for name in ('guard.sh', 'fgwatch.sh', 'powerlib.sh'):
+        for name in ('guard.sh', 'fgwatch.sh', 'powerlib.sh', 'daemon_lock.sh'):
             shutil.copy(ROOT / 'scripts' / name, self.scripts / name)
         (self.scripts / 'spawn.sh').write_text('printf "%s\\n" "$*" >> "$CALLS"\n')
         (self.scripts / 'skip.sh').write_text('printf "skip %s\\n" "$*" >> "$CALLS"\n')
@@ -56,7 +56,7 @@ class SkipWatcherIndependence(unittest.TestCase):
         # shadow copy, leaving the production event handling unchanged.
         path = self.scripts / 'fgwatch.sh'
         source = path.read_text().replace('while true; do\n  t0=', 'for once in 1; do\n  t0=')
-        source = source.replace('sleep 60; else sleep 2; fi', ':; else :; fi')
+        source = source.replace('sleep 60 9<&-; else sleep 2 9<&-; fi', ':; else :; fi')
         path.write_text(source + '\nwait\n')
         logcat = self.bin / 'logcat'
         logcat.write_text('#!/bin/sh\nprintf "event [0,com.example.app/.Main,reason]\\n"\n')

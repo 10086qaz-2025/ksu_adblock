@@ -7,15 +7,16 @@ assert(rules.includes('async function rulesLoad()')&&schedule.includes('window._
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
 async function test(){
-  let rejectList=false,releaseStatus;
+  let rejectList=false;
   const calls=[],dom={
     '#srcSwitch':{},'#srcHint':{},'#ruleSourceStatus':{},'#ruleList':{innerHTML:''},
-    '#ruleFold':{open:true,addEventListener(){}}
+    '#ruleFold':{open:true,addEventListener(){}},'#appsSnapshotInfo':{},'#appsSnapshotTitle':{},'#appsSnapshotCard':{dataset:{}},'#appsStatusRefresh':{}
   };
   const context=vm.createContext({
-    $:s=>dom[s],esc:s=>String(s),SR:'skiprules',window:{},curTab:'apps',document:{hidden:false},
+    $:s=>dom[s],esc:s=>String(s),SR:'skiprules',MOD:'/module',busy:(_e,fn)=>fn(),toast:()=>{},window:{requestAnimationFrame:cb=>queueMicrotask(cb)},curTab:'apps',document:{hidden:false,addEventListener(){}},
     execR:async cmd=>{
       calls.push(cmd);
+      if(cmd==='sh /module/scripts/appstatus_snapshot.sh read')return {code:1,out:''};
       if(cmd==='skiprules list'){
         if(rejectList)throw Error('bridge rejected');
         return {code:0,out:'r1|李跳跳|jtj|1|482\n'};
@@ -23,7 +24,7 @@ async function test(){
       if(cmd==='skiprules src')return {code:0,out:'jtj'};
       throw Error('unexpected '+cmd);
     },
-    skipStatus:()=>{calls.push('skip status');return new Promise(r=>{releaseStatus=r})},
+    skipStatus:async()=>{calls.push('skip status')},
     apkRefresh:async()=>{calls.push('apk status')},skipControlStatus:async()=>{calls.push('skip control')},
     loadSkipRules:()=>vm.runInContext('rulesLoad()',context),
     loadApps:()=>calls.push('apps'),sleep:async()=>{},
@@ -37,25 +38,22 @@ async function test(){
   context.window.__tabHooks.apps();
   for(let i=0;i<5;i++)await tick();
   assert(!calls.includes('apps'),'进入应用页不应抢先扫描全部应用');
+  assert.deepEqual(calls,['sh /module/scripts/appstatus_snapshot.sh read'],'切页只读后台摘要');
+  assert(dom['#appsSnapshotInfo'].textContent.includes('状态未知'));
+  await dom['#appsStatusRefresh'].onclick({currentTarget:dom['#appsStatusRefresh']});
   assert(calls.indexOf('skiprules list')<calls.indexOf('skip status'));
-  assert(dom['#ruleList'].innerHTML.includes('data-rid="r1"')&&!dom['#ruleList'].innerHTML.includes('482 个关键词'),'规则行不再重复显示关键词数量');assert(dom['#srcHint'].textContent.includes('482 个关键词'),'慢状态未返回也能显示列表');
-  assert(calls.includes('apk status'),'APK 状态不应等待慢速兜底状态');
-  releaseStatus();await tick();await tick();
-  assert.equal(calls.filter(x=>x==='apk status').length,1);
-  context.window.__tabHooks.apps();await tick();
-  assert.equal(calls.filter(x=>x==='skiprules list').length,1,'同一页面不重复读取成功任务');
+  assert(dom['#ruleList'].innerHTML.includes('data-rid="r1"')&&!dom['#ruleList'].innerHTML.includes('482 个关键词'),'规则行不再重复显示关键词数量');assert(dom['#srcHint'].textContent.includes('482 个关键词'));
+  assert(calls.includes('apk status'));
+  context.window.__tabHooks.apps();await tick();await tick();
+  assert.equal(calls.filter(x=>x==='skiprules list').length,1,'再次切页不执行实时检查');
   assert(!calls.some(x=>/\b(apply|sync)\b/.test(x)));
 
   // 新页面读取失败不伪装为空列表，重新进入应用页可重试。
   const before=calls.length;
-  vm.runInContext('(function(){'+schedule+'})()',context);
-  rejectList=true;context.window.__tabHooks.apps();await tick();await tick();
+  rejectList=true;await dom['#appsStatusRefresh'].onclick({currentTarget:dom['#appsStatusRefresh']});
   assert(dom['#srcHint'].textContent.includes('读取失败'));
   assert(dom['#ruleList'].innerHTML.includes('data-rid="r1"'),'失败保留旧内容');
-  for(let i=0;i<5;i++)await tick();
-  releaseStatus();await context.window.__appsJobsRunning;
-  rejectList=false;context.window.__tabHooks.apps();
-  for(let i=0;i<5;i++)await tick();
+  rejectList=false;await dom['#appsStatusRefresh'].onclick({currentTarget:dom['#appsStatusRefresh']});
   assert.equal(calls.slice(before).filter(x=>x==='skiprules list').length,2);
   assert(dom['#srcHint'].textContent.includes('482 个关键词'));
   assert(!calls.some(x=>/\b(apply|sync)\b/.test(x)));
@@ -64,13 +62,13 @@ async function test(){
   const start=html.indexOf('(async()=>{\n  try{await F.init()}');
   const end=html.indexOf('\n</script>',start);
   assert(start>=0&&end>start);
-  const pending=new Promise(()=>{}),bootCalls=[];
+  const pending=new Promise(()=>{}),bootCalls=[],bootDom={};
   const boot=vm.createContext({
-    window:{},document:{hidden:false},curTab:'home',HOMEK:{},F:{init:async()=>{}},
+    window:{requestAnimationFrame:cb=>queueMicrotask(cb)},document:{hidden:false,addEventListener(){}},curTab:'home',HOMEK:{},F:{init:async()=>{}},
     pillOn(){},pillOff(){},paint:async()=>{},refresh:()=>{bootCalls.push('refresh');return pending},
-    loadStats:async()=>{},$:(s)=>s==='#skel'?null:{},
+    loadStats:async()=>{},$:(s)=>s==='#skel'?null:(bootDom[s]||(bootDom[s]={dataset:{}})),MOD:'/module',execR:async()=>({code:1,out:''}),busy:(_e,fn)=>fn(),toast:()=>{},
     loadSkipRules:async()=>{bootCalls.push('rules');if(bootCalls.filter(x=>x==='rules').length===1)throw Error('reject')},
-    apkRefresh:async()=>bootCalls.push('apk'),loadApps(){},sleep:async()=>{},
+    apkRefresh:async()=>bootCalls.push('apk'),skipControlStatus:async()=>{},loadApps(){},sleep:async()=>{},
     monStatus:async()=>{},loadCands:async()=>{},skipStatus:async()=>{},splashStatus:async()=>{},
     observeStatus:async()=>{},loadObserve:async()=>{},sysStatus:async()=>{},impStatus:async()=>{},
     plStatus:async()=>{},fwStatus:async()=>{},loadPlExc:async()=>{},loadPathlock:async()=>{},suspendStatus:async()=>{},
@@ -81,8 +79,10 @@ async function test(){
   assert(bootCalls.includes('refresh'));
   assert.equal(typeof boot.window.__tabHooks.apps,'function','首页 refresh 未返回时已注册');
   boot.curTab='apps';boot.window.__tabHooks.apps();for(let i=0;i<3;i++)await tick();
+  assert(!bootCalls.includes('rules')&&!bootCalls.includes('apk'),'切页不执行实时检查');
+  await bootDom['#appsStatusRefresh'].onclick({currentTarget:bootDom['#appsStatusRefresh']});
   assert(bootCalls.includes('apk'),'规则任务失败不应阻止其他状态加载');
-  boot.window.__tabHooks.apps();for(let i=0;i<3;i++)await tick();
+  await bootDom['#appsStatusRefresh'].onclick({currentTarget:bootDom['#appsStatusRefresh']});
   assert.equal(bootCalls.filter(x=>x==='rules').length,2,'首页挂起时失败可回页重试');
   assert(bootCalls.includes('apk'),'规则重试成功后继续加载');
   console.log('规则优先加载、失败重试与只读调度: OK');

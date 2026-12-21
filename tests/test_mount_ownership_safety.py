@@ -61,6 +61,62 @@ flush_dns() { :; }
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.calls(), 'mount\n')
 
+    def test_identical_visible_exact_mount_requires_no_replacement(self):
+        self.live.write_text(self.hosts.read_text())
+        self.info.write_text(self.root_record + f'2 1 0:2 / {self.live} rw - overlay foreign rw\n')
+        result = self.run_function()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('hosts-visible-matches=1', result.stdout)
+        self.assertEqual(self.calls(), '')
+        self.assertEqual(self.live.read_text(), 'new rules\n')
+
+    def test_identical_content_with_unreadable_mountinfo_is_unknown(self):
+        self.live.write_text(self.hosts.read_text())
+        self.info.write_text(self.root_record + 'invalid\n')
+        result = self.run_function()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.calls(), '')
+
+    def test_visible_old_hosts_matching_module_does_not_hide_different_full_rules(self):
+        old = ''.join('0.0.0.0 old%d.example\n' % i for i in range(12))
+        new = ''.join('0.0.0.0 new%d.example\n' % i for i in range(12))
+        self.hosts.write_text(old)
+        self.live.write_text(old)
+        (self.data / 'hosts.full').write_text(new)
+        self.info.write_text(self.root_record + f'2 1 0:2 / {self.live} rw - overlay foreign rw\n')
+        result = self.run_function()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('hosts-visible-matches=1', result.stdout)
+        self.assertEqual(self.calls(), '')
+
+    def test_only_shipping_template_can_fall_back_to_full_rules(self):
+        (self.data / 'hosts.full').write_text('0.0.0.0 new.example\n')
+        self.hosts.write_text('0.0.0.0 unrelated.example\n')
+        self.assertNotEqual(self.run_function().returncode, 0)
+        self.assertEqual(self.calls(), '')
+        self.hosts.write_text('# ksu_adblock\n127.0.0.1 localhost\n::1 localhost ip6-localhost\n')
+        result = self.run_function()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls(), 'mount\n')
+
+    def test_paused_state_cannot_treat_matching_blocking_hosts_as_clean(self):
+        (self.data / 'paused').touch()
+        (self.data / 'hosts.clean').write_text('127.0.0.1 localhost\n')
+        self.live.write_text(self.hosts.read_text())
+        self.info.write_text(self.root_record + f'2 1 0:2 / {self.live} rw - overlay foreign rw\n')
+        result = self.run_function()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('hosts-visible-matches=1', result.stdout)
+        self.assertEqual(self.calls(), '')
+
+    def test_resume_uses_full_copy_while_pause_marker_is_still_present(self):
+        (self.data / 'paused').touch()
+        (self.data / 'hosts.clean').write_text('127.0.0.1 localhost\n')
+        (self.data / 'hosts.full').write_text(self.hosts.read_text())
+        result = self.run_function('mount_now resume-full')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls(), 'mount\n')
+
     def test_bind_failure_does_not_fall_back_to_overlay(self):
         self.env['MOUNT_RESULT'] = '1'
         result = self.run_function()
@@ -84,6 +140,34 @@ flush_dns() { :; }
         self.assertNotEqual(self.run_function().returncode, 0)
         self.assertEqual(self.calls(), '')
 
+    def test_unknown_enable_and_pause_flags_never_mount(self):
+        for name in ('disabled', 'paused'):
+            with self.subTest(name=name):
+                marker = self.data / name
+                marker.symlink_to(self.data / 'untrusted')
+                result = self.run_function()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(self.calls(), '')
+                self.assertTrue(marker.is_symlink())
+                marker.unlink()
+
+    def test_symlink_mount_sources_are_never_used(self):
+        outside = self.root / 'outside'
+        outside.write_text('foreign\n')
+        self.hosts.unlink()
+        self.hosts.symlink_to(outside)
+        result = self.run_function()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.calls(), '')
+        self.assertEqual(outside.read_text(), 'foreign\n')
+        self.hosts.unlink()
+        self.hosts.write_text('own\n')
+        (self.data / 'hosts.full').symlink_to(outside)
+        result = self.run_function()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.calls(), '')
+        self.assertEqual(outside.read_text(), 'foreign\n')
+
     def test_replacement_does_not_modify_hard_link(self):
         source = SOURCE.read_text()
         start = source.index('write_hosts() {')
@@ -99,6 +183,48 @@ flush_dns() { :; }
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(other.read_text(), 'old shared inode\n')
         self.assertEqual(self.hosts.read_text(), 'new rules\n')
+
+    def test_stage_reboot_rules_never_changes_mount_and_refuses_inactive_state(self):
+        source = SOURCE.read_text()
+        fstart = source.index('write_hosts() {')
+        fend = source.index('\n}\n', fstart) + 3
+        start = source.index('\n  stage-hosts)')
+        end = source.index('\n  fetch)', start)
+        prog = ('build_lock() { :; }; mount() { exit 88; }; umount() { exit 89; }; chcon() { :; }\n'
+                + source[fstart:fend] + '\ncase "$1" in' + source[start:end] + '\nesac\n')
+        module = self.root / 'module'
+        target = module / 'system/etc/hosts'
+        target.parent.mkdir(parents=True)
+        target.write_text('old module data\n')
+        old_inode = self.root / 'old-inode'
+        os.link(target, old_inode)
+        full = self.data / 'hosts.full'
+        full.write_text('# ksu_adblock\n0.0.0.0 ads.example.test\n')
+        def run():
+            return subprocess.run(['sh', '-c', prog, '_', 'stage-hosts'],
+                                  env=dict(self.env, MODDIR=str(module), HOSTS=str(target)),
+                                  capture_output=True, text=True, timeout=5)
+        flag = self.data / 'disabled'
+        flag.touch()
+        self.assertNotEqual(run().returncode, 0)
+        self.assertEqual(target.read_text(), 'old module data\n')
+        flag.unlink()
+        result = run()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), 'hosts-staged-for-reboot=1')
+        self.assertEqual(target.read_bytes(), full.read_bytes())
+        self.assertEqual(old_inode.read_text(), 'old module data\n')
+        self.assertEqual(self.live.read_text(), 'foreign rules\n')
+        script = module / 'scripts/adblock.sh'
+        script.parent.mkdir()
+        script.write_text(source.replace('/data/adb', str(self.root / 'fake-adb')))
+        before = sorted(f.name for f in self.data.iterdir())
+        result = subprocess.run(['sh', str(script), 'stage-hosts'],
+                                env=dict(os.environ, ADB_DATA=str(self.data)),
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), 'hosts-staged-for-reboot=1')
+        self.assertEqual(sorted(f.name for f in self.data.iterdir()), before)
 
     def test_no_automatic_unmount_or_overlay_removal(self):
         text = SOURCE.read_text()

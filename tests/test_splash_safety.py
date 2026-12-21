@@ -50,6 +50,42 @@ done
         p.chmod(0o755)
     def run_cmd(self, *args, **extra):
         return subprocess.run(['sh', str(self.script), *args], env={**self.env, **extra}, capture_output=True, text=True)
+    def test_status_preserves_preexisting_probe_file(self):
+        self.data.mkdir()
+        old = self.data / '.chattr_probe'
+        old.write_text('keep user data')
+        result = self.run_cmd('status')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(old.read_text(), 'keep user data')
+        self.assertEqual(list(self.data.glob('.chattr-probe.*')), [])
+
+    def test_status_preserves_legacy_probe_symlink(self):
+        self.data.mkdir()
+        target = self.root / 'unrelated'
+        target.write_text('keep user data')
+        old = self.data / '.chattr_probe'
+        old.symlink_to(target)
+        result = self.run_cmd('status')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(old.is_symlink())
+        self.assertEqual(target.read_text(), 'keep user data')
+
+    def test_status_rejects_symlinked_state_without_touching_target(self):
+        self.data.mkdir()
+        target = self.root / 'unrelated'
+        target.write_text('keep user data')
+        (self.data / 'splash_user.rules').symlink_to(target)
+        before = target.stat().st_mtime_ns
+        result = self.run_cmd('status')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(target.read_text(), 'keep user data')
+        self.assertEqual(target.stat().st_mtime_ns, before)
+
+    def test_probe_retained_if_unlock_fails(self):
+        result = self.run_cmd('status', FAIL_UNLOCK='1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('chattr=0', result.stdout)
+        self.assertEqual(len(list(self.data.glob('.chattr-probe.*/probe'))), 1)
     def test_success_and_unrelated_immutable(self):
         other = self.app / 'other'; other.write_text('keep')
         (self.root / 'attrs').write_text(str(other) + '\n')

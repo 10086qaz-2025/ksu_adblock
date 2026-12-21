@@ -82,6 +82,37 @@ class FirewallFreezeTest(unittest.TestCase):
         self.assertEqual(self.snapshot(), before)
         self.assertFalse(self.log.exists())
 
+    def test_diagnose_reports_presence_without_reading_or_mutation(self):
+        before = self.snapshot()
+        result = self.run_command("diagnose")
+        self.assertEqual(result.returncode, 0)
+        for line in ("safety=blocked", "diagnosis=presence-only",
+                     "legacy_marker=present", "legacy_config=present",
+                     "legacy_backup=present", "effective_rules=unknown",
+                     "rule_ownership=unknown", "restoration=unknown"):
+            self.assertIn(line, result.stdout.splitlines())
+        self.assertEqual(self.snapshot(), before)
+        self.assertFalse(self.log.exists())
+
+    def test_diagnose_missing_directory_is_unknown(self):
+        self.env["ADB_DATA"] = str(self.data / "missing")
+        result = self.run_command("diagnose")
+        self.assertEqual(result.returncode, 0)
+        for line in ("legacy_marker=unknown", "legacy_config=unknown",
+                     "legacy_backup=unknown"):
+            self.assertIn(line, result.stdout.splitlines())
+        self.assertFalse(self.log.exists())
+
+    def test_diagnose_absence_and_dangling_symlink(self):
+        (self.data / "firewall.enable").unlink()
+        (self.data / "firewall.enable").symlink_to("missing-target")
+        (self.data / "firewall.conf").unlink()
+        result = self.run_command("diagnose")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("legacy_marker=present", result.stdout.splitlines())
+        self.assertIn("legacy_config=not-observed", result.stdout.splitlines())
+        self.assertFalse(self.log.exists())
+
     def test_concurrent_requests_remain_blocked(self):
         before = self.snapshot()
         commands = ["enable", "disable", "apply", "clear", "guard"] * 8

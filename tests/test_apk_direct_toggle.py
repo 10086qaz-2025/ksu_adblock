@@ -21,7 +21,7 @@ class ToggleTest(unittest.TestCase):
 [ "$FAIL" != "$1:$3" ] || exit 1
 case "$1:$3" in
  get:enabled_accessibility_services) [ ! -f "$MOCK/list" ] || cat "$MOCK/list" ;;
- get:accessibility_enabled) [ ! -f "$MOCK/flag" ] || cat "$MOCK/flag" ;;
+ get:accessibility_enabled) if [ -f "$MOCK/flag" ]; then cat "$MOCK/flag"; else echo null; fi ;;
  put:enabled_accessibility_services) [ "$IGNORE_WRITE" = 1 ] || printf %s "$4" > "$MOCK/list" ;;
  put:accessibility_enabled) printf %s "$4" > "$MOCK/flag" ;;
  delete:enabled_accessibility_services) : > "$MOCK/list" ;;

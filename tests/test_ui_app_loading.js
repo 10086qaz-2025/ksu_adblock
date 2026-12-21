@@ -139,5 +139,19 @@ for(const [id,marker] of handlers){
     assert(queries>0,'expired, future or corrupt cache must not be used');
     assert.equal(vm.runInContext('EXC.has("pkg.unlisted")',context),true,'unlisted selection survives refresh');
   }
+  let snapshotReads=0;queries=0;
+  context.localStorage.getItem=()=>'';
+  context.execR=async cmd=>{
+    if(cmd.includes('appsnapshot.sh read')){snapshotReads++;return {code:0,out:'freshness=fresh\napps_snapshot=v1\ntime\t'+Math.floor(Date.now()/1000)+'\nboot\tabc-123\nsystem\tandroid\nuser\tpkg.snapshot\nend\t2\n'}};
+    if(cmd.includes('excluded_apps.txt'))return {code:0,out:'pkg.snapshot\n'};
+    if(cmd.includes('monitor_apps.txt')||cmd.includes('skip_apps.txt'))return {code:0,out:''};
+    throw Error('unexpected');
+  };
+  context.ksu.listPackages=()=>{queries++;throw Error('snapshot must not scan')};
+  vm.runInContext('APPS=[]; APPS_LOADED=false; APP_SETS_INITIALIZED=false; APP_LIST_AT=0',context);
+  await vm.runInContext('loadApps()',context);
+  assert.equal(snapshotReads,1);assert.equal(queries,0);assert.equal($('#sApps').disabled,true);
+  assert.match($('#apps').innerHTML,/pkg.snapshot[^]*checked disabled/);
+  assert.equal(vm.runInContext('APP_SETS_READY',context),false,'后台摘要不得授权保存');
   console.log('app loading regression: OK');
 })().catch(e=>{console.error(e);process.exitCode=1});

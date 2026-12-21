@@ -10,7 +10,12 @@ SCAN=$DATA/scan; LEARNED=$DATA/learned.txt; MON=$DATA/monitor_apps.txt
 AB="sh $MODDIR/scripts/adblock.sh"
 . "$MODDIR/scripts/powerlib.sh"
 export LC_ALL=C
-mkdir -p "$SCAN"; touch "$LEARNED" "$MON"
+[ ! -L "$DATA" ] && [ ! -L "$SCAN" ] || exit 1
+mkdir -p "$SCAN" || exit 1
+for _learn_file in "$LEARNED" "$MON"; do
+  [ ! -L "$_learn_file" ] && { [ ! -e "$_learn_file" ] || [ -f "$_learn_file" ]; } || exit 1
+  if [ ! -e "$_learn_file" ]; then (umask 077; set -C; : > "$_learn_file") || exit 1; fi
+done
 
 BB=
 for p in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/*/bin/busybox; do [ -x "$p" ] && BB=$p && break; done
@@ -40,27 +45,39 @@ classify() {
     else if (d ~ /(^|[.-])(splash|banner|interstitial|rewarded|analytics|tracking|tracker|track|stats?|statistic|metrics?|telemetry|beacon|applog|crash|sentry|bugly|umeng|jpush|getui|talkingdata|appsflyer|adjust|mmstat|cnzz)[0-9]*([.-]|$)/) print d "|w" }'
 }
 
-scan_pkg() {
-  pkg=$1; raw=$SCAN/$pkg.raw; : > "$raw"
+scan_pkg() (
+  pkg=$1; _candidate=$SCAN/$pkg.txt; _stamp=$SCAN/$pkg.stamp
+  for _target in "$_candidate" "$_stamp"; do
+    [ ! -L "$_target" ] && { [ ! -e "$_target" ] || [ -f "$_target" ]; } || return 1
+  done
+  work=$(umask 077; mktemp -d "$SCAN/.package.XXXXXXXX") || return 1
+  trap 'rm -f "$work/raw" "$work/sorted" "$work/classified" "$work/candidates" "$work/stamp"; rmdir "$work" 2>/dev/null || :' EXIT
+  trap 'exit 1' HUP INT TERM
+  raw=$work/raw; : > "$raw" || return 1
   if [ -n "$UNZIP" ]; then
     for apk in $(apk_paths "$pkg"); do
-      $UNZIP -p "$apk" 'classes*.dex' 'assets/*' 2>/dev/null | head -c 157286400 | tokens >> "$raw"
+      $UNZIP -p "$apk" 'classes*.dex' 'assets/*' 2>/dev/null | head -c 157286400 | tokens >> "$raw" || return 1
     done
   fi
   d=$APPROOT/$pkg
   if [ -d "$d" ]; then
-    find "$d" -type f -size -4096k 2>/dev/null | head -400 | while IFS= read -r f; do cat "$f" 2>/dev/null; done | head -c 157286400 | tokens >> "$raw"
+    find "$d" -type f -size -4096k 2>/dev/null | head -400 | while IFS= read -r f; do cat "$f" 2>/dev/null; done | head -c 157286400 | tokens >> "$raw" || return 1
   fi
-  sort -u "$raw" | classify | sort -u > "$SCAN/$pkg.txt"; rm -f "$raw"
-  touch "$SCAN/$pkg.stamp"
-  total=$(cnt . "$SCAN/$pkg.txt"); added=0
+  sort -u "$raw" > "$work/sorted" && classify < "$work/sorted" > "$work/classified" &&
+    sort -u "$work/classified" > "$work/candidates" && : > "$work/stamp" || return 1
+  [ ! -L "$_candidate" ] && [ ! -L "$_stamp" ] && mv -fT "$work/candidates" "$_candidate" && mv -fT "$work/stamp" "$_stamp" || return 1
+  total=$(cnt . "$_candidate"); added=0
   # 默认关闭：需要用户在界面里手动勾选「自动拦截高置信广告域名」才启用
   if [ -f $DATA/auto_learn_on ]; then
-    new=$($AWK -F'|' -v H="$HOSTS" -v L="$LEARNED" 'FILENAME==H{split($0,h," ");b[h[2]]=1;next} FILENAME==L{l[$1]=1;next} $2=="s" && !($1 in b) && !($1 in l){print $1}' "$HOSTS" "$LEARNED" "$SCAN/$pkg.txt")
-    if [ -n "$new" ]; then printf '%s\n' $new >> "$LEARNED"; added=$(printf '%s\n' $new | grep -c .); fi
+    new=$($AWK -F'|' -v H="$HOSTS" -v L="$LEARNED" 'FILENAME==H{split($0,h," ");b[h[2]]=1;next} FILENAME==L{l[$1]=1;next} $2=="s" && !($1 in b) && !($1 in l){print $1}' "$HOSTS" "$LEARNED" "$_candidate") || return 1
+    if [ -n "$new" ]; then
+      [ -f "$LEARNED" ] && [ ! -L "$LEARNED" ] && cat "$LEARNED" > "$_scan_lock/value" &&
+        printf '%s\n' "$new" >> "$_scan_lock/value" && mv -fT "$_scan_lock/value" "$LEARNED" || return 1
+      added=$(printf '%s\n' "$new" | grep -c .)
+    fi
   fi
   echo "$total|$added"
-}
+)
 
 need_scan() {
   st=$SCAN/$1.stamp; [ -f "$st" ] || return 0
@@ -89,23 +106,88 @@ stop_daemon() {
   rm -f $DATA/learn.pid
 }
 
+scan_claim() {
+  _scan_boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) || return 1
+  printf '%s\n' "$_scan_boot" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || return 1
+  _scan_lock=$DATA/.learn-scan.$_scan_boot
+  (umask 077; mkdir "$_scan_lock") 2>/dev/null || return 1
+  trap 'rm -f "$_scan_lock/value"; rmdir "$_scan_lock" 2>/dev/null || :' EXIT
+  trap 'exit 1' HUP INT TERM
+}
+
+learn_rebuild() {
+  _lr_out=$($AB rebuild 2>&1) || { echo 'apply-unconfirmed=1'; return 4; }
+  case "$_lr_out" in *apply-deferred*) echo 'apply-unconfirmed=1'; return 4 ;; esac
+}
+learn_remove() {
+  grep -vxF -- "$1" "$LEARNED" > "$_scan_lock/value"; _remove_rc=$?
+  [ "$_remove_rc" -le 1 ] && mv -fT "$_scan_lock/value" "$LEARNED"
+}
+learn_append() {
+  grep -qxF -- "$1" "$LEARNED"; _add_rc=$?
+  case "$_add_rc" in 0) return 0 ;; 1) : ;; *) return 1 ;; esac
+  cat "$LEARNED" > "$_scan_lock/value" && printf '%s\n' "$1" >> "$_scan_lock/value" && mv -fT "$_scan_lock/value" "$LEARNED"
+}
+learn_undo_record() {
+  _undo=$DATA/learn.undo
+  [ ! -L "$_undo" ] && { [ ! -e "$_undo" ] || [ -f "$_undo" ]; } || return 1
+  printf '%s\n%s\n' "$1" "$2" > "$_scan_lock/value" && mv -fT "$_scan_lock/value" "$_undo"
+}
+
+# Validate before using names as paths; one malformed line must not trigger
+# a partial scan over an unintended directory or replace its result file.
+scan_selection() {
+  [ -f "$MON" ] && [ ! -L "$MON" ] && [ -r "$MON" ] || return 1
+  LC_ALL=C $AWK '
+    /^[[:space:]]*$/ {next}
+    length($0)>255 || $0 !~ /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/ {bad=1; next}
+    !seen[$0]++ {print}
+    END {if(bad || NR>10000)exit 1}' "$MON"
+}
+
+scan_batch() (
+  scan_claim || { echo '扫描任务已在运行或状态未知，未重复提交'; exit 2; }
+  _selection=$(scan_selection) || { echo '监控名单读取失败或内容无效，未扫描'; exit 1; }
+  [ -n "$_selection" ] || { echo '没有已保存的监控应用，未扫描'; exit 1; }
+  changed=0
+  for pkg in $_selection; do
+    if [ "$1" = auto ]; then need_scan "$pkg" || continue; fi
+    r=$(scan_pkg "$pkg") || { echo '扫描未完成，请检查候选文件'; exit 1; }
+    # mksh treats an unquoted | in a pattern as alternation, not a delimiter.
+    case "$r" in *'|'*) total=${r%%"|"*}; added=${r#*"|"} ;; *) echo '扫描结果格式异常'; exit 1 ;; esac
+    case "$total:$added" in *[!0-9:]*|:*|*:) exit 1 ;; esac
+    [ "$1" = auto ] || printf '%s … 候选 %s 个，新增学习 %s 个\n' "$pkg" "$total" "$added"
+    [ "$added" -gt 0 ] 2>/dev/null && changed=1
+  done
+  if [ "$changed" = 1 ]; then
+    _built=$($AB rebuild 2>&1) || { echo '学习记录已保存，但规则生成或挂载未完成'; exit 4; }
+    case "$_built" in *apply-deferred*) echo '学习记录已保存，当前未应用新规则'; exit 4 ;; esac
+  fi
+  if [ "$1" != auto ]; then
+    [ ! -L "$DATA/last_scan" ] && { [ ! -e "$DATA/last_scan" ] || [ -f "$DATA/last_scan" ]; } &&
+      date '+%F %T' > "$_scan_lock/value" && mv -fT "$_scan_lock/value" "$DATA/last_scan" || exit 1
+    echo "已学习域名总数：$(cnt . "$LEARNED")"
+  fi
+  exit 0
+)
+
+case "$1" in
+  learn|unlearn|learnall|unlearnall|undo|clear|clearall)
+    scan_claim || { echo 'learn-busy: 扫描或学习操作正在进行，未修改记录'; exit 2; } ;;
+esac
+
 case "$1" in
   scanall)
-    echo "开始扫描所选应用…"; changed=0
-    # 模式里的 | 必须加引号：mksh（手机上的 sh）把不带引号的 | 当成「或」，
-    # 结果整串原样返回，[ 整串 -gt 0 ] 报错 → 学到新域名后一直不会重新生成规则
-    for pkg in $(cat "$MON"); do
-      printf '%s … ' "$pkg"; r=$(scan_pkg "$pkg"); echo "候选 ${r%%"|"*} 个，新增拦截 ${r#*"|"} 个"
-      [ "${r#*"|"}" -gt 0 ] 2>/dev/null && changed=1
-    done
-    [ $changed = 1 ] && $AB rebuild >/dev/null 2>&1
-    date '+%F %T' > $DATA/last_scan
-    echo "已学习域名总数：$(cnt . "$LEARNED")"; echo DONE ;;
+    scan_batch manual ;;
   daemon)
+    if learn_running; then exit 0; fi
+    . "$MODDIR/scripts/daemon_lock.sh" || exit 1
+    daemon_claim learn || exit 1
     # 省电：扫描要解包 APK + 遍历 /data/data，很吃 CPU。
     # 间隔与「仅充电时扫描」都按省电档位（P_LEARN / P_CHARGE），低档位更省电。
     trap : USR1
-    echo $$ > $DATA/learn.pid; nap_i 90
+    echo $$ > "$DATA/learn.pid" || exit 1
+    nap_i 90
     while true; do
       power_load
       # 仅充电时扫描：放电直接睡，等下次醒来再判断（nap_i 可被 USR1 打断）
@@ -114,16 +196,7 @@ case "$1" in
           Discharging|"Not charging") nap_i "${P_LEARN:-3600}"; continue ;;
         esac
       fi
-      changed=0
-      for pkg in $(cat "$MON" 2>/dev/null); do
-        if need_scan "$pkg"; then
-          # scan_pkg 是本脚本内的函数，直接调用；
-          # 降优先级靠 apply 启动整个守护时用 nice（见下面 apply 分支）
-          r=$(scan_pkg "$pkg")
-          [ "${r#*"|"}" -gt 0 ] 2>/dev/null && changed=1
-        fi
-      done
-      [ "$changed" = 1 ] && $AB rebuild >/dev/null 2>&1
+      scan_batch auto
       nap_i "${P_LEARN:-3600}"
     done ;;
   apply)
@@ -138,47 +211,66 @@ case "$1" in
   stop)    stop_daemon; echo ok ;;
   status)
     if learn_running; then echo daemon=1; else echo daemon=0; fi
-    [ -f $DATA/auto_learn_on ] && echo auto=1 || echo auto=0
+    if [ -L "$DATA/auto_learn_on" ] || { [ -e "$DATA/auto_learn_on" ] && [ ! -f "$DATA/auto_learn_on" ]; }; then echo auto=unknown
+    elif [ -f "$DATA/auto_learn_on" ]; then echo auto=1
+    else echo auto=0; fi
     echo learned=$(cnt . "$LEARNED"); echo monitored=$(cnt . "$MON")
     echo scanned=$(cat $DATA/last_scan 2>/dev/null || echo never)
     [ -n "$UNZIP" ] && echo unzip=1 || echo unzip=0 ;;
-  auto) if [ "$2" = 1 ]; then touch $DATA/auto_learn_on; else rm -f $DATA/auto_learn_on; fi ;;
+  auto)
+    _auto_marker=$DATA/auto_learn_on
+    [ "$#" = 2 ] || { echo 'invalid-auto-setting'; exit 2; }
+    case "$2" in 0|1) : ;; *) echo 'invalid-auto-setting'; exit 2 ;; esac
+    [ ! -L "$_auto_marker" ] && { [ ! -e "$_auto_marker" ] || [ -f "$_auto_marker" ]; } || { echo 'invalid-auto-marker'; exit 1; }
+    if [ "$2" = 1 ]; then touch "$_auto_marker" || exit 1; else rm -f "$_auto_marker" || exit 1; fi ;;
   candidates)
-    for pkg in $(cat "$MON"); do [ -f "$SCAN/$pkg.txt" ] && sed "s/\$/|$pkg/" "$SCAN/$pkg.txt"; done | \
+    _candidate_pkgs=$(scan_selection) || exit 1
+    for pkg in $_candidate_pkgs; do [ ! -L "$SCAN/$pkg.txt" ] && [ -f "$SCAN/$pkg.txt" ] && sed "s/\$/|$pkg/" "$SCAN/$pkg.txt"; done | \
       $AWK -F'|' -v H="$HOSTS" -v L="$LEARNED" 'FILENAME==H{split($0,h," ");b[h[2]]=1;next} FILENAME==L{l[$1]=1;next}
         { st=($1 in l)?"learned":(($1 in b)?"blocked":"new"); print $1 "|" $2 "|" st "|" $3 }' "$HOSTS" "$LEARNED" - ;;
   learnall) # 批量拦截：$2 = s（仅高置信，默认）| all（含疑似）；只重建一次
     lvl=${2:-s}; n=0
-    for d in $(sh "$SELF" candidates | $AWK -F'|' -v L="$lvl" '$3=="new" && (L=="all" || $2=="s"){print $1}' | sort -u); do
+    _candidates=$(sh "$SELF" candidates) || exit 1
+    _domains=$($AWK -F'|' -v L="$lvl" '$3=="new" && (L=="all" || $2=="s") && !seen[$1]++ {print $1}' <<__LEARN_CANDIDATES__
+$_candidates
+__LEARN_CANDIDATES__
+    ) || exit 1
+    for d in $_domains; do
       case "$d" in ''|*[!a-z0-9.-]*) continue;; esac
-      grep -qx "$d" "$LEARNED" || { echo "$d" >> "$LEARNED"; n=$((n+1)); }
+      grep -qxF -- "$d" "$LEARNED" || { learn_append "$d" || exit 1; n=$((n+1)); }
     done
-    [ "$n" -gt 0 ] && $AB rebuild >/dev/null 2>&1
-    echo added=$n ;;
-  unlearnall) : > "$LEARNED"; printf '' > "$DATA/learn.undo"; $AB rebuild >/dev/null 2>&1; echo ok ;;
+    echo added=$n
+    if [ "$n" -gt 0 ]; then learn_rebuild || exit $?; fi ;;
+  unlearnall)
+    learn_undo_record '' '' || exit 1
+    : > "$_scan_lock/value" && mv -fT "$_scan_lock/value" "$LEARNED" || exit 1
+    learn_rebuild || exit $?; echo ok ;;
   undo)  # 撤销最近一次「拦截/撤销」操作（只回退一步）
+    [ ! -L "$DATA/learn.undo" ] || exit 1
     [ -s "$DATA/learn.undo" ] || { echo "nothing"; exit 0; }
     _act=$(sed -n '1p' "$DATA/learn.undo"); _dom=$(sed -n '2p' "$DATA/learn.undo")
-    case "$_dom" in ''|*[!a-z0-9.-]*) rm -f "$DATA/learn.undo"; echo "nothing"; exit 0;; esac
+    case "$_dom" in ''|*[!a-z0-9.-]*) echo "nothing"; exit 0;; esac
     if [ "$_act" = "learn" ]; then
-      grep -vx "$_dom" "$LEARNED" > "$LEARNED.n"; cat "$LEARNED.n" > "$LEARNED"; rm -f "$LEARNED.n"
-      rm -f "$DATA/learn.undo"; $AB rebuild >/dev/null 2>&1; echo "undone=$_dom"
+      learn_remove "$_dom" || exit 1
     elif [ "$_act" = "unlearn" ]; then
-      grep -qx "$_dom" "$LEARNED" || echo "$_dom" >> "$LEARNED"
-      rm -f "$DATA/learn.undo"; $AB rebuild >/dev/null 2>&1; echo "undone=$_dom"
+      learn_append "$_dom" || exit 1
     else
-      rm -f "$DATA/learn.undo"; echo "nothing"
-    fi ;;
+      echo "nothing"; exit 0
+    fi
+    rm -f "$DATA/learn.undo" || exit 1
+    echo "undone=$_dom"
+    learn_rebuild || exit $? ;;
   learn)
-    case "$2" in ''|*[!a-z0-9.-]*) echo bad; exit 0;; esac
-    grep -qx "$2" "$LEARNED" || echo "$2" >> "$LEARNED"
-    printf 'learn\n%s\n' "$2" > "$DATA/learn.undo"
-    $AB rebuild >/dev/null 2>&1; echo ok ;;
+    case "$2" in ''|*[!a-z0-9.-]*) echo bad; exit 1;; esac
+    grep -qxF -- "$2" "$LEARNED" && { echo unchanged; exit 0; }
+    learn_append "$2" && learn_undo_record learn "$2" || exit 1
+    learn_rebuild || exit $?; echo ok ;;
   unlearn)
-    case "$2" in ''|*[!a-z0-9.-]*) echo bad; exit 0;; esac
-    grep -vx "$2" "$LEARNED" > "$LEARNED.new"; cat "$LEARNED.new" > "$LEARNED"; rm -f "$LEARNED.new"
-    printf 'unlearn\n%s\n' "$2" > "$DATA/learn.undo"
-    $AB rebuild >/dev/null 2>&1; echo ok ;;
+    case "$2" in ''|*[!a-z0-9.-]*) echo bad; exit 1;; esac
+    grep -qxF -- "$2" "$LEARNED"; _present=$?
+    case "$_present" in 0) : ;; 1) echo unchanged; exit 0 ;; *) exit 1 ;; esac
+    learn_remove "$2" && learn_undo_record unlearn "$2" || exit 1
+    learn_rebuild || exit $?; echo ok ;;
   clear)
     # 清空扫描结果：候选文件、学到的域名、扫描时间戳
     # 用户把「应用广告监控」的开关全部关掉并保存时调用，界面下方的结果跟着消失

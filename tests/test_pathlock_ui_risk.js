@@ -13,10 +13,14 @@ vm.runInContext(html.slice(start,end),context);
 const click=async id=>$(id).onclick({currentTarget:$(id)});
 const reset=()=>{commands=[];messages=[];prompts=[];answer=true;results={}};
 (async()=>{
+  await context.loadPlExc();$('#plexc').value='com.example';reset();
   results.status={code:1,out:'enabled=0\nlocked=0'};await context.plStatus();assert.match($('#plstat').textContent,/未知/);assert.doesNotMatch($('#plstat').textContent,/未开启|已锁定 0/);
   results.status=new Error('timeout');await context.plStatus();assert.match($('#plstat').textContent,/未知/);
   results.status={code:0,out:'enabled=1'};await context.plStatus();assert.match($('#plstat').textContent,/已锁定 未知/);
   reset();answer=false;await click('#plOn');await click('#plOff');assert.equal(commands.length,0);assert(prompts.every(s=>/旧记录/.test(s)&&/备份/.test(s)));
+  reset();results.enable={code:3,out:'locked=2\nattributes_unavailable=1\n'};await click('#plOn');assert.deepEqual(commands,['pathlock enable','pathlock status']);assert.match(messages[0][0],/1 个路径无法读取属性/);assert.equal(messages[0][1],'warn');
+  reset();results.enable={code:0,out:'locked=0\nattributes_unavailable=0\n'};await click('#plOn');assert.match(messages[0][0],/未找到可锁定/);
+  reset();results.enable=new Error('timeout');await click('#plOn');assert.deepEqual(commands,['pathlock enable']);assert.match(messages[0][0],/结果未知/);
   reset();results.save={code:1,out:''};await click('#plExSave');assert.deepEqual(commands.map(c=>c.startsWith('_t=$(mktemp ')?'save':c),['save']);assert.match(messages[0][0],/保存失败/);
   reset();results.save=new Error('timeout');await click('#plExSave');assert.match(messages[0][0],/结果未知/);assert.equal(commands.length,1);
   reset();answer=false;await click('#plExSave');assert.equal(commands.length,1);assert.match(messages[0][0],/已保存/);assert.match(prompts[0],/旧记录/);

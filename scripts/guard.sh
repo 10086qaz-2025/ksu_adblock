@@ -27,7 +27,7 @@ lr_alive() { alive "$DATA/learn.pid" learn.sh; }
 st_alive() { alive "$DATA/stats.pid" stats.sh; }
 nonblank() { [ -s "$1" ] || return 1; while IFS= read -r l; do [ -n "$l" ] && return 0; done < "$1"; return 1; }
 spawn() {
-  if sh "$MODDIR/scripts/spawn.sh" "+$DATA/daemon.log" sh "$@" >/dev/null 2>&1; then
+  if sh "$MODDIR/scripts/spawn.sh" "+$DATA/daemon.log" sh "$@" 9<&- >/dev/null 2>&1; then
     spawned=1 # 仅已提交，后续仍须检查 worker 状态
   else
     glog "后台启动提交失败：$1"
@@ -47,12 +47,11 @@ cur_ver() { sed -n 's/^versionCode=//p' "$MODDIR/module.prop" 2>/dev/null | head
 migrate() { # 模块升级后，旧版本遗留的后台进程还在跑旧代码：先全部结束，再重新拉起
   v=$(cur_ver); [ -n "$v" ] || return 0
   [ "$(cat "$DATA/daemons.ver" 2>/dev/null)" = "$v" ] && return 0
-  glog "版本变化（$v），重启所有后台进程"
-  for n in appwatch fgwatch learn skip stats guard; do kill_tree "$n.sh"; done
+  glog "版本变化（$v）；不凭旧 PID 终止进程，首次升级请完整重启"
   # 升级后旧进程已结束，暂停状态没人会恢复它，这里解掉避免整机永久无拦截。
   # 但仅当「fgwatch 确实没在跑」时才解；还在跑就交给它自己管。
   if [ -f "$DATA/paused" ] && [ ! -f "$DATA/suspended" ] && ! fg_alive && ! nonblank "$DATA/excluded_apps.txt"; then
-    sh "$MODDIR/scripts/adblock.sh" resume >/dev/null 2>&1
+    ADB_AUTOMATIC_RESUME=1 sh "$MODDIR/scripts/adblock.sh" resume >/dev/null 2>&1
   fi
   echo "$v" > "$DATA/daemons.ver"; sleep 1
 }
@@ -68,20 +67,23 @@ ensure_all() {
   # 但「临时暂停」（suspend）是用户主动要求停的，到期由下面的 suspend 检查负责恢复，
   # 这里不能碰 —— 否则用户点「暂停 15 分钟」，60 秒后就被守护进程拉回拦截了（实机反馈就是这个）。
   if [ -f "$DATA/paused" ] && [ ! -f "$DATA/suspended" ] && ! fg_alive && ! nonblank "$DATA/excluded_apps.txt"; then
-    glog "监听未运行，恢复拦截"; sh "$MODDIR/scripts/adblock.sh" resume >/dev/null 2>&1
+    glog "监听未运行，恢复拦截"; ADB_AUTOMATIC_RESUME=1 sh "$MODDIR/scripts/adblock.sh" resume >/dev/null 2>&1
   fi
   if nonblank "$DATA/monitor_apps.txt"; then
     lr_alive || { glog "尝试启动：应用监控"; spawn "$MODDIR/scripts/learn.sh" daemon; }
   elif lr_alive; then glog "停止：应用监控（列表为空）"; kill_tree learn.sh; fi
   st_alive || { glog "尝试启动：统计"; spawn "$MODDIR/scripts/stats.sh" daemon; }
+  if [ -f "$DATA/firewall.managed.state" ]; then
+    sh "$MODDIR/scripts/firewall_managed.sh" ensure 9<&- >/dev/null 2>&1 || :
+  fi
   # 临时暂停（银行/游戏检测挂载时用）到期自动恢复，用户不用记着手动打开
   if [ -f "$DATA/suspended" ]; then
     _u=$(cat "$DATA/suspend.until" 2>/dev/null); _now=$(date +%s)
     case "${_u:-x}" in
-      ''|*[!0-9]*) sh "$MODDIR/scripts/adblock.sh" unsuspend >/dev/null 2>&1 ;;
+      ''|*[!0-9]*) ADB_AUTOMATIC_RESUME=1 sh "$MODDIR/scripts/adblock.sh" unsuspend >/dev/null 2>&1 ;;
       *) if [ "$_now" -ge "$_u" ]; then
            glog "临时暂停到期，恢复拦截"
-           sh "$MODDIR/scripts/adblock.sh" unsuspend >/dev/null 2>&1
+           ADB_AUTOMATIC_RESUME=1 sh "$MODDIR/scripts/adblock.sh" unsuspend >/dev/null 2>&1
          fi ;;
     esac
   fi
@@ -101,9 +103,26 @@ rh_unknown() {
   return 1
 }
 rule_heal() {
-  [ -f "$DATA/disabled" ] && return 0
-  [ -f "$DATA/suspended" ] && return 0
-  [ -f "$DATA/rebuild.pending" ] && return 0
+  for _rh_flag in disabled suspended paused; do
+    if [ -L "$DATA/$_rh_flag" ] || { [ -e "$DATA/$_rh_flag" ] && [ ! -f "$DATA/$_rh_flag" ]; }; then
+      rh_unknown '暂停或禁用标记状态未知'; return 1
+    fi
+    [ -f "$DATA/$_rh_flag" ] && return 0
+  done
+  # 旧请求标记不自动删除；有效标记本身不代表 worker 仍在运行。
+  # service 与自愈使用共同预约锁，不能以永久存在的标记禁掉后续自愈。
+  if [ -L "$DATA/rebuild.pending" ]; then rh_unknown '待处理标记状态未知'; return 1; fi
+  if [ -e "$DATA/rebuild.pending" ]; then
+    [ -f "$DATA/rebuild.pending" ] && [ -r "$DATA/rebuild.pending" ] || { rh_unknown '待处理标记状态未知'; return 1; }
+    _rh_pending_size=$(stat -c %s "$DATA/rebuild.pending" 2>/dev/null) || _rh_pending_size=
+    case "$_rh_pending_size" in ''|*[!0-9]*|???*) rh_unknown '待处理标记状态未知'; return 1 ;; esac
+    [ "$_rh_pending_size" -le 64 ] || { rh_unknown '待处理标记状态未知'; return 1; }
+    _rh_pending_value=$(awk 'NR==1 && ($0=="missing" || $0 ~ /^[0-9]+$/) && length($0)<=10 {v=$0;next} {bad=1} END{if(NR!=1 || bad)exit 1;print v}' "$DATA/rebuild.pending" 2>/dev/null) || { rh_unknown '待处理标记状态未知'; return 1; }
+    if [ "$_rh_pending_value" != missing ]; then
+      _rh_target_rev=$(awk '/^BUILDREV=[0-9]+$/ {n++;v=substr($0,10)} END {if(n!=1 || length(v)>10)exit 1;print v}' "$MODDIR/scripts/adblock.sh" 2>/dev/null) || { rh_unknown '规则版本不可确认'; return 1; }
+      if awk -v p="$_rh_pending_value" -v t="$_rh_target_rev" 'BEGIN{exit !(p+0>t+0)}'; then rh_unknown '待处理请求来自较新版本'; return 1; fi
+    fi
+  fi
   [ -d "$DATA/build.lock" ] && return 0
   # 可搜索的数据目录中明确不存在副本，才作为零条；链接或不可读均为未知。
   if [ ! -d "$DATA" ] || [ ! -r "$DATA" ] || [ ! -x "$DATA" ] || [ -L "$DATA/hosts.full" ]; then
@@ -123,8 +142,16 @@ rule_heal() {
   fi
   if [ "$_rf" -ge 10 ]; then _rh_last_unknown=; return 0; fi
   _has=0
+  for _rh_dir in "$DATA/lists" "$DATA/local"; do
+    [ ! -L "$_rh_dir" ] || { rh_unknown '规则来源目录不可确认'; return 1; }
+    if [ -e "$_rh_dir" ] && { [ ! -d "$_rh_dir" ] || [ ! -r "$_rh_dir" ] || [ ! -x "$_rh_dir" ]; }; then
+      rh_unknown '规则来源目录不可确认'; return 1
+    fi
+  done
   for _f in "$DATA"/lists/*.txt "$DATA"/local/*.txt; do
-    [ -s "$_f" ] && { _has=1; break; }
+    [ -e "$_f" ] || [ -L "$_f" ] || continue
+    [ ! -L "$_f" ] && [ -f "$_f" ] && [ -r "$_f" ] || { rh_unknown '规则来源文件不可确认'; return 1; }
+    [ -s "$_f" ] && _has=1
   done
   if [ "$_has" != 1 ]; then _rh_last_unknown=; return 0; fi
   # 旧标记无法判断所属 boot 或 worker 状态，不迁移、不删除、不重试。
@@ -138,15 +165,19 @@ rule_heal() {
   _rh_last_unknown=
   _rh_marker=$DATA/.autoheal.tried.$_rh_boot
   if [ -e "$_rh_marker" ] || [ -L "$_rh_marker" ]; then return 0; fi
+  if ! sh "$MODDIR/scripts/rebuild_gate.sh" claim >/dev/null 2>&1; then
+    rh_unknown '本次启动已预约自动重建或状态未知'; return 1
+  fi
   # 排他创建：并发调用只能有一个启动自愈；异常遗留标记不自动清除。
   if ! (umask 077; set -C; : > "$_rh_marker") 2>/dev/null; then
     glog "规则自愈失败：无法记录尝试，未启动重建"
     return 1
   fi
   glog "规则副本为空但已下载过源，尝试提交后台自愈重建（结果以重建日志为准）"
+  _rh_ack=$(sh "$MODDIR/scripts/rebuild_ack.sh" prepare 2>/dev/null) || _rh_ack=
   if ! sh "$MODDIR/scripts/spawn.sh" "$DATA/rebuild.log" sh -c '
     D=${ADB_DATA:-/data/adb/ksu_adblock}
-    if ! ADB_NO_MOUNT=1 sh "$1/scripts/adblock.sh" rebuild >/dev/null 2>&1; then
+    if ! ADB_REBUILD_ACK_DIR="$2" ADB_NO_MOUNT=1 sh "$1/scripts/adblock.sh" rebuild >/dev/null 2>&1; then
       echo "autoheal: failed (rebuild)"
       exit 1
     fi
@@ -163,7 +194,7 @@ rule_heal() {
     case "$n" in *[!0-9]*|"") echo "autoheal: failed (rule count)"; exit 1 ;; esac
     if [ "$n" -lt 10 ]; then
       echo "autoheal: skipped (too few rules)"
-    elif [ -f "$D/suspended" ] || [ -f "$D/disabled" ] || [ -f "$D/paused" ]; then
+    elif [ -e "$D/suspended" ] || [ -L "$D/suspended" ] || [ -e "$D/disabled" ] || [ -L "$D/disabled" ] || [ -e "$D/paused" ] || [ -L "$D/paused" ]; then
       echo "autoheal: skipped (inactive)"
     elif ! sh "$1/scripts/adblock.sh" mount >/dev/null 2>&1; then
       echo "autoheal: failed (mount)"
@@ -175,7 +206,7 @@ rule_heal() {
         exit 1
       fi
     fi
-  ' _ "$MODDIR" >/dev/null 2>&1; then
+  ' _ "$MODDIR" "$_rh_ack" 9<&- >/dev/null 2>&1; then
     glog "规则自愈失败：无法启动重建"
     return 1
   fi
@@ -183,8 +214,30 @@ rule_heal() {
 
 # 挂载健康检查：只在「未禁用、未暂停」时管，避免和禁用/排除状态打架
 mount_watchdog() {
-  [ -f "$DATA/disabled" ] && return 0
-  [ -f "$DATA/paused" ] && return 0
+  # 暂停、禁用或标记对象异常时都不能尝试重挂；不要每轮制造失败日志。
+  for _mw_flag in disabled paused suspended; do
+    [ -L "$DATA/$_mw_flag" ] && return 0
+    [ -e "$DATA/$_mw_flag" ] && return 0
+  done
+  # 长度不同能确认当前视图与完整副本不一致，但长度相同不能证明一致。
+  # 已有精确挂载的情况下，未知所有权不能靠不断重挂修复；同一差异只记录一次。
+  if [ -f "$DATA/hosts.full" ] && [ ! -L "$DATA/hosts.full" ] && [ -r "$DATA/hosts.full" ] &&
+     [ -f /system/etc/hosts ] && [ ! -L /system/etc/hosts ] && [ -r /system/etc/hosts ] &&
+     [ -r /proc/self/mountinfo ] && awk '$5=="/system/etc/hosts" {found=1} END {exit !found}' /proc/self/mountinfo 2>/dev/null; then
+    _mw_full=$(stat -c %s "$DATA/hosts.full" 2>/dev/null) || _mw_full=
+    _mw_live=$(stat -c %s /system/etc/hosts 2>/dev/null) || _mw_live=
+    case "$_mw_full:$_mw_live" in *[!0-9:]*|:*|*:) _mw_last_mismatch= ;;
+      *) if [ "$_mw_full" != "$_mw_live" ]; then
+           _mw_sig=$_mw_full:$_mw_live
+           if [ "${_mw_last_mismatch:-}" != "$_mw_sig" ]; then
+             glog '规则视图与完整副本长度不同；已有挂载归属未知，未自动替换'
+             _mw_last_mismatch=$_mw_sig
+           fi
+           return 0
+         fi
+         _mw_last_mismatch= ;;
+    esac
+  else _mw_last_mismatch=; fi
   # getprop 在极简环境可能不存在，拿不到就当作已开机
   _bc=$(command -v getprop >/dev/null 2>&1 && getprop sys.boot_completed 2>/dev/null)
   [ -n "$_bc" ] && [ "$_bc" != "1" ] && return 0
@@ -246,7 +299,7 @@ auto_update() {
       elif [ -n "$_au_attempt" ] && { [ "$_au_now" -lt "$_au_attempt" ] || [ $((_au_now - _au_attempt)) -lt 3600 ]; }; then :
       elif auto_store "$DATA/last_auto_attempt" "$_au_now"; then
         glog "请求自动更新规则（每 $_au_period 天；失败至少一小时后重试）"
-        sh "$MODDIR/scripts/spawn.sh" /dev/null env ADB_UPDATE_LOG=1 ADB_AUTO_UPDATE=1 sh "$MODDIR/scripts/adblock.sh" update >/dev/null 2>&1 || _au_rc=1
+        sh "$MODDIR/scripts/spawn.sh" /dev/null env ADB_UPDATE_LOG=1 ADB_AUTO_UPDATE=1 sh "$MODDIR/scripts/adblock.sh" update 9<&- >/dev/null 2>&1 || _au_rc=1
       else _au_rc=1; fi
       fi
     fi
@@ -265,7 +318,11 @@ snapshot_tick() {
     [ $((_sn_now - _sn_last)) -ge 300 ] || return 0
   fi
   _sn_last=$_sn_now
-  sh "$MODDIR/scripts/spawn.sh" /dev/null sh "$MODDIR/scripts/snapshot.sh" refresh >/dev/null 2>&1 || :
+  sh "$MODDIR/scripts/spawn.sh" /dev/null sh "$MODDIR/scripts/snapshot.sh" refresh 9<&- >/dev/null 2>&1 || :
+  # 应用清单是只读预览；两次包查询不保证原子性，也不作为写入依据。
+  sh "$MODDIR/scripts/spawn.sh" /dev/null sh "$MODDIR/scripts/appsnapshot.sh" refresh 9<&- >/dev/null 2>&1 || :
+  # 状态摘要同样仅供预览，内部锁避免与开机刷新并发。
+  sh "$MODDIR/scripts/spawn.sh" /dev/null sh "$MODDIR/scripts/appstatus_snapshot.sh" refresh 9<&- >/dev/null 2>&1 || :
 }
 
 status_lines() {
@@ -281,8 +338,11 @@ case "$1" in
   daemon)
     # 已经有一个守护在跑就不重复启动（pid 文件里的进程必须确实是 guard.sh，见 alive）
     if gd_alive; then read -r gp < "$DATA/guard.pid"; [ "$gp" != "$$" ] && exit 0; fi
+    . "$MODDIR/scripts/daemon_lock.sh" || exit 1
+    daemon_claim guard || exit 1
     trap : USR1                                          # 先装信号处理再写 pid（power.sh 凭 pid 发信号）
-    migrate; echo $$ > "$DATA/guard.pid"; glog "守护进程启动"
+    migrate; echo $$ > "$DATA/guard.pid" || exit 1
+    glog "守护进程启动"
     _sn_last=
     # 后台检查间隔按省电档位（P_GUARD）：低档位更省电，nap_i 可被 USR1 立即打断
     while true; do power_load; ensure_all; auto_update; snapshot_tick; nap_i "${P_GUARD:-60}"; done ;;

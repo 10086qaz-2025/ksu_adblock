@@ -22,7 +22,7 @@ class CommandExitStatusTest(unittest.TestCase):
         for path in ('/system_ext', '/system', '/sdcard', '/data'):
             text = text.replace(path, str(self.root) + path)
         # Only the private copy substitutes the actual mount operation.
-        marker = '\ncase "$1" in\n'
+        marker = '\ncase "$1" in\n  rollback)'
         self.assertEqual(text.count(marker), 1)
         text = text.replace(marker, '\nmount_now() { return "$TEST_MOUNT_RC"; }\n' + marker)
         self.script = self.root / 'module/scripts/adblock.sh'

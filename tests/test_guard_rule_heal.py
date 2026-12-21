@@ -1,4 +1,5 @@
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -18,6 +19,7 @@ class RuleHealTest(unittest.TestCase):
         self.bin = self.root / "bin"
         for directory in (self.data / "lists", self.mod / "scripts", self.bin):
             directory.mkdir(parents=True)
+        shutil.copyfile(GUARD.parent / 'rebuild_gate.sh', self.mod / 'scripts/rebuild_gate.sh')
         (self.data / "lists" / "source.txt").write_text("source\n")
         (self.data / "hosts.full").write_text("")
         self.write_script(self.mod / "scripts" / "spawn.sh", '''
@@ -108,6 +110,15 @@ fi
         self.assertTrue((self.data / "build.lock").is_dir())
         self.assertEqual(self.calls(), [])
 
+    def test_unknown_source_link_blocks_heal_without_deleting_it(self):
+        link = self.data / 'lists' / 'untrusted.txt'
+        link.symlink_to(self.data / 'outside')
+        result = self.run_heal()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('来源文件不可确认', result.stdout)
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(self.calls(), [])
+
     def test_pause_during_rebuild_skips_mount(self):
         self.run_heal(BECOME_PAUSED="1")
         self.assertEqual(self.calls(), ["rebuild"])
@@ -126,6 +137,61 @@ fi
             list(pool.map(lambda _: self.run_heal(), range(2)))
         self.assertLessEqual(self.calls().count('rebuild'), 1)
         self.assertEqual(len(list(self.data.glob('.autoheal.tried.*'))), 1)
+
+    def test_service_reservation_blocks_guard_duplicate(self):
+        subprocess.run(['sh', str(self.mod / 'scripts/rebuild_gate.sh'), 'claim'],
+                       env=dict(os.environ, ADB_DATA=str(self.data)), check=True, capture_output=True)
+        result = self.run_heal()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('已预约自动重建', result.stdout)
+        self.assertEqual(self.calls(), [])
+
+    def test_preserved_valid_pending_does_not_permanently_block_healing(self):
+        pending = self.data / 'rebuild.pending'
+        pending.write_text('missing\n')
+        result = self.run_heal()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.calls(), ['rebuild', 'mount', 'status-desc'])
+        self.assertEqual(pending.read_text(), 'missing\n')
+
+    def test_unknown_pending_is_preserved_and_blocks_auto_heal(self):
+        pending = self.data / 'rebuild.pending'
+        pending.symlink_to(self.data / 'foreign')
+        result = self.run_heal()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('待处理标记状态未知', result.stdout)
+        self.assertTrue(pending.is_symlink())
+        self.assertEqual(self.calls(), [])
+
+    def test_newer_pending_revision_blocks_automatic_downgrade(self):
+        pending = self.data / 'rebuild.pending'
+        pending.write_text('999\n')
+        with (self.mod / 'scripts' / 'adblock.sh').open('a') as f:
+            f.write('\nBUILDREV=131\n')
+        result = self.run_heal()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('来自较新版本', result.stdout)
+        self.assertEqual(pending.read_text(), '999\n')
+        self.assertEqual(self.calls(), [])
+
+    def test_actual_rebuild_entry_writes_correlated_ack(self):
+        helper = GUARD.parent / 'rebuild_ack.sh'
+        shutil.copyfile(helper, self.mod / 'scripts/rebuild_ack.sh')
+        self.write_script(self.mod / 'scripts' / 'adblock.sh', '''
+echo "$1" >> "$ADB_DATA/calls"
+if [ "$1" = rebuild ]; then
+  sh "$TEST_MOD/scripts/rebuild_ack.sh" entered "$ADB_REBUILD_ACK_DIR" "$$" || exit 1
+  i=0; while [ "$i" -lt 10 ]; do echo '0.0.0.0 test'; i=$((i+1)); done > "$ADB_DATA/hosts.full"
+fi
+''')
+        result = self.run_heal()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = subprocess.run(['sh', str(self.mod / 'scripts/rebuild_ack.sh'), 'summary'],
+                                 env=dict(os.environ, ADB_DATA=str(self.data)),
+                                 text=True, capture_output=True, check=True)
+        self.assertIn('rebuild_ack_jobs=1\n', summary.stdout)
+        self.assertIn('rebuild_ack_entered=1\n', summary.stdout)
+        self.assertIn('rebuild_ack_unconfirmed=0\n', summary.stdout)
 
     def test_previous_boot_marker_does_not_block(self):
         (self.data / '.autoheal.tried.00000000-0000-0000-0000-000000000000').touch()

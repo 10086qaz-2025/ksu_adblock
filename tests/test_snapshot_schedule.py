@@ -30,8 +30,10 @@ T=310; snapshot_tick
             calls = Path(tmp) / 'calls'
             subprocess.run(['sh', '-c', script], env=dict(os.environ, CALLS=str(calls)), check=True)
             lines = calls.read_text().splitlines()
-            self.assertEqual(len(lines), 3)
-            self.assertTrue(all(line == '/module/scripts/spawn.sh /dev/null sh /module/scripts/snapshot.sh refresh' for line in lines))
+            self.assertEqual(len(lines), 9)
+            self.assertEqual(lines[::3], ['/module/scripts/spawn.sh /dev/null sh /module/scripts/snapshot.sh refresh'] * 3)
+            self.assertEqual(lines[1::3], ['/module/scripts/spawn.sh /dev/null sh /module/scripts/appsnapshot.sh refresh'] * 3)
+            self.assertEqual(lines[2::3], ['/module/scripts/spawn.sh /dev/null sh /module/scripts/appstatus_snapshot.sh refresh'] * 3)
         self.assertIn('ensure_all; auto_update; snapshot_tick;', guard)
 
 

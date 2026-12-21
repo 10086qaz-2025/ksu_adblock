@@ -15,8 +15,17 @@ DONE=$DATA/pathlock_done.txt
 EN=$DATA/pathlock.enable
 PENDING=$DATA/pathlock.pending
 LOCK=$DATA/pathlock.lock
-mkdir -p "$DATA" || exit 1
-touch "$USERLIST" "$DONE" || exit 1
+
+case "$1" in
+  enable|disable|apply|applyall|bootapply|lockapps|unlock|clear|add)
+    [ ! -L "$DATA" ] && mkdir -p "$DATA" || exit 1
+    for _pl_file in "$USERLIST" "$DONE" "$EN" "$PENDING"; do
+      if [ -L "$_pl_file" ] || { [ -e "$_pl_file" ] && [ ! -f "$_pl_file" ]; }; then
+        echo 'pathlock: 状态文件不可信，未执行' >&2; exit 1
+      fi
+    done
+    ;;
+esac
 
 BB=
 for p in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/*/bin/busybox; do
@@ -125,8 +134,6 @@ lock_one() {
   p=$1
   safe_path "$p" || return 1
   [ -e "$p" ] || return 1
-  _attrs=$(lsat "$p") || { echo "无法读取属性: $p" >&2; return 2; }
-  case "${_attrs%% *}" in *i*) return 1 ;; esac
   if [ -d "$p" ]; then
     _entries=$(ls -A "$p" 2>/dev/null) || { echo "跳过无法读取的目录: $p" >&2; return 1; }
     [ -z "$_entries" ] || { echo "跳过非空路径（未删除内容）: $p" >&2; return 1; }
@@ -135,15 +142,19 @@ lock_one() {
   else
     return 1
   fi
+  # No mutation has happened. An unsupported filesystem must not stop the
+  # scan before eligible paths on another filesystem can be processed.
+  _attrs=$(lsat "$p") || { echo "无法读取属性，已跳过: $p" >&2; return 3; }
+  case "${_attrs%% *}" in ''|*[!a-zA-Z-]*) return 3 ;; *i*) return 1 ;; esac
   # 在任何属性更改之前持久保存意图；异常退出时绝不推测锁的归属。
-  printf '%s\n' "$p" > "$PENDING" || { echo "pending 写入失败: $p" >&2; return 2; }
+  (umask 077; set -C; printf '%s\n' "$p" > "$PENDING") || { echo "pending 写入失败: $p" >&2; return 2; }
   if ! chat +i "$p"; then
     touch "$DATA/chattr.warn"
     echo "锁定结果不确定，保留 pending: $p" >&2
     return 2
   fi
-  if cp "$DONE" "$DONE.copy" && printf '%s\n' "$p" >> "$DONE.copy" &&
-     sort -u "$DONE.copy" > "$DONE.new" && mv -f "$DONE.new" "$DONE"; then
+  if cp "$DONE" "$LOCK/done-copy" && printf '%s\n' "$p" >> "$LOCK/done-copy" &&
+     sort -u "$LOCK/done-copy" > "$LOCK/done-new" && mv -fT "$LOCK/done-new" "$DONE"; then
     rm -f "$PENDING" || { echo "无法移除 pending: $p" >&2; return 2; }
     return 0
   fi
@@ -189,13 +200,13 @@ unlock_one() {
 }
 
 apply() {
-  paths > "$DATA/pathlock.paths" || return 1
+  paths > "$LOCK/paths" || return 1
   while IFS= read -r p; do
     case "$p" in /*) ;; *) continue ;; esac
     lock_one "$p"; _rc=$?
     [ "$_rc" -ne 2 ] || return 1
-  done < "$DATA/pathlock.paths"
-  _n=$(grep -c . "$DONE" 2>/dev/null); echo "locked=${_n:-0}"
+    [ "$_rc" != 3 ] || _pl_unreadable=$((_pl_unreadable+1))
+  done < "$LOCK/paths"
 }
 
 lockapps() {
@@ -205,32 +216,41 @@ lockapps() {
     _pkgs="$*"
   fi
   for _p in $_pkgs; do
-    _raw_hits=$DATA/pathlock.hits.raw.$$
+    _raw_hits=$LOCK/hits.raw
     patterns_hit "$_p" > "$_raw_hits" || { rm -f "$_raw_hits"; return 1; }
-    filter_excluded < "$_raw_hits" > "$DATA/pathlock.hits" || { rm -f "$_raw_hits"; return 1; }
+    filter_excluded < "$_raw_hits" > "$LOCK/hits" || { rm -f "$_raw_hits"; return 1; }
     rm -f "$_raw_hits"
     while IFS= read -r _hit; do
       lock_one "$_hit"; _rc=$?
       [ "$_rc" -ne 2 ] || return 1
-    done < "$DATA/pathlock.hits"
+      [ "$_rc" != 3 ] || _pl_unreadable=$((_pl_unreadable+1))
+    done < "$LOCK/hits"
   done
-  _c=$(grep -c . "$DONE" 2>/dev/null); echo "locked=${_c:-0}"
+  return 0
+}
+
+_pl_unreadable=0
+lock_result() {
+  _pl_count=$(grep -c . "$DONE" 2>/dev/null); _pl_rc=$?
+  [ "$_pl_rc" -le 1 ] || return 1
+  printf 'locked=%s\nattributes_unavailable=%s\n' "$_pl_count" "$_pl_unreadable"
+  [ "$_pl_unreadable" = 0 ] || return 3
 }
 
 unlock() {
   # 只解登记清单，失败的条目保留以便重试。
-  : > "$DONE.n" || return 1
+  : > "$LOCK/done-new" || return 1
   _failed=0
   while IFS= read -r _entry; do
     [ -n "$_entry" ] || continue
     if [ -n "${1:-}" ] && [ "$_entry" != "$1" ]; then
-      printf '%s\n' "$_entry" >> "$DONE.n" || return 1
+      printf '%s\n' "$_entry" >> "$LOCK/done-new" || return 1
     elif ! unlock_one "$_entry"; then
-      printf '%s\n' "$_entry" >> "$DONE.n" || return 1
+      printf '%s\n' "$_entry" >> "$LOCK/done-new" || return 1
       _failed=$((_failed+1))
     fi
   done < "$DONE"
-  mv -f "$DONE.n" "$DONE" || return 1
+  mv -fT "$LOCK/done-new" "$DONE" || return 1
   if [ "$_failed" -gt 0 ]; then
     echo "unlock-failed=$_failed"
     return 1
@@ -242,8 +262,11 @@ unlock() {
 case "$1" in
   enable|disable|apply|applyall|bootapply|lockapps|unlock|clear|add)
     mkdir "$LOCK" 2>/dev/null || { echo "pathlock 正在运行或锁目录遗留: $LOCK" >&2; exit 1; }
-    trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+    trap 'rm -f "$LOCK/paths" "$LOCK/hits" "$LOCK/hits.raw" "$LOCK/done-copy" "$LOCK/done-new"; rmdir "$LOCK" 2>/dev/null' EXIT
     trap 'exit 1' HUP INT TERM
+    for _pl_file in "$USERLIST" "$DONE"; do
+      if [ ! -e "$_pl_file" ]; then (umask 077; set -C; : > "$_pl_file") || exit 1; fi
+    done
     if [ -e "$PENDING" ]; then
       case "$1" in
         disable|unlock|clear) : ;; # 允许处理其他已登记的路径，pending 本身绝不自动解锁。
@@ -253,18 +276,20 @@ case "$1" in
 esac
 
 case "$1" in
-  enable)  touch "$EN"; apply ;;
+  enable)
+    if [ ! -e "$EN" ]; then (umask 077; set -C; : > "$EN") || exit 1; fi
+    apply && lockapps && lock_result ;;
   disable) unlock && { [ ! -e "$PENDING" ] || { echo "pending 需人工核查"; exit 1; }; rm -f "$EN"; } ;;
   lockapps)   # lockapps [包名...]：按通配模式锁这些 App 的广告目录；不给参数则读默认清单
-    shift; lockapps "$@" ;;
+    shift; lockapps "$@" && lock_result ;;
   patterns)
     [ -f "$PATFILE" ] && grep -c . "$PATFILE" || echo 0 ;;
-  apply)   apply ;;
+  apply)   apply && lock_result ;;
   applyall)  # 固定路径 + 逐 App 通配模式一起锁（开机脚本用）
-    apply && lockapps ;;
+    apply && lockapps && lock_result ;;
   bootapply) # 与 disable/unlock 互斥后重新检查开关，避免延时任务重锁
     [ -f "$EN" ] || exit 0
-    apply && lockapps ;;
+    apply && lockapps && lock_result ;;
   unlock)  unlock "${2:-}" ;;
   clear)
     unlock && { [ ! -e "$PENDING" ] || { echo "pending 需人工核查"; exit 1; }; : > "$USERLIST"; } ;;

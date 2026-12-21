@@ -182,19 +182,24 @@ else
   warn=$((warn+1))
 fi
 
-# ---------- 4. 防火墙保护状态 ----------
+# ---------- 4. 新版规则与旧版记录分别核查 ----------
 p ""
 p "【4】iptables 组件拦截"
-_fw_status=$(sh "$MODDIR/scripts/firewall.sh" status 2>/dev/null)
-case "$_fw_status" in
-  *safety=blocked*)
-    p "  $W 防火墙处于保护模式：规则归属不可确认，原规则及备份保留，请人工核查。"
-    p "     不要反复启停组件拦截；无法确认组件拦截或 IPv6 是否生效。"
-    warn=$((warn+1)) ;;
-  *)
-    p "  $W 无法确认防火墙保护状态及规则归属，不能判断组件拦截或 IPv6 是否生效。"
-    warn=$((warn+1)) ;;
+_fw_status=$(sh "$MODDIR/scripts/firewall_managed.sh" status 2>/dev/null) || _fw_status=
+_fw_desired=$(printf '%s\n' "$_fw_status" | $AWK -F= '$1=="desired" {print $2}')
+_fw4=$(printf '%s\n' "$_fw_status" | $AWK -F= '$1=="ipv4" {print $2}')
+_fw6=$(printf '%s\n' "$_fw_status" | $AWK -F= '$1=="ipv6" {print $2}')
+case "$_fw_desired:$_fw4:$_fw6" in
+  on:on:on) p "  $Y 新版 IPv4／IPv6 规则均已读回（未验证实际出站流量）。"; ok=$((ok+1)) ;;
+  off:off:off|removed:off:off) p "  · 未发现已登记的新版 IPv4／IPv6 拦截规则。" ;;
+  off:unregistered:unregistered|removed:unregistered:unregistered) p "  · 新版防火墙尚未登记。" ;;
+  *) p "  $W 新版防火墙启停或双栈状态未确认，请查看应用页。"; warn=$((warn+1)) ;;
 esac
+if [ -e "$DATA/firewall.enable" ] || [ -L "$DATA/firewall.enable" ] ||
+   [ -e "$DATA/firewall_bak" ] || [ -L "$DATA/firewall_bak" ]; then
+  p "  $W 有旧版启用标记或备份；新版未认领或清理旧规则，不能据此判断旧规则仍在。"
+  warn=$((warn+1))
+fi
 
 # ---------- 5. 其他模块冲突 ----------
 p ""

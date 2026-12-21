@@ -11,6 +11,55 @@ SERVICE = 'io.ksuadblock.skip/io.ksuadblock.skip.SkipService'
 
 
 class StatusTests(unittest.TestCase):
+    def test_manual_sync_ui_does_not_reinstall_or_change_authorization(self):
+        js = r'''
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const source=fs.readFileSync(process.argv[1],'utf8');
+const start=source.indexOf("$('#apkSync')&&"),end=source.indexOf("$('#bApkLog')&&",start);
+assert(start>=0&&end>start);
+const button={},calls=[],messages=[];let response;
+const ctx={$:()=>button,APK:'apk',busy:(_,fn)=>fn(),apkRefresh:async()=>{},toast:(s,t)=>messages.push([s,t]),execR:async c=>{calls.push(c);if(response instanceof Error)throw response;return response}};
+vm.runInNewContext(source.slice(start,end),ctx);
+(async()=>{for(const [value,tone] of [[{code:0,out:'synced\n'},'ok'],[{code:0,out:''},'warn'],[{code:1,out:'synced'},'warn'],[new Error('timeout'),'warn']]){
+  response=value;calls.length=0;await button.onclick({currentTarget:button});assert.deepEqual(calls,['apk sync']);assert.equal(messages.at(-1)[1],tone);
+}})().catch(e=>{console.error(e);process.exitCode=1});
+'''
+        subprocess.run(['node', '-e', js, str(ROOT / 'webroot/index.html')], check=True, timeout=10)
+
+    def test_enable_checks_only_exact_target_and_does_not_rewrite_enabled_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)
+            bin_dir = p / 'bin'
+            bin_dir.mkdir()
+            for name, code in {
+                'pm': '[ "$*" = "list packages io.ksuadblock.skip" ] || exit 2\nprintf "%s\\n" "$PM_OUT"',
+                'settings': '''case "$*" in
+                  'get secure accessibility_enabled') printf '%s\n' "$FLAG" ;;
+                  'get secure enabled_accessibility_services') printf '%s\n' "$SERVICE" ;;
+                  *) echo "$*" >> "$WRITES"; exit 1 ;;
+                esac''',
+            }.items():
+                f = bin_dir / name
+                f.write_text('#!/bin/sh\n' + code + '\n')
+                f.chmod(0o755)
+            writes = p / 'writes'
+            base = dict(os.environ, PATH=str(bin_dir) + ':' + os.environ['PATH'],
+                        ADB_DATA=str(p / 'data'), ADB_EXT=str(p / 'external'),
+                        WRITES=str(writes), SERVICE=SERVICE)
+            for packages, flag, expected in [
+                ('package:io.ksuadblock.skip', '1', 'enabled'),
+                ('package:io.ksuadblock.skip.other', '1', 'notinstalled'),
+                ('package:io.ksuadblock.skip\nError', '1', 'fail:package-query'),
+                ('package:io.ksuadblock.skip', '', 'fail:accessibility-verify'),
+            ]:
+                with self.subTest(packages=packages, flag=flag):
+                    result = subprocess.run(['sh', str(ROOT / 'scripts/skipapk.sh'), 'enable'],
+                                            env=dict(base, PM_OUT=packages, FLAG=flag),
+                                            capture_output=True, text=True, timeout=5)
+                    self.assertEqual(result.stdout.strip(), expected)
+                    self.assertEqual(result.returncode == 0, expected == 'enabled')
+                    self.assertFalse(writes.exists())
+
     def test_status(self):
         cases = [
             ('package:other.app', 0, 'null', 0, '0', '0'),

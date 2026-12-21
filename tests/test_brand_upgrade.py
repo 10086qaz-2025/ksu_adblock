@@ -57,7 +57,7 @@ class BrandUpgradeTest(unittest.TestCase):
                     (self.data / 'lists').mkdir(exist_ok=True)
                     (self.data / 'lists/old.txt').write_text('old.example.test\n')
                 self.install()
-                self.assertEqual(conf.read_bytes(), (self.mod / 'rules/sources.default').read_bytes())
+                self.assertEqual(conf.read_bytes(), b'#ksu-sources-schema=1\n' + (self.mod / 'rules/sources.default').read_bytes())
 
     def test_empty_config_is_not_overwritten(self):
         (self.data / 'sources.conf').touch()

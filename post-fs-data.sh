@@ -1,41 +1,84 @@
 #!/system/bin/sh
-# Boot-safety: if 3 cold boots in a row never finish, disable this module.
-# ⚠ 软重启（热重启）和冷启动共用内核：/proc/sys/kernel/random/boot_id 不会变。
-#   以前每次 soft-reboot 都会把 boot_count +1，而 service.sh 要等
-#   sys.boot_completed=1 才把它清 0；软重启连着来两次、boot_completed 没等到，
-#   计数就凑满 3 → touch disable → 模块在 KernelSU 里变成停用/看不到
-#   （酷安反馈：106 升级后软重启两次模块就没了；101 没有这段时没事）。
-#   现在只对「换了 boot_id 的真正开机」计数，软重启完全不计。
+# Boot safety v1: a single record, not the legacy boot_id/boot_count files.
+# Invocation: no arguments on boot; "reset" after boot_completed. A missing
+# record establishes a baseline, not a failed boot. Unknown state fails closed.
 MODDIR=${0%/*}
 DATA=/data/adb/ksu_adblock
-mkdir -p $DATA
+RECORD=$DATA/boot-safety.v1
+LOCK=$DATA/boot-safety.lock
+case "$#:$1" in 0:|1:reset|1:status) ;; *) exit 2 ;; esac
 
-# module.prop 自愈：description 是运行期重写的（状态行），
-# 万一被写坏/写空，KernelSU 读不到 id 就会把模块从列表里丢掉。
-# 正常情况不会触发；有 .bak 且内容完整就恢复。
-_p=$MODDIR/module.prop
-if [ ! -s "$_p" ] || ! grep -q '^id=' "$_p" 2>/dev/null; then
-  if [ -s "$_p.bak" ] && grep -q '^id=' "$_p.bak" 2>/dev/null; then
-    cp -f "$_p.bak" "$_p" 2>/dev/null
-    chmod 644 "$_p" 2>/dev/null
-    echo "$(date '+%F %T') module.prop 空了，已从 .bak 恢复" >> "$DATA/safety.log"
-  fi
+private_dir() {
+  [ -d "$1" ] && [ ! -L "$1" ] || return 1
+  _mode=$(stat -c '%u:%a' "$1" 2>/dev/null) || return 1
+  case "$_mode" in 0:[0-7][0145][0145]) return 0 ;; *) return 1 ;; esac
+}
+uuid_ok() {
+  printf '%s\n' "$1" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+}
+# Produce an identity and read the value. A single hard link and private
+# permissions rule out shared files and non-root writes in a trusted directory.
+read_record() {
+  R_STATE=absent; R_BOOT=; R_COUNT=
+  [ ! -L "$RECORD" ] || return 1
+  [ -e "$RECORD" ] || return 0
+  [ -f "$RECORD" ] && [ -r "$RECORD" ] || return 1
+  _meta=$(stat -c '%u:%a:%h:%d:%i:%s:%Y:%Z' "$RECORD" 2>/dev/null) || return 1
+  case "$_meta" in 0:600:1:*) ;; *) return 1 ;; esac
+  _size=$(stat -c '%s' "$RECORD" 2>/dev/null) || return 1
+  [ "$_size" = 39 ] || return 1
+  _line=$(cat "$RECORD" 2>/dev/null) || return 1
+  R_BOOT=${_line% *}; R_COUNT=${_line##* }
+  uuid_ok "$R_BOOT" || return 1
+  case "$R_COUNT" in 0|1|2|3) ;; *) return 1 ;; esac
+  [ "$_line" = "$R_BOOT $R_COUNT" ] || return 1
+  _sum=$(cksum "$RECORD" 2>/dev/null) || return 1
+  R_STATE=$_meta:$_sum
+}
+private_dir "$DATA" && private_dir "$MODDIR" || exit 1
+BID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) || exit 1
+uuid_ok "$BID" || exit 1
+# Unknown records are rejected before even attempting the cooperative lock.
+read_record || exit 1
+if [ "$1" = status ]; then
+  if [ "$R_STATE" = absent ]; then echo 'boot_safety=uninitialized'
+  elif [ "$R_BOOT" != "$BID" ]; then echo 'boot_safety=previous-boot'
+  else echo 'boot_safety=current'; echo "boot_safety_count=$R_COUNT"; fi
+  exit 0
 fi
-
-BID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
-LAST=$(cat "$DATA/boot_id" 2>/dev/null)
-if [ -n "$BID" ]; then
-  echo "$BID" > "$DATA/boot_id" 2>/dev/null
-  # 同一个 boot_id = 同一次内核启动（soft-reboot）→ 不算「开机失败」
-  [ "$BID" = "$LAST" ] && exit 0
+if [ "$1" = reset ]; then
+  [ "$R_STATE" != absent ] && [ "$R_BOOT" = "$BID" ] || exit 1
 fi
-
-n=$(cat $DATA/boot_count 2>/dev/null); n=$((${n:-0}+1))
-echo $n > $DATA/boot_count
-if [ $n -ge 3 ]; then
-  touch $MODDIR/disable
-  # 注意：只写临时文件再改名，避免把 hosts 截断成 0 字节
-  printf '127.0.0.1 localhost\n::1 localhost ip6-localhost\n' > "$MODDIR/system/etc/hosts.tmp" 2>/dev/null && mv -f "$MODDIR/system/etc/hosts.tmp" "$MODDIR/system/etc/hosts" 2>/dev/null
-  echo 0 > $DATA/boot_count
-  echo "$(date '+%F %T') auto-disabled: boot did not complete $n times in a row" >> $DATA/safety.log
+(umask 077; mkdir "$LOCK") 2>/dev/null || exit 1
+trap 'rmdir "$LOCK" 2>/dev/null || :' EXIT
+trap 'exit 1' HUP INT TERM
+read_record || exit 1
+OLD_STATE=$R_STATE
+if [ "$1" = reset ]; then
+  [ "$R_STATE" != absent ] && [ "$R_BOOT" = "$BID" ] || exit 1
+  [ "$R_COUNT" != 0 ] || exit 0
+  NEW_COUNT=0
+elif [ "$R_STATE" = absent ]; then
+  NEW_COUNT=0
+elif [ "$R_BOOT" = "$BID" ]; then
+  exit 0
+else
+  case "$R_COUNT" in 0) NEW_COUNT=1 ;; 1) NEW_COUNT=2 ;; 2|3) NEW_COUNT=3 ;; esac
 fi
+# Never create/replace an unknown disable object. Do not rewrite hosts or
+# module.prop: neither is proven to be owned by this boot-safety protocol.
+if [ "$NEW_COUNT" = 3 ]; then
+  [ ! -e "$MODDIR/disable" ] && [ ! -L "$MODDIR/disable" ] || exit 1
+fi
+stage=$(umask 077; mktemp -d "$DATA/.boot-safety.XXXXXXXX") || exit 1
+[ ! -L "$stage" ] && [ "$(stat -c '%u:%a' "$stage" 2>/dev/null)" = 0:700 ] || exit 1
+(umask 077; set -C; printf '%s %s\n' "$BID" "$NEW_COUNT" > "$stage/record") || exit 1
+read_record || exit 1
+[ "$R_STATE" = "$OLD_STATE" ] || exit 1
+mv -fT "$stage/record" "$RECORD" || exit 1
+rmdir "$stage" || exit 1
+if [ "$NEW_COUNT" = 3 ]; then
+  # O_EXCL through noclobber: no truncation or replacement of an existing path.
+  (umask 077; set -C; : > "$MODDIR/disable") 2>/dev/null || exit 1
+fi
+exit 0

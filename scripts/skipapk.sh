@@ -108,26 +108,31 @@ EOF
 #     兜底（skip.sh）：看 skip_apps.txt 选中的应用
 #     APK（本函数）：看规则文件自己的包名
 sync() {
+  [ -f "$RULES" ] && [ ! -L "$RULES" ] && [ -r "$RULES" ] || { echo 'sync-fail: source unavailable' >&2; return 1; }
+  [ ! -L "$EXT" ] || { echo 'sync-fail: destination directory' >&2; return 1; }
   mkdir -p "$EXT" || { echo 'sync-fail: mkdir' >&2; return 1; }
+  _target=$EXT/skip_rules.txt
+  if [ -L "$_target" ] || { [ -e "$_target" ] && [ ! -f "$_target" ]; }; then
+    echo 'sync-fail: destination type' >&2; return 1
+  fi
   # Stage on the destination filesystem. Never copy over the live file as a
   # fallback: a failed copy could truncate the only good external version.
   _stage="$EXT/.skiprules-sync.$$"
   mkdir "$_stage" || { echo 'sync-fail: staging directory' >&2; return 1; }
-  if [ -e "$RULES" ]; then
-    cp "$RULES" "$_stage/rules" || { rm -rf "$_stage"; echo 'sync-fail: copy' >&2; return 1; }
-  else
-    : > "$_stage/rules" || { rm -rf "$_stage"; echo 'sync-fail: empty rules' >&2; return 1; }
-  fi
+  (umask 077; set -C; : > "$_stage/rules") && cp "$RULES" "$_stage/rules" && cmp -s "$RULES" "$_stage/rules" || { sync_clean; echo 'sync-fail: copy or source changed' >&2; return 1; }
   # Android's stat/chown support numeric uid:gid. Match the app directory,
   # including for empty rules, before publishing so failure leaves old data.
-  _owner=$(stat -c '%u:%g' "$EXT") || { rm -rf "$_stage"; echo 'sync-fail: stat' >&2; return 1; }
-  case "$_owner" in *[!0-9:]*|:*|*:|*:*:*|'') rm -rf "$_stage"; echo 'sync-fail: invalid owner' >&2; return 1 ;; *:*) ;; *) rm -rf "$_stage"; echo 'sync-fail: invalid owner' >&2; return 1 ;; esac
-  chown "$_owner" "$_stage/rules" || { rm -rf "$_stage"; echo 'sync-fail: chown' >&2; return 1; }
-  chmod 660 "$_stage/rules" || { rm -rf "$_stage"; echo 'sync-fail: chmod' >&2; return 1; }
-  mv -f "$_stage/rules" "$EXT/skip_rules.txt" || { rm -rf "$_stage"; echo 'sync-fail: publish' >&2; return 1; }
+  _owner=$(stat -c '%u:%g' "$EXT") || { sync_clean; echo 'sync-fail: stat' >&2; return 1; }
+  case "$_owner" in *[!0-9:]*|:*|*:|*:*:*|'') sync_clean; echo 'sync-fail: invalid owner' >&2; return 1 ;; *:*) ;; *) sync_clean; echo 'sync-fail: invalid owner' >&2; return 1 ;; esac
+  chown "$_owner" "$_stage/rules" || { sync_clean; echo 'sync-fail: chown' >&2; return 1; }
+  chmod 660 "$_stage/rules" || { sync_clean; echo 'sync-fail: chmod' >&2; return 1; }
+  if [ -L "$_target" ] || { [ -e "$_target" ] && [ ! -f "$_target" ]; } || ! mv -fT "$_stage/rules" "$_target"; then
+    sync_clean; echo 'sync-fail: publish' >&2; return 1
+  fi
   rmdir "$_stage" 2>/dev/null || echo "sync-warning: staging directory retained at $_stage" >&2
   return 0
 }
+sync_clean() { rm -f "$_stage/rules" 2>/dev/null; rmdir "$_stage" 2>/dev/null || :; }
 
 case "$1" in
   install)
@@ -209,8 +214,23 @@ case "$1" in
     trap 'rmdir "$_lock" 2>/dev/null' EXIT
     trap 'exit 1' HUP INT TERM
     if [ "$1" = enable ]; then
-      _packages=$(pm list packages 2>/dev/null) || { echo 'fail:package-query'; exit 1; }
-      printf '%s\n' "$_packages" | grep -qxF "package:$PKG" || { echo 'notinstalled'; exit 1; }
+      # Query only the intended package. Android can resolve printf to an
+      # external binary; passing the entire package list as argv can hit E2BIG.
+      _packages=$(pm list packages "$PKG" 2>/dev/null) || { echo 'fail:package-query'; exit 1; }
+      _installed=0
+      while IFS= read -r _package_row; do
+        case "$_package_row" in
+          "package:$PKG") _installed=1 ;;
+          package:*) _package_name=${_package_row#package:}; case "$_package_name" in ''|*[!a-zA-Z0-9_.]*) echo 'fail:package-query'; exit 1 ;; esac ;;
+          '') [ -z "$_packages" ] || { echo 'fail:package-query'; exit 1; } ;;
+          *) echo 'fail:package-query'; exit 1 ;;
+        esac
+      done <<__SKIP_PACKAGES__
+$_packages
+__SKIP_PACKAGES__
+      [ "$_installed" = 1 ] || { echo 'notinstalled'; exit 1; }
+      _flag=$(settings get secure accessibility_enabled 2>/dev/null) || { echo 'fail:accessibility-read'; exit 1; }
+      case "$_flag" in 0|1|null) : ;; *) echo 'fail:accessibility-verify'; exit 1 ;; esac
     fi
     _cur=$(settings get secure enabled_accessibility_services 2>/dev/null) || { echo 'fail:setting-read'; exit 1; }
     case "$_cur" in null|'') _cur= ;; esac
@@ -251,9 +271,15 @@ case "$1" in
     case "$_check" in null|'') _check= ;; esac
     [ "$_check" = "$_new" ] || { echo 'fail:verify-list'; exit 1; }
     if [ "$1" = enable ]; then
-      settings put secure accessibility_enabled 1 >/dev/null 2>&1 || { echo 'fail:accessibility-write'; exit 1; }
       _flag=$(settings get secure accessibility_enabled 2>/dev/null) || { echo 'fail:accessibility-read'; exit 1; }
-      [ "$_flag" = 1 ] || { echo 'fail:accessibility-verify'; exit 1; }
+      case "$_flag" in
+        1) : ;;
+        0|null)
+          settings put secure accessibility_enabled 1 >/dev/null 2>&1 || { echo 'fail:accessibility-write'; exit 1; }
+          _flag=$(settings get secure accessibility_enabled 2>/dev/null) || { echo 'fail:accessibility-read'; exit 1; }
+          [ "$_flag" = 1 ] || { echo 'fail:accessibility-verify'; exit 1; } ;;
+        *) echo 'fail:accessibility-verify'; exit 1 ;;
+      esac
       _check=$(settings get secure enabled_accessibility_services 2>/dev/null) || { echo 'fail:verify-read'; exit 1; }
       [ "$_check" = "$_new" ] || { echo 'fail:verify-list'; exit 1; }
       echo enabled
@@ -265,6 +291,7 @@ case "$1" in
     _result=$(sync 2>&1); _rc=$?
     if [ "$_rc" = 0 ]; then
       rm -f "$DATA/skipapk.sync_error"
+      echo synced
     else
       printf '%s\n' "$_result" | cut -c1-512 > "$DATA/skipapk.sync_error"
       printf '%s sync: %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$_result" >> "$DATA/skipapk.errors.log"

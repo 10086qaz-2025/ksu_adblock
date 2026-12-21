@@ -159,6 +159,39 @@ class Transactions(unittest.TestCase):
         self.assertEqual((target.stat().st_uid, target.stat().st_gid),
                          (ext.stat().st_uid, ext.stat().st_gid))
 
+    def test_manual_sync_preserves_runtime_rules_when_source_missing_or_target_invalid(self):
+        apk = self.root / 'scripts/skipapk.sh'
+        shutil.copy(SCRIPT.parent / 'skipapk.sh', apk)
+        self.data.mkdir(exist_ok=True)
+        ext = self.root / 'apk-files'
+        ext.mkdir()
+        target = ext / 'skip_rules.txt'
+        target.write_text('working|rule\n')
+        env = dict(self.env, ADB_EXT=str(ext))
+
+        def sync():
+            return subprocess.run(['sh', str(apk), 'sync'], env=env, text=True,
+                                  capture_output=True, timeout=5)
+
+        self.assertNotEqual(sync().returncode, 0)
+        self.assertEqual(target.read_text(), 'working|rule\n')
+        (self.data / 'skip_rules.txt').write_text('replacement|rule\n')
+        target.unlink()
+        target.mkdir()
+        self.assertNotEqual(sync().returncode, 0)
+        self.assertEqual(list(target.iterdir()), [])
+        target.rmdir()
+        foreign = self.root / 'foreign'
+        foreign.write_text('other data\n')
+        target.symlink_to(foreign)
+        self.assertNotEqual(sync().returncode, 0)
+        self.assertEqual(foreign.read_text(), 'other data\n')
+        target.unlink()
+        result = sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), 'synced')
+        self.assertEqual(target.read_text(), 'replacement|rule\n')
+
     def test_remove_failure_preserves_version_and_checks_disable(self):
         apk = self.root / 'scripts/skipapk.sh'
         shutil.copy(SCRIPT.parent / 'skipapk.sh', apk)
@@ -222,7 +255,9 @@ class Transactions(unittest.TestCase):
                                 text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn('installed', result.stdout)
-        self.assertEqual(version.read_text(), '10\n')
+        expected_version = subprocess.check_output(['sh', str(apk_script), 'apkver'], env=env, text=True)
+        self.assertRegex(expected_version, r'^\d+\n$')
+        self.assertEqual(version.read_text(), expected_version)
         self.assertNotIn('uninstall', log.read_text())
         self.assertFalse((self.data / 'skipapk.install_error').exists())
 
@@ -268,6 +303,7 @@ class Transactions(unittest.TestCase):
         apk_script = self.root / 'scripts/skipapk.sh'
         shutil.copy(SCRIPT.parent / 'skipapk.sh', apk_script)
         self.data.mkdir()
+        (self.data / 'skip_rules.txt').write_text('pkg|rule\n')
         ext = self.root / 'external'
         ext.write_text('not a directory')
         env = dict(self.env, ADB_EXT=str(ext))

@@ -10,7 +10,7 @@ BL=$DATA/blacklist.txt
 # 规则生成逻辑的版本号：改了 build 的过滤规则就跟着版本号一起加。
 # 升级安装时 customize.sh 发现和手机上记录的不一致，会离线重新生成一次 ——
 # 旧版生成的规则副本不会自己变（例如强制拦截被旧白名单逻辑放行），不重建要等下次更新才换
-BUILDREV=131
+BUILDREV=134
 
 BB=
 for p in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/*/bin/busybox; do
@@ -33,7 +33,11 @@ else
   done
 fi
 
-mkdir -p "$LISTS" "$DATA/local"
+if [ "$1" = stage-hosts ]; then
+  [ -d "$DATA" ] && [ ! -L "$DATA" ] || exit 1
+else
+  mkdir -p "$LISTS" "$DATA/local"
+fi
 # 锁目录的创建是唯一的仲裁点。不能凭 PID/年龄删除已有目录：创建者可能
 # 尚未写 PID、被暂停、或 PID 已复用；检查后删除也会与新持有者竞争。
 if [ "$1" = update ]; then
@@ -45,7 +49,7 @@ if [ "$1" = update ]; then
   echo "$$" > "$UPDATE_LOCK/pid" || { rmdir "$UPDATE_LOCK" 2>/dev/null; exit 1; }
   update_unlock() {
     [ "$(cat "$UPDATE_LOCK/pid" 2>/dev/null)" = "$$" ] || return
-    rm -f "$UPDATE_LOCK/pid"; rmdir "$UPDATE_LOCK" 2>/dev/null
+    rm -f "$UPDATE_LOCK/pid" "$UPDATE_LOCK/sources"; rmdir "$UPDATE_LOCK" 2>/dev/null
   }
   # 自动更新的共享日志只能由持锁者打开；并发失败不能截断它。
   if [ "${ADB_UPDATE_LOG:-0}" = 1 ]; then exec > "$DATA/update.log" 2>&1; fi
@@ -83,7 +87,7 @@ cleanup_locks() {
 }
 trap 'cleanup_locks' EXIT
 trap 'exit 1' HUP INT TERM
-case "$1" in pause|resume|suspend|unsuspend) state_lock || exit 1 ;; esac
+case "$1" in pause|resume|suspend|unsuspend|stage-hosts) state_lock || exit 1 ;; esac
 conf_lock() {
   _wait=0
   until mkdir "$CONF_LOCK" 2>/dev/null; do
@@ -107,9 +111,63 @@ build_lock() {
 }
 build_unlock() {
   [ "$BUILD_LOCKED" = 1 ] || return 0
+  if [ "${BUILD_CONF_LOCKED:-0}" = 1 ]; then
+    conf_unlock
+    BUILD_CONF_LOCKED=0
+  fi
   [ "$(cat "$DATA/build.lock/pid" 2>/dev/null)" = "$$" ] || return 1
   rm -f "$DATA/build.lock/pid" && rmdir "$DATA/build.lock" 2>/dev/null || return 1
   BUILD_LOCKED=0
+}
+# These checks assume a private DATA directory and cooperating writers holding
+# build.lock. Shell cannot provide compare-and-swap against a hostile root
+# process between the final check and rename.
+build_target_state() {
+  _bt_path=$1
+  [ ! -L "$_bt_path" ] || return 1
+  if [ ! -e "$_bt_path" ]; then printf 'absent\n'; return 0; fi
+  [ -f "$_bt_path" ] && [ -r "$_bt_path" ] || return 1
+  _bt_mode=$(stat -c '%a' "$_bt_path" 2>/dev/null) || return 1
+  case "$_bt_mode" in
+    [0-7][0145][0145]) : ;;
+    666)
+      # A known older generation could publish a writable full copy. Only
+      # accept it as a target to replace; never chmod or reuse it as input.
+      [ "$_bt_path" = "$DATA/hosts.full" ] && [ "${BUILD_LEGACY_FULL_ALLOWED:-0}" = 1 ] || return 1
+      [ "$(head -c 14 "$_bt_path" 2>/dev/null)" = '# ksu_adblock' ] || return 1 ;;
+    *) return 1 ;;
+  esac
+  _bt_stat=$(stat -c '%u:%h:%d:%i:%s:%Y:%Z' "$_bt_path" 2>/dev/null) || return 1
+  case "$_bt_stat" in 0:1:*) : ;; *) return 1 ;; esac
+  if command -v cksum >/dev/null 2>&1; then _bt_sum=$(cksum "$_bt_path" 2>/dev/null) || return 1
+  elif [ -n "$BB" ]; then _bt_sum=$("$BB" cksum "$_bt_path" 2>/dev/null) || return 1
+  else return 1; fi
+  printf '%s:%s:%s\n' "$_bt_mode" "$_bt_stat" "$_bt_sum"
+}
+build_targets_check() {
+  [ "$(build_target_state "$DATA/hosts.full")" = "$BUILD_FULL_STATE" ] &&
+    [ "$(build_target_state "$DATA/build.rev")" = "$BUILD_REV_STATE" ]
+}
+build_targets_init() {
+  [ -d "$DATA" ] && [ ! -L "$DATA" ] || return 1
+  _bt_dir=$(stat -c '%u:%a' "$DATA" 2>/dev/null) || return 1
+  case "$_bt_dir" in 0:[0-7][0145][0145]) : ;; *) return 1 ;; esac
+  BUILD_REV_STATE=$(build_target_state "$DATA/build.rev") || return 1
+  BUILD_LEGACY_FULL_ALLOWED=0
+  if [ "$BUILD_REV_STATE" != absent ]; then
+    # Bound input and require exactly one decimal line, including a newline.
+    _bt_size=$(stat -c '%s' "$DATA/build.rev" 2>/dev/null) || return 1
+    case "$_bt_size" in ''|*[!0-9]*|???*) return 1 ;; esac
+    [ "$_bt_size" -le 11 ] || return 1
+    _bt_rev=$(cat "$DATA/build.rev" 2>/dev/null) || return 1
+    case "$_bt_rev" in ''|*[!0-9]*|???????????*) return 1 ;; esac
+    [ "$_bt_size" -eq $((${#_bt_rev} + 1)) ] || return 1
+    case "$_bt_rev" in 131|132|133) BUILD_LEGACY_FULL_ALLOWED=1 ;; esac
+  fi
+  BUILD_FULL_STATE=$(build_target_state "$DATA/hosts.full") || return 1
+  BUILD_REPLACE_LEGACY=0
+  case "$BUILD_FULL_STATE" in 666:*) BUILD_REPLACE_LEGACY=1 ;; esac
+  build_targets_check
 }
 wl_pending() { [ -e "$DATA/.whitelist.pending" ] || [ -L "$DATA/.whitelist.pending" ]; }
 wl_init_locked() {
@@ -138,6 +196,7 @@ if [ "$1" = whitelist_init ]; then
   build_unlock || exit 1
   exit 0
 fi
+if [ "$1" != stage-hosts ]; then
 if wl_pending; then
   : # 状态查询仍可用；保存和生成规则会在持锁后拒绝未完成事务。
 elif [ ! -f "$WL" ] || [ -L "$WL" ] || [ ! -f "$DATA/whitelist.init" ] || [ -L "$DATA/whitelist.init" ]; then
@@ -152,6 +211,7 @@ if [ ! -f "$DATA/force_block.txt" ] && [ -f "$MODDIR/rules/force_block.default" 
   grep -vE '^[[:space:]]*#|^[[:space:]]*$' "$MODDIR/rules/force_block.default" > "$DATA/force_block.txt" 2>/dev/null
 fi
 [ -f "$DATA/mirrors.txt" ] || printf '# 每行一个 GitHub 代理前缀，会拼在原始链接前面，例如：\n# https://<代理域名>/\n' > "$DATA/mirrors.txt"
+fi
 
 DEF=$MODDIR/rules/sources.default
 # 首次创建；升级时合并新增来源，保留用户已设置的开关，并刷新名称/链接
@@ -289,33 +349,65 @@ sync_custom() {
 }
 merge_sources() {
   [ -s "$DEF" ] || return 0
-  if [ ! -f "$CONF" ]; then cp "$DEF" "$CONF.new.$$" && chmod 600 "$CONF.new.$$" && mv -f "$CONF.new.$$" "$CONF"; return; fi
-  # 三条规则：
-  #  1) 新版有的源：保留用户原来的开关状态（$2）和名称/链接
-  #  2) 用户自己加的 custom_ 源：一律保留
-  #  3) 其余（新版已经删掉的内置源）：**丢弃** ——
-  #     以前只做合并、从不删除，导致 v2.5 的 hagezi 这类早已移除的源
-  #     在老用户配置里永久残留，还会继续参与下载和合并（用户看到源列表 29 个，新版只有 28）
-  $AWK -F'|' -v OFS='|' '
-    NR==FNR{ if($1!="" && $1 !~ /^#/){ if(!($1 in d)) ord[++c]=$1; d[$1]=$0; n[$1]=$3; u[$1]=$4 } next }
-    {
-      id=$1
-      if(id in u){ $3=n[id]; $4=u[id]; seen[id]=1; print; next }   # 新版仍有的源
-      if(id ~ /^custom_/){ print; next }                            # 用户自定义源，保留
-      # 其它：新版已移除的内置源 → 丢弃（不打印）
+  _sm_input=$CONF
+  if [ ! -e "$CONF" ] && [ ! -L "$CONF" ]; then _sm_input=/dev/null
+  else [ -f "$CONF" ] && [ ! -L "$CONF" ] && [ -r "$CONF" ] || return 1; fi
+  _sm_tmp=$(umask 077; mktemp "$DATA/.sources-merge.XXXXXXXX") || return 1
+  # Put metadata and effective settings in the same atomic publication;
+  # comments are deliberately ignored by the existing rule/source readers.
+  if $AWK -F'|' -v OFS='|' '
+    FILENAME==ARGV[1] {
+      if ($1=="" || $1~/^#/) next
+      if (NF!=4 || $1 !~ /^[A-Za-z0-9_-]+$/ || $2 !~ /^[01]$/ || $1 in defaults) bad=1
+      idx[++n]=$1; defaults[$1]=$2; title[$1]=$3; url[$1]=$4; next
     }
-    END{ for(i=1;i<=c;i++){ id=ord[i]; if(!(id in seen)) print d[id] } }' "$DEF" "$CONF" > "$CONF.new.$$" \
-    && [ -s "$CONF.new.$$" ] && { cmp -s "$CONF.new.$$" "$CONF" || { chmod 600 "$CONF.new.$$" && mv -f "$CONF.new.$$" "$CONF"; }; }
-  rm -f "$CONF.new.$$"
+    /^#ksu-sources-schema/ {if ($0!="#ksu-sources-schema=1" || ++schema>1) bad=1; next}
+    /^#ksu-source-choice/ {
+      if ($1!="#ksu-source-choice" || NF!=3 || $2 !~ /^[A-Za-z0-9_-]+$/ || $3 !~ /^[01]$/ || $2 in choice) bad=1
+      else {order[++m]=$2; choice[$2]=$3}
+      next
+    }
+    $1=="" || $1~/^#/ {next}
+    {
+      if (NF!=4 || $1 !~ /^[A-Za-z0-9_-]+$/ || $2 !~ /^[01]$/ || seen[$1]++) {bad=1; next}
+      if ($1~/^custom_/) custom[++c]=$0
+      else {oldidx[++k]=$1; old[$1]=$2}
+    }
+    END {
+      if (bad || !n || (!schema && m)) exit 1
+      # Legacy records have no intent metadata. Pin their existing choice;
+      # new/default-managed sources follow the shipped default on upgrades.
+      if (!schema) for (i=1;i<=k;i++) {id=oldidx[i]; order[++m]=id; choice[id]=old[id]}
+      print "#ksu-sources-schema=1"
+      for(i=1;i<=m;i++) {id=order[i]; print "#ksu-source-choice", id, choice[id]}
+      for(i=1;i<=n;i++) {id=idx[i]; print id, ((id in choice)?choice[id]:defaults[id]), title[id], url[id]}
+      for(i=1;i<=c;i++) print custom[i]
+    }' "$DEF" "$_sm_input" > "$_sm_tmp" &&
+    { cmp -s "$_sm_tmp" "$CONF" || mv -fT "$_sm_tmp" "$CONF"; }; then
+    rm -f "$_sm_tmp"; return 0
+  fi
+  rm -f "$_sm_tmp"; return 1
 }
-conf_lock || exit 1
-merge_sources
-sync_custom
-case "$1" in source_set|custom_add|custom_del) ;; *) conf_unlock ;; esac
+if [ "$1" != stage-hosts ]; then
+  conf_lock || exit 1
+  if ! merge_sources; then
+    SOURCE_CONFIG_UNKNOWN=1
+    echo '规则源配置异常或版本不支持，未自动覆盖' >&2
+    case "$1" in status|home|status-desc|check|pause|resume|suspend|unsuspend|enable|disable|repair|mount|rollback) ;;
+      *) exit 1 ;; esac
+  else
+    sync_custom
+  fi
+  if [ "$1" = update ]; then
+    UPDATE_CFG_COPY=$UPDATE_LOCK/sources
+    (umask 077; set -C; cat "$CONF" > "$UPDATE_CFG_COPY") || exit 1
+  fi
+  case "$1" in source_set|custom_add|custom_del) ;; *) conf_unlock ;; esac
+fi
 
 norm() {
-  tr -d '\r' | $AWK '
-  { gsub(/^[ \t]+/,""); gsub(/[ \t]+$/,"")
+  $AWK '
+  { gsub(/\r/,""); gsub(/^[ \t]+/,""); gsub(/[ \t]+$/,"")
     if ($0=="" || $0 ~ /^[!\[@\/]/ || $0 ~ /##|#@#|#\?#|#\$#/) next
     if ($0 ~ /^\|\|/) {
       if ($0 !~ /^\|\|[A-Za-z0-9._-]+\^(\$important)?$/) next
@@ -438,13 +530,19 @@ good_first() {
 write_hosts() {
   [ -s "$1" ] || { echo "hosts 输入不存在或为空: $1" >&2; return 1; }
   [ ! -d "$HOSTS" ] && [ ! -L "$HOSTS" ] || { echo 'hosts 目标不是普通文件，未写入' >&2; return 1; }
+  # 内容完全相同且目标是安全的自有普通文件时，不应无谓替换 inode：
+  # 现有 bind 可能仍引用它。不同内容仍走原子替换，不原地截断。
+  if [ -f "$HOSTS" ] && [ -r "$HOSTS" ] &&
+     [ "$(stat -c '%u:%a:%h' "$HOSTS" 2>/dev/null)" = '0:644:1' ] && cmp -s "$1" "$HOSTS"; then
+    return 0
+  fi
   # 不原地截断：旧 inode 可能仍被本模块或其他模块 bind 引用。
   _hosts_tmp=$HOSTS.tmp.$$
   [ ! -e "$_hosts_tmp" ] && [ ! -L "$_hosts_tmp" ] || return 1
   (umask 077; set -C; cat "$1" > "$_hosts_tmp") 2>/dev/null || return 1
   chmod 644 "$_hosts_tmp" || { rm -f "$_hosts_tmp"; return 1; }
   chcon u:object_r:system_file:s0 "$_hosts_tmp" 2>/dev/null
-  mv -f "$_hosts_tmp" "$HOSTS" || { rm -f "$_hosts_tmp"; return 1; }
+  mv -fT "$_hosts_tmp" "$HOSTS" || { rm -f "$_hosts_tmp"; return 1; }
   [ -f "$HOSTS" ] && [ ! -L "$HOSTS" ] || { echo 'hosts 目标状态发生变化' >&2; return 1; }
   return 0
 }
@@ -457,6 +555,7 @@ write_clean_hosts() {
 }
 
 flush_dns() {
+  [ "${ADB_UPGRADE_RULES:-0}" != 1 ] || return 0
   # 三层清理，让规则改完立刻生效，不用重启目标 App：
   # 1) netd 的解析缓存
   ndc resolver flushdefaultif >/dev/null 2>&1
@@ -489,8 +588,29 @@ mount_clear() {
   return 1
 }
 
+# No mount is changed here: this only recognizes a byte-identical view through
+# an existing exact hosts mount in the current namespace. It does not prove
+# ownership, other namespaces, DNS cache state, or eventual network behavior.
+mount_view_matches() {
+  [ -f "$1" ] && [ ! -L "$1" ] && [ -r "$1" ] &&
+    [ -f /system/etc/hosts ] && [ ! -L /system/etc/hosts ] && [ -r /system/etc/hosts ] &&
+    [ ! -L /system/etc ] && [ -r /proc/self/mountinfo ] || return 1
+  $AWK '
+    NF < 10 || $1 !~ /^[0-9]+$/ || $2 !~ /^[0-9]+$/ || $3 !~ /^[0-9]+:[0-9]+$/ { bad=1; next }
+    { sep=0; for(i=7;i<=NF;i++) if($i=="-"){sep=i;break}
+      if(!sep || sep+3>NF) bad=1
+      if($5=="/") root=1
+      if($5=="/system/etc/hosts") hosts=1
+    }
+    END {if(bad || !root || !hosts) exit 1}' /proc/self/mountinfo || return 1
+  cmp -s "$1" /system/etc/hosts
+}
+
 # 挂载 hosts：仅在目标没有任何现有挂载时创建 bind。
 mount_now() {
+  if [ -L "$DATA/disabled" ] || { [ -e "$DATA/disabled" ] && [ ! -f "$DATA/disabled" ]; }; then
+    echo '禁用标记状态未知，未更改挂载' >&2; return 1
+  fi
   if [ -f "$DATA/disabled" ]; then
     mount_clear
     return $?
@@ -501,12 +621,43 @@ mount_now() {
   # 选定挂载源：模块内 hosts 只是 3 行模板（升级时跳过重建就会这样）时，
   # 退回完整规则副本 $DATA/hosts.full，否则开机后一直 0 条规则（v3.9.4 实机复现）
   _src=$HOSTS
-  if [ ! -f "$DATA/paused" ] && [ -s "$DATA/hosts.full" ]; then
-    _n1=$(grep -c '^0\.0\.0\.0' "$HOSTS" 2>/dev/null); _n1=${_n1:-0}
-    _n2=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _n2=${_n2:-0}
-    [ "$_n1" -lt 10 ] && [ "$_n2" -ge 10 ] && _src=$DATA/hosts.full
+  if [ -L "$DATA/paused" ] || { [ -e "$DATA/paused" ] && [ ! -f "$DATA/paused" ]; }; then
+    echo '暂停标记状态未知，未判断挂载结果' >&2
+    return 1
   fi
-  [ -s "$_src" ] || return 1
+  if [ -L "$DATA/hosts.full" ] || { [ -e "$DATA/hosts.full" ] && [ ! -f "$DATA/hosts.full" ]; }; then
+    echo '完整规则副本状态未知，未更改挂载' >&2
+    return 1
+  fi
+  if [ "$1" = resume-full ]; then
+    # resume keeps the pause marker until mounting succeeds. Only accept the
+    # complete copy just written by that branch, not a stale or clean copy.
+    if [ ! -s "$DATA/hosts.full" ] || ! cmp -s "$HOSTS" "$DATA/hosts.full"; then
+      echo '恢复时完整规则副本不一致，未更改挂载' >&2; return 1
+    fi
+  elif [ -f "$DATA/paused" ]; then
+    if [ ! -f "$DATA/hosts.clean" ] || [ -L "$DATA/hosts.clean" ] || ! cmp -s "$HOSTS" "$DATA/hosts.clean"; then
+      echo '暂停状态下 hosts 与干净副本不一致，未判断已生效' >&2
+      return 1
+    fi
+  elif [ -s "$DATA/hosts.full" ] && ! cmp -s "$HOSTS" "$DATA/hosts.full"; then
+    # Only the exact shipping template justifies falling back to hosts.full.
+    # A small or unreadable file is not evidence that it is the template.
+    if [ -f "$HOSTS" ] && [ ! -L "$HOSTS" ] &&
+       printf '# ksu_adblock\n127.0.0.1 localhost\n::1 localhost ip6-localhost\n' | cmp -s "$HOSTS" -; then
+      _src=$DATA/hosts.full
+    else
+      echo '模块 hosts 与完整规则副本不一致，未判断哪一份为当前规则' >&2; return 1
+    fi
+  fi
+  [ -f "$_src" ] && [ ! -L "$_src" ] && [ -r "$_src" ] && [ -s "$_src" ] || { echo '挂载源状态未知' >&2; return 1; }
+  if mount_view_matches "$_src"; then
+    # As in the older releases, retry resolver cache flushing without
+    # disturbing a matching mount. This is best-effort, not DNS verification.
+    flush_dns
+    echo 'hosts-visible-matches=1'
+    return 0
+  fi
   # 表无法解析时即使内容相同也不能判断环境。
   if ! mount_clear; then
     return 1
@@ -518,26 +669,65 @@ mount_now() {
   return 1
 }
 
-# 重建锁：自动更新、应用监控学习、界面操作都可能触发重建。两份重建同时跑会共用同一组
-# 临时文件（$DATA/build.*），互相覆盖 —— 规则翻倍、或缺文件后半途而废。
+# 重建锁及临时文件管理。
+# Only delete names produced by this build; unknown entries prevent rmdir.
+build_work_cleanup() {
+  while IFS= read -r _bw_id; do
+    case "$_bw_id" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
+    rm -f "$t.s.$_bw_id" "$t.s.$_bw_id.n" "$t.n.$_bw_id" || return 1
+  done < "$_build_work/ids"
+  for _bw_suffix in all dom dom.2 dom.3 wl wl.raw wl.all wl.def wl.def2 wl.auto wl.manual wl.disabled wl.default wl.user fin fin3 fb2 fb3 hosts hosts.clean2 srcs srcs.prev pick mustkeep; do
+    rm -f "$t.$_bw_suffix" || return 1
+  done
+  rm -f "$_mid" "$_mid.raw" "$_build_work/ids" || return 1
+  rmdir "$_build_work"
+}
+# 重建锁：自动更新、应用监控学习、界面操作都可能触发重建。
 # 后来的等前一个结束（最多约 60 秒）。不能凭 PID 或空记录猜测锁已失效：
 # 创建者可能正好被暂停，检查后删除还会误删新持有者的锁。
 build() {
+  [ "${SOURCE_CONFIG_UNKNOWN:-0}" != 1 ] || return 1
   build_lock || return 1
+  # Keep source switches stable until publication; a concurrent toggle must
+  # not be silently overwritten by a build using the old source selection.
+  if ! conf_lock; then build_unlock; return 1; fi
+  BUILD_CONF_LOCKED=1
+  if [ -n "${UPDATE_CFG_COPY:-}" ] && ! cmp -s "$UPDATE_CFG_COPY" "$CONF"; then
+    echo '下载期间规则源配置已改变，保留上一份完整规则；请重新更新' >&2
+    build_unlock; return 1
+  fi
+  build_targets_init || { echo '规则目标状态未知，未生成，请人工核查' >&2; build_unlock; return 1; }
   wl_pending && { echo '白名单事务未完成，拒绝生成规则，请人工核查' >&2; build_unlock; return 1; }
+  if [ -L "$DATA/.srcs.prev" ] || { [ -e "$DATA/.srcs.prev" ] && [ ! -f "$DATA/.srcs.prev" ]; }; then
+    echo '规则源历史状态未知，未生成' >&2; build_unlock; return 1
+  fi
+  BUILD_SRC_STATE=$(build_target_state "$DATA/.srcs.prev") || { echo '规则源历史状态未知，未生成' >&2; build_unlock; return 1; }
   # 白名单初始化统一在脚本入口做（含「不覆盖用户内容」的保护），这里不再重复补
   # 10007 官方的例外域名作为「独立白名单层」，不写进用户 wl.txt，
   # 这样用户在界面清空白名单不会被强制恢复。是否生效跟着 ling10007 源走。
   _except="$MODDIR/rules/ling10007_except.txt"
   [ -f "$_except" ] || _except=""
-  t=$DATA/build
+  # Private, unique work area; never reuse or remove an earlier work area.
+  _build_work=$(umask 077; mktemp -d "$DATA/.build-work.XXXXXXXX") || { build_unlock; return 1; }
+  if [ -L "$_build_work" ] || [ ! -d "$_build_work" ] || [ "$(stat -c '%u:%a' "$_build_work" 2>/dev/null)" != 0:700 ]; then
+    echo '规则临时目录不可信，已保留现场' >&2; build_unlock; return 1
+  fi
+  t=$_build_work/build
+  _mid=$_build_work/whitelist.mid
+  : > "$_build_work/ids" || { build_unlock; return 1; }
   printf '# ksu_adblock\n127.0.0.1 localhost\n::1 localhost ip6-localhost\n' > $t.hosts
   if [ ! -f $DATA/disabled ]; then
     # 护栏要比较「这次 build 之前」的源开关数 vs 现在。
     # 必须先读到变量再更新记录文件 —— 之前先覆盖再读，比较的永远是同一份，护栏形同虚设。
-    _SRCN_BEFORE=$(grep -c '|1|' "$DATA/.srcs.prev" 2>/dev/null); _SRCN_BEFORE=${_SRCN_BEFORE:-0}
-    grep '|1|' "$CONF" 2>/dev/null > "$DATA/.srcs.prev"
-    : > "$WL.mid.raw"
+    _SRCN_BEFORE=0
+    if [ "$BUILD_SRC_STATE" != absent ]; then
+      _SRCN_BEFORE=$(grep -c '|1|' "$DATA/.srcs.prev" 2>/dev/null); _hist_rc=$?
+      [ "$_hist_rc" -le 1 ] || { echo '规则源历史不可读取，未发布规则' >&2; build_unlock; return 1; }
+      case "$_SRCN_BEFORE" in ''|*[!0-9]*) echo '规则源历史不可确认' >&2; build_unlock; return 1 ;; esac
+    fi
+    (umask 077; grep '|1|' "$CONF" > "$t.srcs.prev" 2>/dev/null); _hist_rc=$?
+    [ "$_hist_rc" -le 1 ] || { echo '规则源配置不可读取，未发布规则' >&2; build_unlock; return 1; }
+    : > "$_mid.raw"
     CAP=$(cat $DATA/cap 2>/dev/null); case "$CAP" in ''|*[!0-9]*) CAP=200000 ;; esac
     # 先把所有启用的源拼起来，统一去重后再按上限截断。
     # 不再"按源整块截断"——anti-AD 一个源就有 11 万条，会把后面的源全挤掉。
@@ -545,11 +735,17 @@ build() {
     : > $t.srcs
     while IFS='|' read -r id en name url; do
       case "$id" in ''|'#'*) continue;; esac
+      case "$id" in [A-Za-z0-9]* ) : ;; *) echo '规则源 ID 无效' >&2; build_unlock; return 1 ;; esac
+      case "$id" in *[!A-Za-z0-9_-]*|?????????????????????????????????????????????????????????????????*) echo '规则源 ID 无效' >&2; build_unlock; return 1 ;; esac
       [ "$en" = 1 ] || continue
+      printf '%s\n' "$id" >> "$_build_work/ids" || { build_unlock; return 1; }
       # 本地内置源优先：按 builtin: 里写的相对路径找，其次 rules/<id>.txt，最后下载缓存。
       # 之前只找 rules/<id>.txt，导致 httpdns.list / force_block 这类带后缀的内置源永远加载不到。
       _builtin=""
       case "$url" in builtin:*) _builtin=${url#builtin:} ;; esac
+      if [ -n "$_builtin" ]; then
+        case "$_builtin" in /*|*..*|*[!A-Za-z0-9_./-]*) echo '内置来源路径无效' >&2; build_unlock; return 1 ;; esac
+      fi
       f=""
       if [ -n "$_builtin" ] && [ -f "$MODDIR/$_builtin" ]; then
         f=$MODDIR/$_builtin
@@ -558,17 +754,42 @@ build() {
       elif [ -f "$LISTS/$id.txt" ]; then
         f=$LISTS/$id.txt
       fi
-      [ -n "$f" ] && [ -f "$f" ] || continue
+      if [ -z "$f" ] || [ ! -f "$f" ]; then
+        if [ "$BUILD_REPLACE_LEGACY" = 1 ] || { [ "${ADB_UPGRADE_RULES:-0}" = 1 ] && [ "$BUILD_FULL_STATE" != absent ] && grep -q '^0\.0\.0\.0 ' "$DATA/hosts.full"; }; then
+          echo "升级离线来源缺失：$id；保留上一次完整规则" >&2
+          build_work_cleanup; build_unlock; return 1
+        fi
+        continue
+      fi
+      [ ! -L "$f" ] && [ -r "$f" ] || { echo '规则来源状态未知，未发布规则' >&2; build_unlock; return 1; }
       # 源解析缓存：norm+sort 是每个源最重的固定开销（tr+awk+sort 扫全文件）。
       # 源文件没变（大小 + mtime 相同）就复用上次结果，切开关时只变配置、不重解析。
       _ck=$DATA/cache/$id
-      _sg=$(stat -c "%s_%Y" "$f" 2>/dev/null)
-      if [ -s "$_ck.txt" ] && [ "$(cat "$_ck.sig" 2>/dev/null)" = "$_sg" ]; then
-        cp -f "$_ck.txt" "$t.s.$id" 2>/dev/null || norm < "$f" 2>/dev/null | sort -u > "$t.s.$id"
+      _sg=$(stat -c "%d_%i_%s_%Y_%Z" "$f" 2>/dev/null)
+      _cache_ok=1
+      case "$_sg" in *[!0-9_]*|_*|*_|'') _cache_ok=0 ;; *_*_*_*_*) : ;; *) _cache_ok=0 ;; esac
+      if [ -L "$DATA/cache" ] || { [ -e "$DATA/cache" ] && [ ! -d "$DATA/cache" ]; } || [ -L "$_ck.txt" ] || [ -L "$_ck.sig" ]; then _cache_ok=0; fi
+      for _cache_file in "$_ck.txt" "$_ck.sig"; do
+        if [ -e "$_cache_file" ] && { [ ! -f "$_cache_file" ] || [ "$(stat -c '%u:%h' "$_cache_file" 2>/dev/null)" != 0:1 ]; }; then _cache_ok=0; fi
+      done
+      normalize_source() {
+        if ! norm < "$f" > "$t.n.$id" || ! sort -u "$t.n.$id" > "$t.s.$id"; then
+          echo '规则来源读取或规范化失败，未发布规则' >&2; return 1
+        fi
+      }
+      if [ "$_cache_ok" = 1 ] && [ -s "$_ck.txt" ] && [ "$(cat "$_ck.sig" 2>/dev/null)" = "$_sg" ]; then
+        cp "$_ck.txt" "$t.s.$id" 2>/dev/null || { normalize_source || { build_unlock; return 1; }; }
       else
-        norm < "$f" 2>/dev/null | sort -u > "$t.s.$id"
-        mkdir -p "$DATA/cache" 2>/dev/null
-        [ -s "$t.s.$id" ] && { cp -f "$t.s.$id" "$_ck.txt" 2>/dev/null; echo "$_sg" > "$_ck.sig" 2>/dev/null; }
+        normalize_source || { build_unlock; return 1; }
+        if [ "$_cache_ok" = 1 ]; then
+          mkdir -p "$DATA/cache" 2>/dev/null
+          # Never overwrite an existing or unrecognized cache object. A stale
+          # cache is bypassed; an exclusive new cache is only an optimization.
+          if [ -s "$t.s.$id" ] && [ ! -e "$_ck.txt" ] && [ ! -L "$_ck.txt" ] && [ ! -e "$_ck.sig" ] && [ ! -L "$_ck.sig" ]; then
+            (umask 077; set -C; cat "$t.s.$id" > "$_ck.txt") 2>/dev/null &&
+              (umask 077; set -C; printf '%s\n' "$_sg" > "$_ck.sig") 2>/dev/null || :
+          fi
+        fi
       fi
       # 10007 的 except 表是「给 10007 自己的规则做减法」，不是全局白名单。
       # 以前它被并进全局白名单层，导致 builtin / anti-AD 等源里的同域名全被放行
@@ -599,7 +820,7 @@ build() {
                   }
                   if (!hit) print d
                 }' "$t.s.$id" > "$t.s.$id.n" 2>/dev/null; then
-              rm -f "$t.s.$id.n"; echo '规则源例外读取失败，未发布规则' >&2; build_unlock; return 1
+              echo '规则源例外读取失败，未发布规则' >&2; build_unlock; return 1
             fi
             [ -f "$t.s.$id" ] && [ ! -L "$t.s.$id" ] && mv -f "$t.s.$id.n" "$t.s.$id" || { echo '规则源例外写入失败，未发布规则' >&2; build_unlock; return 1; }
           fi
@@ -612,17 +833,17 @@ build() {
       # @@||domain^ 例外：就地从这个源抽出来，不再把整个源文件再 cat 一遍。
       # 以前每个源都要写两遍（$t.all + $t.raw），17 万条就是多写 4MB，
       # 真机 f2fs 上这一步要几百毫秒。
-      $AWK '{ if (match($0,/^[ \t]*@@\|\|([A-Za-z0-9._-]+)\^/)) { d = substr($0, RSTART+4); sub(/\^.*/,"",d); print tolower(d) } }' "$f" 2>/dev/null >> "$WL.mid.raw"
+      $AWK '{ if (match($0,/^[ \t]*@@\|\|([A-Za-z0-9._-]+)\^/)) { d = substr($0, RSTART+4); sub(/\^.*/,"",d); print tolower(d) } }' "$f" 2>/dev/null >> "$_mid.raw" || { echo '规则来源读取失败，未发布规则' >&2; build_unlock; return 1; }
     done < "$CONF"
     # 用户级文件在下面组装 $t.dom 时单独读取，不再重复写入 $t.all
     for f in "$DATA"/local/*.txt /sdcard/AdBlock/*.txt; do
       [ -f "$f" ] || continue
       # 用户本地文件里的 @@ 也生效（量小，直接抽）
-      $AWK '{ if (match($0,/^[ \t]*@@\|\|([A-Za-z0-9._-]+)\^/)) { d = substr($0, RSTART+4); sub(/\^.*/,"",d); print tolower(d) } }' "$f" 2>/dev/null >> "$WL.mid.raw"
+      $AWK '{ if (match($0,/^[ \t]*@@\|\|([A-Za-z0-9._-]+)\^/)) { d = substr($0, RSTART+4); sub(/\^.*/,"",d); print tolower(d) } }' "$f" 2>/dev/null >> "$_mid.raw"
     done
     # Adblock 语法的 @@||domain^ 例外：当作白名单，优先级高于拦截。
     # 以前是全量扫 $t.raw（把 17 万行重读一遍），现在拼源时已经就地抽好，这里只合并。
-    sort -u "$WL.mid.raw" > "$WL.mid" 2>/dev/null || : > "$WL.mid"
+    sort -u "$_mid.raw" > "$_mid" 2>/dev/null || : > "$_mid"
     # $t.all 里「源」的部分已经是 norm+sort 过的纯域名（见上面每源 $t.s.$id），
     # 只有用户级文件是原始 hosts 格式。以前对整体再 norm 一次 = 17 万条再扫一遍 tr+awk。
     # 现在只把用户级文件单独 norm 后合并。
@@ -689,7 +910,7 @@ build() {
       rm -f "$_keep"
       echo "去重后 $_total 条，超过上限 $CAP，已各源轮流保留" >&2
     fi
-    rm -f $t.srcs $t.s.* "$WL.mid.raw"
+    # Keep the source list and per-source files until successful publication.
     # 白名单三层：用户 wl + 规则源里 @@ 例外 + （10007 源启用时）10007 官方例外
     # ---- 白名单分两层 ----
     # 手动层 = 当前 wl.txt 里、不在模块默认白名单中的条目（用户自己加的，或老版本留下的）
@@ -718,11 +939,11 @@ build() {
     # 注意：10007 的 except 表**不在这里** —— 它只对 ling10007 源自己生效（见上面拼源处），
     # 否则会变成全局豁免，把其他源的广告域名一起放行。
     cat "$t.wl.def" > "$t.wl.raw" || { build_unlock; return 1; }
-    if [ -f "$WL.mid" ]; then sort -u "$WL.mid" >> "$t.wl.raw" || { build_unlock; return 1; }; fi
+    if [ -f "$_mid" ]; then sort -u "$_mid" >> "$t.wl.raw" || { build_unlock; return 1; }; fi
     sort -u "$t.wl.raw" > "$t.wl.default" || { build_unlock; return 1; }
     # 全量白名单（手动 + 默认），用于「列出哪些域名被放行」
     cat "$t.wl.manual" "$t.wl.default" > "$t.wl.raw" && sort -u "$t.wl.raw" > "$t.wl" || { build_unlock; return 1; }
-    rm -f "$WL.mid"
+    rm -f "$_mid"
 
     # 1) 先用【默认层】过滤：默认白名单里的域名不拦
     if [ -s $t.wl.default ]; then
@@ -799,7 +1020,7 @@ build() {
     # 只把 clean 模板写进生效文件（关闭状态本来就该是干净的），
     # hosts.full 保持上次的完整规则不动，build.rev 也不动（逻辑没变）
     if ! write_hosts "$DATA/hosts.clean"; then build_unlock; return 1; fi
-    rm -f $t.all $t.dom $t.wl $t.fin $t.hosts
+    build_work_cleanup || { echo '规则临时目录含未知残留，已保留' >&2; build_unlock; return 1; }
     flush_dns
     build_unlock
     return 0
@@ -811,6 +1032,9 @@ build() {
   # 这里比对「新规则 vs 现有 hosts.full」：新比旧少 30% 以上且差额超 1000 条就拒绝覆盖。
   _new_n=$(grep -c '^0\.0\.0\.0' $t.hosts 2>/dev/null); _new_n=${_new_n:-0}
   _old_n=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _old_n=${_old_n:-0}
+  if [ "$BUILD_REPLACE_LEGACY" = 1 ] && [ "$_new_n" -eq 0 ]; then
+    echo '拒绝用空规则替换旧完整副本' >&2; build_work_cleanup; build_unlock; return 1
+  fi
   if [ "$_old_n" -gt 1000 ] && [ "$_new_n" -lt "$_old_n" ]; then
     _diff=$((_old_n - _new_n))
     if [ "$_diff" -gt 1000 ] && [ $((_new_n * 10)) -lt $((_old_n * 7)) ]; then
@@ -821,7 +1045,6 @@ build() {
         echo "⚠ 新规则 $_new_n 条，比现有 $_old_n 条少 $_diff 条（超 30% 且 >1000）" >&2
         echo "  已拒绝覆盖，保留现有规则。确实要应用请在「规则来源」里确认源都正常后再点「重新生成」。" >&2
         echo "guard_blocked=1" >&2
-        rm -f $t.all $t.dom $t.wl $t.fin $t.hosts
         build_unlock
         return 1
       fi
@@ -829,18 +1052,45 @@ build() {
   fi
   # 在 build 锁内暂存新副本；写入生效 hosts 失败时旧副本始终不动。
   # 不能在释放锁后恢复旧快照，否则会覆盖其他重建刚生成的规则。
-  _full_stage=$DATA/hosts.full.build.$$
-  cp -f "$t.hosts" "$_full_stage" 2>/dev/null || { rm -f "$_full_stage"; build_unlock; return 1; }
+  _build_stage=$(umask 077; mktemp -d "$DATA/.build-publish.XXXXXXXX") || { build_unlock; return 1; }
+  if [ -L "$_build_stage" ] || [ ! -d "$_build_stage" ] || [ "$(stat -c '%u:%a' "$_build_stage" 2>/dev/null)" != 0:700 ]; then
+    echo '规则临时目录不可信，已保留现场' >&2; build_unlock; return 1
+  fi
+  _full_stage=$_build_stage/full
+  if ! cp "$t.hosts" "$_full_stage" || ! chmod 644 "$_full_stage" || ! (umask 077; set -C; printf '%s\n' "$BUILDREV" > "$_build_stage/rev") || ! build_targets_check || [ "$(build_target_state "$DATA/.srcs.prev")" != "$BUILD_SRC_STATE" ]; then
+    rm -f "$_full_stage" "$_build_stage/rev"; rmdir "$_build_stage" 2>/dev/null; build_unlock; return 1
+  fi
+  if [ "${ADB_UPGRADE_RULES:-0}" = 1 ]; then
+    for _upgrade_flag in disabled paused suspended; do
+      if [ -e "$DATA/$_upgrade_flag" ] || [ -L "$DATA/$_upgrade_flag" ]; then
+        echo '升级期间开关状态变化，未覆盖完整规则' >&2
+        rm -f "$_full_stage" "$_build_stage/rev"; rmdir "$_build_stage" 2>/dev/null; build_work_cleanup; build_unlock; return 1
+      fi
+    done
+  fi
   # 暂停状态下不覆盖实际生效的 hosts（保持干净版本），只更新 full 副本
   if [ -f "$DATA/paused" ]; then
-    if ! write_hosts "$DATA/hosts.clean"; then rm -f "$_full_stage"; build_unlock; return 1; fi
+    if ! write_hosts "$DATA/hosts.clean"; then rm -f "$_full_stage" "$_build_stage/rev"; rmdir "$_build_stage" 2>/dev/null; build_unlock; return 1; fi
   else
-    if ! write_hosts "$t.hosts"; then rm -f "$_full_stage"; build_unlock; return 1; fi
+    if ! write_hosts "$t.hosts"; then rm -f "$_full_stage" "$_build_stage/rev"; rmdir "$_build_stage" 2>/dev/null; build_unlock; return 1; fi
   fi
-  mv -f "$_full_stage" "$DATA/hosts.full" || { rm -f "$_full_stage"; build_unlock; return 1; }
-  # 记下这份规则是哪一版生成逻辑产出的。
-  echo "$BUILDREV" > "$DATA/build.rev"
-  rm -f $t.all $t.dom $t.wl $t.fin $t.hosts
+  if ! build_targets_check || [ "$(build_target_state "$DATA/.srcs.prev")" != "$BUILD_SRC_STATE" ] || ! mv -fT "$_full_stage" "$DATA/hosts.full"; then
+    echo '规则目标已改变或无法安全发布' >&2
+    rm -f "$_full_stage" "$_build_stage/rev"; rmdir "$_build_stage" 2>/dev/null; build_unlock; return 1
+  fi
+  # Full and revision are separate atomic renames, not one atomic transaction.
+  # Never claim success if the revision target changed or publication failed.
+  if [ "$(build_target_state "$DATA/build.rev")" != "$BUILD_REV_STATE" ] || ! mv -fT "$_build_stage/rev" "$DATA/build.rev"; then
+    echo '规则已发布但版本记录未发布，请人工核查' >&2
+    rm -f "$_build_stage/rev"; rmdir "$_build_stage" 2>/dev/null; build_unlock; return 1
+  fi
+  if [ -f "$t.srcs.prev" ]; then
+    if [ "$(build_target_state "$DATA/.srcs.prev")" != "$BUILD_SRC_STATE" ] || ! mv -fT "$t.srcs.prev" "$DATA/.srcs.prev"; then
+      echo '规则已发布但来源历史未更新，请人工核查' >&2; rmdir "$_build_stage" 2>/dev/null; build_unlock; return 1
+    fi
+  fi
+  rmdir "$_build_stage" 2>/dev/null || { build_unlock; return 1; }
+  build_work_cleanup || { echo '规则临时目录含未知残留，已保留' >&2; build_unlock; return 1; }
   flush_dns
   build_unlock
 }
@@ -948,13 +1198,21 @@ case "$1" in
     _mounted=0
     grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null && _mounted=1
     if [ ! -f "$DATA/disabled" ]; then
-      [ -s "$DATA/hosts.full" ] || build || { echo "resume-build-failed"; exit 1; }
+      if [ -L "$DATA/hosts.full" ] || { [ -e "$DATA/hosts.full" ] && { [ ! -f "$DATA/hosts.full" ] || [ ! -r "$DATA/hosts.full" ]; }; }; then
+        echo 'resume-rules-unknown: 完整规则副本不可确认' >&2; exit 1
+      fi
+      if [ ! -s "$DATA/hosts.full" ]; then
+        if [ "${ADB_AUTOMATIC_RESUME:-0}" = 1 ]; then
+          sh "$MODDIR/scripts/rebuild_gate.sh" claim >/dev/null 2>&1 || { echo 'resume-build-unconfirmed' >&2; exit 1; }
+        fi
+        build || { echo "resume-build-failed"; exit 1; }
+      fi
       write_hosts "$DATA/hosts.full" || { echo "resume-write-failed"; exit 1; }
       if [ "$_mounted" = 1 ]; then
         flush_dns
-        mount_now || { echo "resume-mount-failed"; exit 1; }
+        mount_now resume-full || { echo "resume-mount-failed"; exit 1; }
       else
-        _MOUNT_FORCE=1 mount_now || { echo "resume-mount-failed"; exit 1; }
+        _MOUNT_FORCE=1 mount_now resume-full || { echo "resume-mount-failed"; exit 1; }
       fi
     fi
     rm -f "$DATA/paused"
@@ -1112,6 +1370,11 @@ case "$1" in
     echo ok ;;
   auto)    [ "$2" = 1 ] && touch $DATA/auto_update || rm -f $DATA/auto_update ;;
   rebuild)
+    # Optional evidence of reaching this case, not of liveness or rebuild success.
+    if [ -n "${ADB_REBUILD_ACK_DIR:-}" ]; then
+      sh "$MODDIR/scripts/rebuild_ack.sh" entered "$ADB_REBUILD_ACK_DIR" "$$" ||
+        echo 'rebuild: entry acknowledgement unknown' >&2
+    fi
     build || { echo 'rebuild-failed'; exit 1; }
     # 规则刚重建：强制真正重挂，否则 ksu magic mount 的副本仍是旧规则。
     # 三种情况必须跳过挂载：
@@ -1162,9 +1425,15 @@ case "$1" in
     fi ;;
   source_set)
     case "$3" in 0|1) ;; *) echo '无效的开关状态' >&2; exit 1 ;; esac
-    if $AWK -F'|' -v OFS='|' -v id="$2" -v v="$3" '$1==id{$2=v;found=1} {print} END{if(!found)exit 1}' "$CONF" > "$CONF.new.$$" &&
-       [ -s "$CONF.new.$$" ] && chmod 600 "$CONF.new.$$" && mv -f "$CONF.new.$$" "$CONF"; then :
-    else rm -f "$CONF.new.$$"; echo '规则源设置失败' >&2; exit 1; fi ;;
+    case "$2" in ''|*[!a-zA-Z0-9_-]*) exit 1 ;; esac
+    _sc_tmp=$(umask 077; mktemp "$DATA/.source-set.XXXXXXXX") || exit 1
+    if $AWK -F'|' -v OFS='|' -v id="$2" -v v="$3" '
+       $1=="#ksu-source-choice" && $2==id {next}
+       $1==id {$2=v; found=1}
+       {print}
+       END {if(!found) exit 1; if(id !~ /^custom_/) print "#ksu-source-choice", id, v}' "$CONF" > "$_sc_tmp" &&
+       mv -fT "$_sc_tmp" "$CONF"; then :
+    else rm -f "$_sc_tmp"; echo '规则源设置失败' >&2; exit 1; fi ;;
   mount)
     if [ -f "$DATA/suspended" ] || [ -f "$DATA/disabled" ]; then
       echo 'fail: 当前处于暂停或禁用状态，未挂载'; exit 1
@@ -1176,6 +1445,26 @@ case "$1" in
       echo fail
       exit 1
     fi ;;
+  stage-hosts)
+    # Only prepare our on-disk hosts for a manager/boot reload. Never touch
+    # the live mount, restart Android, or loosen protection on unknown mounts.
+    for _flag in disabled paused suspended; do
+      if [ -e "$DATA/$_flag" ] || [ -L "$DATA/$_flag" ]; then
+        echo 'stage-blocked: 暂停、禁用或开关状态未知'; exit 1
+      fi
+    done
+    [ "$HOSTS" = "$MODDIR/system/etc/hosts" ] && [ -d "$MODDIR/system/etc" ] &&
+      [ ! -L "$MODDIR/system" ] && [ ! -L "$MODDIR/system/etc" ] &&
+      [ "$(readlink -f "$MODDIR/system/etc" 2>/dev/null)" = "$MODDIR/system/etc" ] || { echo 'stage-blocked: 模块目录不可确认'; exit 1; }
+    build_lock || exit 1
+    _full=$DATA/hosts.full
+    [ -f "$_full" ] && [ ! -L "$_full" ] && [ -r "$_full" ] &&
+      [ "$(head -n 1 "$_full" 2>/dev/null)" = '# ksu_adblock' ] &&
+      LC_ALL=C $AWK 'NR>1 && $1=="0.0.0.0" && NF==2 {n++} END{exit !n}' "$_full" 2>/dev/null || { echo 'stage-blocked: 没有可确认的完整规则副本'; exit 1; }
+    [ ! -L "$HOSTS" ] && { [ ! -e "$HOSTS" ] || [ -f "$HOSTS" ]; } || { echo 'stage-blocked: 模块目标不可确认'; exit 1; }
+    if ! cmp -s "$_full" "$HOSTS"; then write_hosts "$_full" || exit 1; fi
+    cmp -s "$_full" "$HOSTS" || exit 1
+    echo 'hosts-staged-for-reboot=1' ;;
   fetch)
     # 只下载一个源（品牌规则等场景用）：已下载过就直接重建生效，不碰其他规则
     _id=$2
@@ -1709,7 +1998,7 @@ case "$1" in
     elif [ -n "$BB" ] && $BB --list 2>/dev/null | grep -qx wget; then echo "下载工具：busybox wget"
     elif command -v wget >/dev/null 2>&1; then echo "下载工具：wget"
     else echo "⚠ 未找到 curl / wget，无法联网下载（可把规则文件放进 /sdcard/AdBlock/ 后点「重新生成」）"; fi
-    ok=0; tried=0; skipped=0; _fn=''
+    ok=0; tried=0; skipped=0; missing=0; _fn=''
     _today=$(date '+%F')
     : > "$DATA/update.miss"
     while IFS='|' read -r id en name url; do
@@ -1721,7 +2010,7 @@ case "$1" in
       # 只有用户明确选了「快速更新」才跳过今天已下载过的源；
       # 默认全量更新永远重新下载，由用户自己决定要不要更新
       _stamp=$DATA/lists/.$id.date
-      if [ "$QUICK" = 1 ] && [ -s "$LISTS/$id.txt" ] && [ "$(cat "$_stamp" 2>/dev/null)" = "$_today" ]; then
+      if [ "$QUICK" = 1 ] && [ -s "$LISTS/$id.txt" ] && [ ! -L "$LISTS/$id.txt" ] && [ "$(cat "$_stamp" 2>/dev/null)" = "$_today" ] && valid_list "$LISTS/$id.txt" "$id"; then
         skipped=$((skipped+1)); continue
       fi
       tried=$((tried+1)); echo "$name"; got=0
@@ -1734,8 +2023,14 @@ case "$1" in
         else echo 失败; fi
       done
       rm -f "$LISTS/$id.tmp"
-      if [ $got = 0 ]; then if [ -f "$LISTS/$id.txt" ]; then echo "  ✗ 下载失败，已保留旧规则"; else echo "  ✗ 下载失败"; _fn="$_fn「$name」"; fi; fi
-    done < "$CONF"
+      if [ $got = 0 ]; then
+        if [ -f "$LISTS/$id.txt" ] && [ ! -L "$LISTS/$id.txt" ] && valid_list "$LISTS/$id.txt" "$id"; then
+          echo "  ✗ 下载失败，沿用已验证的缓存"
+        else
+          echo "  ✗ 下载失败且无有效缓存"; _fn="$_fn「$name」"; missing=$((missing+1))
+        fi
+      fi
+    done < "$UPDATE_CFG_COPY"
     if [ "$skipped" -gt 0 ]; then
       echo ""
       echo "另有 $skipped 个源今天已下载过，快速更新已跳过它们。"
@@ -1752,6 +2047,10 @@ case "$1" in
       echo " 3) 把规则文件放进 /sdcard/AdBlock/（.txt），再点「重新生成」"
       echo " 4) 检查手机时间是否正确（当前 $(date '+%F %T')）"
       echo 'UPDATE_FAILED: 下载失败'; exit 1
+    fi
+    if [ "$missing" -gt 0 ]; then
+      echo "UPDATE_FAILED: 已启用的来源没有有效缓存${_fn}；保留上一份完整规则"
+      exit 1
     fi
     # 留存更新前的规则，全部下载失败时不覆盖旧备份。
     if [ -s "$HOSTS" ] && [ ! -f "$DATA/disabled" ]; then
@@ -1771,5 +2070,5 @@ case "$1" in
     date '+%F %T' > "$DATA/auto-last"
     [ "${ADB_AUTO_UPDATE:-0}" = 1 ] && date +%s > "$DATA/last_auto_ts"
     echo DONE ;;
-  *) echo "usage: adblock.sh urls|probe|brand|appwatch|status|home|enable|disable|auto|pause|resume|rollback|rebuild|mount|fetch|conflicts|status-desc|custom|custom_add|custom_del|wl_save|forceblock|forceblock-list|forceblock-clear|refresh|auto-time|sources|source_set|check|update|suspend|unsuspend|suspend-status|repair" ;;
+  *) echo "usage: adblock.sh urls|probe|brand|appwatch|status|home|enable|disable|auto|pause|resume|rollback|rebuild|mount|stage-hosts|fetch|conflicts|status-desc|custom|custom_add|custom_del|wl_save|forceblock|forceblock-list|forceblock-clear|refresh|auto-time|sources|source_set|check|update|suspend|unsuspend|suspend-status|repair" ;;
 esac

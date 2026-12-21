@@ -2,14 +2,29 @@ SKIPUNZIP=0
 # 安装日志：模块在 KSU 里"消失"多半是安装脚本某一步失败/超时，
 # 把关键步骤记下来，下次能直接定位而不是靠猜。
 DATA_DIR=${ADB_DATA:-/data/adb/ksu_adblock}
-_ILOG=$DATA_DIR/install.log
-mkdir -p "$DATA_DIR" 2>/dev/null
-: > "$_ILOG" 2>/dev/null
-ilog() { echo "[$(date '+%F %T')] $*" >> "$_ILOG" 2>/dev/null; }
-ilog "=== 开始安装 v3.9.141 测试版 ==="
+if [ -L "$DATA_DIR" ] || { [ -e "$DATA_DIR" ] && [ ! -d "$DATA_DIR" ]; }; then
+  ui_print '! 数据目录不可信，已停止安装，未修改该目录'
+  exit 1
+fi
+mkdir -p "$DATA_DIR" 2>/dev/null || { ui_print '! 无法访问数据目录'; exit 1; }
+_dmeta=$(stat -c '%u:%a' "$DATA_DIR" 2>/dev/null) || _dmeta=
+case "$_dmeta" in 0:[0-7][0145][0145]) : ;; *) ui_print '! 数据目录所有者或权限不可信，已停止安装'; exit 1 ;; esac
+# 原有 install.log 可能是用户文件或链接，保留不动。只追加可识别的私有新日志。
+_ILOG=$DATA_DIR/install.log.v2; _ILOG_OK=0
+if [ ! -e "$_ILOG" ] && [ ! -L "$_ILOG" ]; then
+  (umask 077; set -C; printf '%s\n' '# netclean-install-log-v2' > "$_ILOG") 2>/dev/null || :
+fi
+if [ ! -L "$_ILOG" ] && [ -f "$_ILOG" ] && [ -r "$_ILOG" ] &&
+   [ "$(stat -c '%u:%a:%h' "$_ILOG" 2>/dev/null)" = 0:600:1 ] &&
+   [ "$(head -n 1 "$_ILOG" 2>/dev/null)" = '# netclean-install-log-v2' ]; then
+  _ilog_size=$(stat -c %s "$_ILOG" 2>/dev/null) || _ilog_size=
+  case "$_ilog_size" in ''|*[!0-9]*|???????*) : ;; *) [ "$_ilog_size" -le 1048576 ] && _ILOG_OK=1 ;; esac
+fi
+ilog() { [ "$_ILOG_OK" = 1 ] && echo "[$(date '+%F %T')] $*" >> "$_ILOG" 2>/dev/null || :; }
+ilog "=== 开始安装 v3.9.152 测试版 ==="
 ilog "MODPATH=$MODPATH KSU=$KSU APATCH=$APATCH MAGISK=$MAGISK_VER"
 ui_print "========================================"
-ui_print " 净网 · 去广告  v3.9.141 测试版"
+ui_print " 净网 · 去广告  v3.9.152 测试版"
 ui_print " 一站式：域名拦截 + 开屏跳过 + 缓存锁定"
 ui_print "        + 系统监控屏蔽 + 组件上传拦截"
 ui_print ""
@@ -23,6 +38,64 @@ if [ "$APATCH" = true ]; then ui_print "- 管理器：APatch / FolkPatch"
 elif [ "$KSU" = true ]; then ui_print "- 管理器：KernelSU"
 elif [ -n "$MAGISK_VER" ]; then ui_print "- 管理器：Magisk $MAGISK_VER"
 else ui_print "- 管理器：未识别（按通用模块方式安装）"; fi
+queue_rebuild_pending() {
+  _qp=$DATA_DIR/rebuild.pending; _qv=$1
+  case "$_qv" in missing) : ;; ''|*[!0-9]*|???????????*) return 1 ;; esac
+  [ ! -L "$_qp" ] || return 1
+  if [ -e "$_qp" ]; then
+    [ -f "$_qp" ] && [ -r "$_qp" ] || return 1
+    _qs=$(stat -c %s "$_qp" 2>/dev/null) || return 1
+    case "$_qs" in ''|*[!0-9]*|???*) return 1 ;; esac
+    [ "$_qs" -le 64 ] || return 1
+    # An existing valid request can trigger the current generation; never
+    # truncate, rewrite or delete it just to change its textual reason.
+    awk 'NR==1 && ($0=="missing" || $0 ~ /^[0-9]+$/) && length($0)<=10 {next} {bad=1} END{if(NR!=1 || bad)exit 1}' "$_qp" 2>/dev/null
+    return $?
+  fi
+  (umask 077; set -C; printf '%s\n' "$_qv" > "$_qp") 2>/dev/null
+}
+inspect_existing_full_rules() {
+  _if=$DATA_DIR/hosts.full
+  [ ! -L "$_if" ] || return 1
+  if [ ! -e "$_if" ]; then
+    [ -d "$DATA_DIR" ] && [ -r "$DATA_DIR" ] && [ -x "$DATA_DIR" ] || return 1
+    echo 0; return 0
+  fi
+  [ -f "$_if" ] && [ -r "$_if" ] || return 1
+  _ic=$(grep -c '^0\.0\.0\.0' "$_if" 2>/dev/null); _ir=$?
+  [ "$_ir" -le 1 ] || return 1
+  case "$_ic" in ''|*[!0-9]*|?????????*) return 1 ;; esac
+  echo "$_ic"
+}
+install_copy_full_rules() {
+  _isrc=$DATA_DIR/hosts.full; _idir=$MODPATH/system/etc; _itarget=$_idir/hosts
+  for _iflag in disabled paused suspended; do
+    [ ! -e "$DATA_DIR/$_iflag" ] && [ ! -L "$DATA_DIR/$_iflag" ] || return 1
+  done
+  [ -f "$_isrc" ] && [ ! -L "$_isrc" ] && [ -r "$_isrc" ] &&
+    [ -d "$_idir" ] && [ ! -L "$_idir" ] && [ ! -L "$_itarget" ] || return 1
+  if [ -e "$_itarget" ] && [ ! -f "$_itarget" ]; then return 1; fi
+  _itmp=$(umask 077; mktemp "$_idir/.hosts-install.XXXXXXXX") || return 1
+  if cp "$_isrc" "$_itmp" && cmp -s "$_isrc" "$_itmp" && chmod 644 "$_itmp" &&
+     [ ! -L "$_itarget" ] && { [ ! -e "$_itarget" ] || [ -f "$_itarget" ]; } &&
+     mv -fT "$_itmp" "$_itarget"; then return 0; fi
+  rm -f "$_itmp"
+  return 1
+}
+install_rules_state() {
+  # The module manager may mount the packaged hosts before service.sh runs.
+  # Don't put blocking rules in that file when the user's switch is off.
+  for _iflag in disabled paused suspended; do
+    if [ -L "$DATA_DIR/$_iflag" ] || [ -e "$DATA_DIR/$_iflag" ]; then
+      echo inactive; return
+    fi
+  done
+  _icount=$(inspect_existing_full_rules) || { echo unknown; return; }
+  if [ "$1" = 1 ]; then echo "upgrade $_icount"
+  elif [ -f "$DATA_DIR/hosts.full" ]; then echo "preserve $_icount"
+  else echo fresh
+  fi
+}
 mkdir -p "$DATA_DIR/lists" "$DATA_DIR/local"
 touch "$DATA_DIR/excluded_apps.txt"
 # 只在配置不存在时初始化；缓存规则是否存在不能代表用户有没有配置。
@@ -38,7 +111,7 @@ if [ ! -e "$DATA_DIR/sources.conf" ] && [ -f "$MODPATH/rules/sources.default" ];
   done
   if [ "$_attempt" -lt 30 ]; then
     if [ ! -e "$DATA_DIR/sources.conf" ]; then
-      cp "$MODPATH/rules/sources.default" "$DATA_DIR/sources.install.$$" 2>/dev/null && \
+      { printf '#ksu-sources-schema=1\n'; cat "$MODPATH/rules/sources.default"; } > "$DATA_DIR/sources.install.$$" 2>/dev/null && \
         chmod 600 "$DATA_DIR/sources.install.$$" && mv -f "$DATA_DIR/sources.install.$$" "$DATA_DIR/sources.conf"
       rm -f "$DATA_DIR/sources.install.$$"
     fi
@@ -63,6 +136,10 @@ if [ ! -f "$DATA_DIR/force_block.txt" ] && [ -f "$MODPATH/rules/force_block.defa
   { grep -vE '^[[:space:]]*#|^[[:space:]]*$' "$MODPATH/rules/force_block.default" 2>/dev/null > "$DATA_DIR/force_block.txt"; } || true
 fi
 # 已存在的空文件也是用户配置；符号链接（含失效链接）同样不能覆盖。
+if [ -f "$DATA_DIR/firewall.managed.state" ]; then
+  ADB_DATA="$DATA_DIR" sh "$MODPATH/scripts/firewall_managed.sh" reset-removed >/dev/null 2>&1 ||
+    ui_print '! 新版防火墙状态未确认，未自动覆盖'
+fi
 if [ ! -e "$DATA_DIR/firewall.conf" ] && [ ! -L "$DATA_DIR/firewall.conf" ] && [ -f "$MODPATH/rules/firewall.default.conf" ]; then
   # 在同一目录准备完整内容，再以不覆盖已有路径的硬链接发布。
   # 其他操作在检查后创建配置时，ln 会失败，不会覆盖对方的数据。
@@ -106,51 +183,89 @@ for _f in "$DATA_DIR"/lists/*.txt "$DATA_DIR"/local/*.txt; do
   [ -s "$_f" ] && { _has_rules=1; break; }
 done
 
-if [ "$_has_rules" = "1" ]; then
+_rules_state=$(install_rules_state "$_has_rules")
+case "$_rules_state" in
+inactive)
+  ui_print '- 暂停、关停或标记状态未知：保留规则副本，不把拦截规则写入待挂载文件'
+  ;;
+unknown)
+  ui_print '! 旧规则副本不可确认，已保留；未自动生成或复制，请人工核查'
+  ilog '旧规则副本状态未知；未修改或复制'
+  ;;
+'preserve '*)
+  _cnt=${_rules_state#preserve }
+  if [ -s "$DATA_DIR/hosts.full" ] && install_copy_full_rules; then
+    ui_print "- 已带入现有规则 ${_cnt} 条；源缓存缺失，不自动用基础规则覆盖"
+  else
+    ui_print '- 已保留原规则文件；没有可安全带入的规则，未自动重建'
+  fi
+  ;;
+'upgrade '*)
   ui_print "- 检测到已有规则，保留现有配置（不用重新下载）"
   ui_print "  · 已下载源：$(ls "$DATA_DIR"/lists/*.txt 2>/dev/null | wc -l | tr -d ' ') 个"
-  _cnt=$(grep -c '^0\.0\.0\.0' "$DATA_DIR/hosts.full" 2>/dev/null)
-  _cnt=${_cnt:-0}
+  _cnt=${_rules_state#upgrade }
   [ "$_cnt" -gt 0 ] && ui_print "  · 现有规则约 ${_cnt} 条"
   # 老版本（含原版 v2.5）可能没有 hosts.full：只有模板会被一直挂着（0 条规则），
   # 用已下载的源离线重建一份（不联网，几秒），酷安用户实测踩过这个坑
   if [ "$_cnt" -lt 10 ]; then
     # 同上：不在安装期重建，排后台。首装时源很少（几乎没下载），后台几秒就完
-    echo "missing" > "$DATA_DIR/rebuild.pending" 2>/dev/null
-    ui_print "- 规则副本缺失，已排入后台任务（重启后自动生成）"
+    if queue_rebuild_pending missing; then
+      ui_print "- 规则副本缺失，已保留后台重建请求（重启后尝试生成）"
+    else
+      ui_print "! 旧待处理标记状态未知，已保留；请手动检查并重建规则"
+    fi
   fi
   # 规则的「生成逻辑」升级了（脚本里记着 BUILDREV）：旧版生成的规则副本不会自己变
   # （v3.9.83：强制拦截域名会被旧的白名单逻辑放行），不重建的话要等下次更新规则才换。
   # 和上一步一样只用已下载的源离线重建，不联网；规则多的话要几十秒
   _brev=$(grep -m1 '^BUILDREV=' "$MODPATH/scripts/adblock.sh" 2>/dev/null | cut -d= -f2)
+  _install_built=0
   if [ "$_cnt" -ge 10 ] && [ -n "$_brev" ] && [ "$(cat "$DATA_DIR/build.rev" 2>/dev/null)" != "$_brev" ]; then
-    # 规则生成逻辑变了（BUILDREV 提升）。这里**不在安装期重建**：
-    # 17 万条要跑 20 个 sort/awk 全量遍历，手机上 20~60 秒，安装界面看着像卡死，
-    # 用户还以为刷写失败（多次反馈「刷模块很慢」）。
-    # 改为写一个待重建标记，开机时由 service.sh 在后台跑，安装几秒就结束。
-    echo "$_brev" > "$DATA_DIR/rebuild.pending" 2>/dev/null
-    ui_print "- 规则生成逻辑有更新，已排入后台任务（重启后尝试生成）"
+    # If the manager mounts our file before service.sh, an install-time build
+    # avoids binding a previous generation. Offline sources and the coverage
+    # guard are used; user settings and the current mount are not replaced.
+    _previous_rev=
+    if [ -f "$DATA_DIR/build.rev" ] && [ ! -L "$DATA_DIR/build.rev" ]; then
+      _previous_rev=$(awk 'NR==1 && $0~/^[0-9]+$/ && length($0)<=10 {print;next} {exit 1} END {if(NR!=1)exit 1}' "$DATA_DIR/build.rev" 2>/dev/null) || _previous_rev=
+    fi
+    if [ -n "$_previous_rev" ] && awk -v a="$_previous_rev" -v b="$_brev" 'BEGIN{exit !(a+0>b+0)}'; then
+      ui_print '! 已有规则来自较新版本，保留，不自动降级'
+    elif [ "$_wl_init_ok" = 1 ]; then
+      ui_print '- 保留原规则源开关，离线生成新版规则；缺少可用缓存时保留旧规则'
+      if ADB_DATA="$DATA_DIR" ADB_HOSTS="$MODPATH/system/etc/hosts" ADB_NO_MOUNT=1 ADB_UPGRADE_RULES=1 \
+        sh "$MODPATH/scripts/adblock.sh" rebuild >/dev/null 2>&1 &&
+        [ "$(cat "$DATA_DIR/build.rev" 2>/dev/null)" = "$_brev" ] &&
+        cmp -s "$DATA_DIR/hosts.full" "$MODPATH/system/etc/hosts"; then
+        _install_built=1
+        ui_print '- 新规则已写入模块，当前挂载未改动，重启后自检'
+      else
+        ui_print '! 新规则未通过校验或未完整写入；不把基础规则当作升级结果'
+      fi
+    else
+      ui_print '! 初始化未确认，未自动覆盖旧规则'
+    fi
   else
     ui_print "- 规则生成逻辑未变，无需重建"
   fi
-  # 老版 hosts.full 首行没有本模块标记：补上，自检才不会误报「被其他模块接管」
+  # 不原地改写旧完整副本：它可能仍被挂载或被其他文件共享 inode。
   if [ "$_cnt" -ge 10 ] && [ "$(head -n1 "$DATA_DIR/hosts.full" 2>/dev/null)" != "# ksu_adblock" ]; then
-    printf '# ksu_adblock\n' > "$DATA_DIR/hosts.full.mk"
-    cat "$DATA_DIR/hosts.full" >> "$DATA_DIR/hosts.full.mk"
-    cat "$DATA_DIR/hosts.full.mk" > "$DATA_DIR/hosts.full" && rm -f "$DATA_DIR/hosts.full.mk"
+    ui_print "! 旧规则副本没有模块标记，已保留原文件；重建后再核查"
   fi
   # 把完整规则副本带进模块：重启后 KSU 挂的 就是完整规则
-  if [ "$_cnt" -ge 10 ] && [ -s "$DATA_DIR/hosts.full" ]; then
-    cp -f "$DATA_DIR/hosts.full" "$MODPATH/system/etc/hosts"
-    chmod 644 "$MODPATH/system/etc/hosts" 2>/dev/null
-    if [ -f "$DATA_DIR/rebuild.pending" ]; then
-      ui_print "- 已带入现有规则 ${_cnt} 条（重启后尝试用新逻辑重生成）"
+  if [ "$_install_built" != 1 ] && [ "$_cnt" -ge 10 ] && [ -s "$DATA_DIR/hosts.full" ]; then
+    if install_copy_full_rules; then
+      if [ -f "$DATA_DIR/rebuild.pending" ]; then
+        ui_print "- 已带入现有规则 ${_cnt} 条（重启后尝试用新逻辑重生成）"
+      else
+        ui_print "- 已带入现有规则 ${_cnt} 条；重启后请核查挂载状态"
+      fi
     else
-      ui_print "- 已带入现有规则 ${_cnt} 条；重启后请核查挂载状态"
+      ui_print "! 无法安全复制旧规则，原副本已保留；请在重启后核查"
     fi
   fi
   ui_print "- 升级后如规则未变，无需重新下载"
-else
+  ;;
+fresh)
   ui_print "- 首次安装：生成内置基础规则（离线可用，约 190 条，只需几秒）…"
   # 首装规则少（只有内置 259 条），同步跑完很快，不必延到后台。
   # 真正慢的是「老用户 17 万条 + BUILDREV 变更」那种，已改为开机后台（见上面分支）。
@@ -164,7 +279,9 @@ else
   ui_print "- 说明：内置只有基础规则，不含广告大表。"
   ui_print "  请打开 WebUI 点「下载最新规则」联网下载完整规则"
   ui_print "  （约 20 个源，视网络 1~3 分钟，界面会显示进度，请勿退出）"
-fi
+  ;;
+*) ui_print '! 规则状态不可确认，未自动生成' ;;
+esac
 if [ "$KSU" = true ] && [ "$APATCH" != true ]; then
   ui_print "- 提示：KernelSU 未启用「元模块」时不自动挂载模块文件；"
   ui_print "  本模块会尝试挂载 hosts；归属不明的现有挂载可能阻止生效"

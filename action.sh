@@ -15,5 +15,12 @@ if [ ! -f "$MODDIR/scripts/adblock.sh" ]; then
 fi
 echo "净网 · 去广告：开始更新规则（会下载全部已开启的源，约 1~3 分钟）"
 sh "$MODDIR/scripts/adblock.sh" update
+rc=$?
 echo "----------------------------------------"
-echo "当前生效：$(grep -c '^0\.0\.0\.0' /system/etc/hosts 2>/dev/null) 条"
+if [ "$rc" -ne 0 ]; then
+  echo "更新未完成；规则源可能已部分更新，实际生效状态请在 WebUI 自检。"
+else
+  echo "更新命令已完成；系统实际拦截效果请在 WebUI 自检。"
+fi
+echo "本进程可见：$(grep -c '^0\.0\.0\.0' /system/etc/hosts 2>/dev/null) 条"
+exit "$rc"

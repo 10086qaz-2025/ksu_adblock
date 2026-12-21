@@ -12,8 +12,11 @@ RULES=$MODDIR/rules/splash.rules
 USERR=$DATA/splash_user.rules
 SKIPF=$DATA/splash_skip.txt
 LOCKED=$DATA/splash_locked.list
-mkdir -p "$DATA"
-touch "$USERR" "$SKIPF" "$LOCKED"
+[ ! -L "$DATA" ] && mkdir -p "$DATA" || exit 1
+for _state_file in "$USERR" "$SKIPF" "$LOCKED"; do
+  [ ! -L "$_state_file" ] && { [ ! -e "$_state_file" ] || [ -f "$_state_file" ]; } || exit 1
+  if [ ! -e "$_state_file" ]; then (umask 077; set -C; : > "$_state_file") 2>/dev/null || exit 1; fi
+done
 
 BB=
 for p in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/*/bin/busybox; do
@@ -37,14 +40,18 @@ lsat_multi() { # <路径清单文件>
 
 capable() {
   # 探针放在真实锁定目标所在的同一类文件系统（/data），避免在 tmpfs 上误判为"不可用"
-  _probe=$DATA/.chattr_probe
-  : > "$_probe" 2>/dev/null || return 1
+  # 每次只使用自己创建的私有目录，不截断或删除历史同名文件。
+  _probe_dir=$(umask 077; mktemp -d "$DATA/.chattr-probe.XXXXXXXXXX") || return 1
+  _probe=$_probe_dir/probe
+  (umask 077; set -C; : > "$_probe") 2>/dev/null || { rmdir "$_probe_dir" 2>/dev/null; return 1; }
   if chat +i "$_probe" 2>/dev/null; then
-    chat -i "$_probe" 2>/dev/null
-    rm -f "$_probe"
+    # 无法解除时保留探针，不删除不明状态的文件。
+    chat -i "$_probe" 2>/dev/null || return 1
+    rm -f "$_probe" && rmdir "$_probe_dir" || return 1
     return 0
   fi
   rm -f "$_probe"
+  rmdir "$_probe_dir" 2>/dev/null
   return 1
 }
 

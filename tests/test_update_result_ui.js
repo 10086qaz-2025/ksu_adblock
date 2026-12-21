@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../webroot/index.html'),'utf8');
-const start=html.indexOf('function updateResultMessage('),end=html.indexOf('// 本页面内存专用：',start);
+const start=html.indexOf('function updateResultMessage('),end=html.indexOf('\n}',start)+2;
 assert(start>=0&&end>start);
 const c=vm.createContext({});vm.runInContext(html.slice(start,end),c);
 const result=(code,text)=>Array.from(c.updateResultMessage(code,text));

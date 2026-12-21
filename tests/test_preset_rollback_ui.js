@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const html=fs.readFileSync(path.join(__dirname,'../webroot/index.html'),'utf8');
-const update=html.slice(html.indexOf('function updateResultMessage('),html.indexOf('// 本页面内存专用：'))+'\n'+
+const updateStart=html.indexOf('function updateResultMessage(');
+const update=html.slice(updateStart,html.indexOf('\n}',updateStart)+2)+'\n'+
   html.slice(html.indexOf('async function runUpdate('),html.indexOf('// 预设只管理'));
 const preset=html.slice(html.indexOf('const PRESET_SOURCES='),html.indexOf('async function applyBrand('));
 const roll=html.slice(html.indexOf("$('#bRoll').onclick="),html.indexOf("$('#pLite').onclick="));

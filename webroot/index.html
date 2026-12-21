@@ -67,10 +67,10 @@ html[data-skin="aurora"]{--tab-bg:linear-gradient(140deg,rgba(40,44,62,.92),rgba
   --m3-on-primary-container:#16171A; --m3-tonal:#ECEEF2; --m3-on-tonal:#1B1C20;
   --m3-green:#0A8F5B; --m3-error-container:#F9DEDC; --m3-on-error-container:#410E0B;
   --m3-warn-container:#FFF3DF; --m3-on-warn-container:#4A2F00;
-  --m3-card-border:rgba(255,255,255,.82);
-  --m3-card-shadow:0 1px 1px rgba(23,27,34,.02),0 6px 16px -8px rgba(23,27,34,.10),0 18px 44px -20px rgba(23,27,34,.14);
+  --m3-card-border:rgba(30,30,30,.09);
+  --m3-card-shadow:0 8px 24px -18px rgba(0,0,0,.24);
   --card-bg:linear-gradient(145deg,rgba(255,255,255,.88),rgba(247,248,250,.72)); --card-bd:var(--m3-card-border);
-  --card-sh:var(--m3-card-shadow),inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(90,96,108,.08);
+  --card-sh:var(--m3-card-shadow),inset 0 1px 0 rgba(255,255,255,.55);
 }
 @media(prefers-color-scheme:dark){
 :root,html[data-skin="neutral"]{
@@ -87,10 +87,10 @@ html[data-skin="aurora"]{--tab-bg:linear-gradient(140deg,rgba(40,44,62,.92),rgba
   --m3-on-primary-container:#F5F6F8; --m3-tonal:#282A31; --m3-on-tonal:#F5F6F8;
   --m3-green:#9ED5AF; --m3-error-container:#8C1D18; --m3-on-error-container:#F9DEDC;
   --m3-warn-container:#3E2E14; --m3-on-warn-container:#F3C27A;
-  --m3-card-border:rgba(255,255,255,.13);
-  --m3-card-shadow:0 1px 1px rgba(0,0,0,.35),0 8px 20px -8px rgba(0,0,0,.55),0 22px 50px -22px rgba(0,0,0,.65);
+  --m3-card-border:rgba(255,255,255,.10);
+  --m3-card-shadow:0 8px 24px -18px rgba(0,0,0,.65);
   --card-bg:linear-gradient(145deg,rgba(55,57,64,.82),rgba(28,29,34,.88)); --card-bd:var(--m3-card-border);
-  --card-sh:var(--m3-card-shadow),inset 0 1px 0 rgba(255,255,255,.16),inset 0 -1px 0 rgba(255,255,255,.025);
+  --card-sh:var(--m3-card-shadow),inset 0 1px 0 rgba(255,255,255,.05);
 }
 }
 /* ---------- aurora（原配色，保留不动）· 深色 ---------- */
@@ -140,8 +140,13 @@ html[data-skin="aurora"]{
 }
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+.apps-snapshot{border-left:4px solid var(--warn)}
+.apps-snapshot[data-state="preview"]{border-left-color:var(--ok)}
+.apps-snapshot-title{font-size:var(--fs-md);font-weight:700;color:var(--warn);margin-bottom:6px}
+.apps-snapshot[data-state="preview"] .apps-snapshot-title{color:var(--ok)}
+.apps-snapshot .mut{line-height:1.55}
 html{background:var(--bg1)}
-body{margin:0;min-height:100vh;color:var(--tx);font:var(--fs-lg)/1.45 system-ui,-apple-system,"PingFang SC","Noto Sans SC",sans-serif;
+body{position:relative;isolation:isolate;margin:0;min-height:100vh;color:var(--tx);font:var(--fs-lg)/1.45 system-ui,-apple-system,"PingFang SC","Noto Sans SC",sans-serif;
 padding:calc(16px + env(safe-area-inset-top)) 14px calc(48px + env(safe-area-inset-bottom));-webkit-text-size-adjust:100%}
 /* 背景放在独立的固定图层上（不用 background-attachment:fixed，滚动时不重绘） */
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;transform:translateZ(0);
@@ -149,15 +154,15 @@ background:var(--bg1);opacity:1}
 /* 静态柔光，无实时模糊；默认和显式中性主题一致。 */
 html:is(:not([data-skin]),[data-skin="neutral"]) body::before{
 background:
+  radial-gradient(ellipse 80% 38% at 100% 3%,transparent 68%,rgba(80,80,80,.08) 68.3%,transparent 68.8%),
+  radial-gradient(ellipse 95% 42% at -4% 90%,transparent 69%,rgba(80,80,80,.06) 69.3%,transparent 69.8%),
   radial-gradient(86% 50% at 14% 0%,rgba(255,255,255,.95),transparent 70%),
-  radial-gradient(70% 48% at 96% 18%,rgba(201,205,212,.55),transparent 70%),
-  radial-gradient(90% 55% at 10% 92%,rgba(255,255,255,.65),transparent 70%),
   linear-gradient(160deg,var(--bg1) 0%,var(--bg2) 50%,var(--bg3) 100%);opacity:1}
 @media(prefers-color-scheme:dark){html:is(:not([data-skin]),[data-skin="neutral"]) body::before{
 background:
-  radial-gradient(88% 50% at 12% 0%,rgba(190,192,198,.20),transparent 70%),
-  radial-gradient(72% 48% at 96% 22%,rgba(148,150,158,.14),transparent 70%),
-  radial-gradient(96% 55% at 10% 95%,rgba(138,140,148,.11),transparent 70%),
+  radial-gradient(ellipse 80% 38% at 100% 3%,transparent 68%,rgba(255,255,255,.09) 68.3%,transparent 68.8%),
+  radial-gradient(ellipse 95% 42% at -4% 90%,transparent 69%,rgba(255,255,255,.06) 69.3%,transparent 69.8%),
+  radial-gradient(88% 50% at 12% 0%,rgba(190,190,190,.20),transparent 70%),
   linear-gradient(160deg,var(--bg1) 0%,var(--bg2) 48%,var(--bg3) 100%);opacity:1}}
 html[data-skin="aurora"] body::before{
 background:radial-gradient(55vmax 55vmax at 8% -8%,var(--b1),transparent 62%),radial-gradient(50vmax 50vmax at 105% 22%,var(--b2),transparent 60%),
@@ -239,7 +244,8 @@ background:linear-gradient(180deg,#fff,#e6edfb);box-shadow:0 3px 8px rgba(0,0,0,
 .sw.apksw{width:auto;display:inline-flex;align-items:center;gap:8px;padding-left:58px}
 .sw.apksw i{left:0;right:auto;width:52px}
 .sw.apksw .apksw-lbl{font-size:var(--fs-sm);color:var(--mut);white-space:nowrap;position:relative}
-pre{margin:10px 0 0;white-space:pre-wrap;font:var(--fs-sm)/1.4 ui-monospace,monospace;color:var(--mut);max-height:180px;overflow:auto;-webkit-overflow-scrolling:touch}
+pre{margin:10px 0 0;min-width:0;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font:var(--fs-sm)/1.4 ui-monospace,monospace;color:var(--mut);max-height:180px;overflow:auto;-webkit-overflow-scrolling:touch}
+#reportPath{min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:break-word}
 .warn{color:var(--bad);font-size:var(--fs-md);margin-top:8px;display:none}
 .apps{margin-top:6px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 /* 只有真正有列表时才限高；只有一行"加载中"时不要撑出 300px 空白（用户反馈应用页长空白） */
@@ -397,29 +403,39 @@ button.go.wide{width:100%;margin-top:10px;padding:11px 16px;border-radius:var(--
 html:is(:not([data-skin]),[data-skin="neutral"]) .btns button:not(.sec),
 html:is(:not([data-skin]),[data-skin="neutral"]) #bImp{
   background:var(--ac);border-color:var(--ac);color:var(--on-ac);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 2px 7px rgba(0,0,0,.16)
+  box-shadow:none
 }
 html:is(:not([data-skin]),[data-skin="neutral"]) button.sec{
-  background:linear-gradient(155deg,rgba(255,255,255,.92),rgba(226,228,233,.75));border-color:rgba(90,96,108,.20);box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 2px 6px rgba(0,0,0,.08)
+  background:rgba(255,255,255,.38);border-color:rgba(30,30,30,.14);box-shadow:none
 }
 html:is(:not([data-skin]),[data-skin="neutral"]) button.sec.on{
-  background:var(--ac);border-color:var(--ac);color:var(--on-ac)
+  background:var(--ac);border-color:var(--ac);color:var(--on-ac);box-shadow:none
 }
 html:is(:not([data-skin]),[data-skin="neutral"]){
-  --tab-bg:linear-gradient(140deg,rgba(255,255,255,.94),rgba(232,233,237,.92));
-  --tab-bd:rgba(0,0,0,.14);
-  --tab-ind:linear-gradient(180deg,#E8E8EB,#DEDEE2);
-  --tab-ind-bd:rgba(0,0,0,.12);
+  --tab-bg:linear-gradient(140deg,rgba(255,255,255,.96),rgba(241,241,241,.96));
+  --tab-bd:rgba(0,0,0,.10);
+  --tab-ind:rgba(30,30,30,.08);
+  --tab-ind-bd:rgba(0,0,0,.04);
 }
+/* 用半透明表面和细线表现层次，不对底层内容做实时模糊。 */
+html:is(:not([data-skin]),[data-skin="neutral"]) #tabbar{box-shadow:0 8px 24px -14px var(--shadow),inset 0 1px 0 rgba(255,255,255,.35)}
+html:is(:not([data-skin]),[data-skin="neutral"]) #tabbar .ind{box-shadow:none}
+html:is(:not([data-skin]),[data-skin="neutral"]) .seg{background:var(--glass);border-color:var(--edge)}
+html:is(:not([data-skin]),[data-skin="neutral"]) .seg button.on{background:var(--ac);color:var(--on-ac);box-shadow:none}
+html:is(:not([data-skin]),[data-skin="neutral"]) :is(textarea,input[type=text]){box-shadow:none}
+html:is(:not([data-skin]),[data-skin="neutral"]) .sw i{background:rgba(120,120,120,.28);box-shadow:none}
+html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:checked+i{background:var(--ac)}
+html:is(:not([data-skin]),[data-skin="neutral"]) .sw i::before{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.22)}
 @media(prefers-color-scheme:dark){
   html:is(:not([data-skin]),[data-skin="neutral"]){
-    --tab-bg:linear-gradient(140deg,rgba(56,56,61,.95),rgba(27,27,31,.96));
-    --tab-bd:rgba(255,255,255,.16);
-    --tab-ind:linear-gradient(180deg,#414147,#35353B);
-    --tab-ind-bd:rgba(255,255,255,.16);
+    --tab-bg:linear-gradient(140deg,rgba(46,46,46,.96),rgba(26,26,26,.97));
+    --tab-bd:rgba(255,255,255,.12);
+    --tab-ind:rgba(255,255,255,.12);
+    --tab-ind-bd:rgba(255,255,255,.07);
   }
   html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:checked+i::before{background:#202124}
-  html:is(:not([data-skin]),[data-skin="neutral"]) button.sec:not(.on){background:linear-gradient(155deg,rgba(89,90,97,.70),rgba(47,48,54,.90));border-color:rgba(255,255,255,.16);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 2px 6px rgba(0,0,0,.24)}
+  html:is(:not([data-skin]),[data-skin="neutral"]) button.sec:not(.on){background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14);box-shadow:none}
+  html:is(:not([data-skin]),[data-skin="neutral"]) #tabbar{box-shadow:0 8px 24px -14px var(--shadow),inset 0 1px 0 rgba(255,255,255,.06)}
 }
 html:is(:not([data-skin]),[data-skin="neutral"]) #busybar::before{border-top-color:#F4F5F7}
 html:is(:not([data-skin]),[data-skin="neutral"]) :is(button,summary,input,textarea):focus-visible{
@@ -441,7 +457,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 .ruleitem .sw{width:44px;height:26px}
 .ruleitem .sw i::before{width:20px;height:20px}
 .ruleitem .sw input:checked+i::before{transform:translateX(18px)}
-</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.141 测试版
+</style></head><body><div class="brand">🛡️ 净网 · 去广告 · v3.9.152 测试版
   <span class="dd" id="skinDd" style="float:right">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题">主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -460,10 +476,11 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
   <div class="row"><span>启用拦截</span><label class="sw"><input type="checkbox" id="tEn" disabled><i></i></label></div>
   <div class="row"><span>每日自动更新</span><label class="sw"><input type="checkbox" id="tAuto" disabled><i></i></label></div>
   <div class="mut" id="upd" style="margin-top:6px">上次更新：–</div>
-<div class="mut" style="margin:8px 0 4px;line-height:1.6"><b>第一次用：</b>点「下载最新规则」，等日志出现 DONE，再点「一键自检」确认生效。</div>
+<div class="mut" style="margin:8px 0 4px;line-height:1.6">点「更新并尝试生效」即可下载、生成并尝试挂载；完成后仍需查看状态，挂载归属未知时不会强制覆盖。</div>
   <div class="warn" id="warn"></div>
-  <div class="btns two"><button id="bUpd">下载最新规则</button><button class="sec" data-nc="1" id="bMount">立即生效</button></div>
-  <div class="btns two"><button class="sec" id="bReb">重新生成</button><button class="sec" id="bVerify">一键自检</button></div>
+  <div class="btns two"><button id="bUpd">更新并尝试生效</button><button class="sec" data-nc="1" id="bMount">立即生效</button></div>
+  <div id="hostsStageRow" hidden><div class="btns"><button class="sec" type="button" id="bHostsStage">为重启准备最新规则</button></div></div>
+  <div class="btns two"><button class="sec" id="bReb">重新生成</button><button class="sec" data-nc="1" id="bVerify">一键自检</button></div>
   <div class="btns two"><button class="sec" data-nc="1" id="bRepair">一键修复</button><button class="sec" data-nc="1" id="bRoll">恢复上次规则</button></div>
   <div id="repairResult" class="mut" hidden aria-live="polite" style="white-space:pre-wrap;line-height:1.6;margin-top:8px"></div>
   <div class="susp">
@@ -489,7 +506,8 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
     <div class="mut" id="suspendNote" hidden></div>
   </div>
   <details class="note"><summary>ⓘ 这几个按钮都是干嘛的</summary><div class="mut">
-    <b>下载最新规则</b>：联网下载所有已勾选源的最新规则（约 1~3 分钟），下载完自动生效。<br>
+    <b>更新并尝试生效</b>：下载已开启的规则源、重新生成并尝试挂载；挂载受阻时会提示，不能保证即时生效。<br>
+    <b>为重启准备最新规则</b>：仅更新模块磁盘文件，不卸载当前挂载，也不重启；完整重启后仍需核对，软重启不保证生效。<br>
     <b>重新生成</b>：不联网，把已下载的源和白/黑名单重新组合。改了规则来源或名单后用。<br>
     <b>立即生效</b>：尝试将当前规则挂进系统 hosts；挂载归属不明时会停止，不能保证立即生效。<br>
     <b>一键自检</b>：检查部分挂载、规则和组件状态；不能代替真实联网和广告拦截测试。<br>
@@ -518,7 +536,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 <div class="card"><h2>规则组合</h2>
   <div class="mut">一键切换一组规则来源并自动下载。不确定就用「均衡」；「系统广告」可以和任意组合叠加。<span id="wxhint" style="display:none"></span></div>
   <div class="btns three"><button class="sec" data-nc="1" id="pLite">轻量</button><button class="sec" data-nc="1" id="pBal">均衡</button><button class="sec" data-nc="1" id="pStrong">强力</button></div>
-  <div class="btns two"><button class="sec" data-nc="1" data-state="unknown" id="pBrand">系统广告（待确认）</button><button class="sec" data-nc="1" id="pDef">恢复默认</button></div>
+  <div class="btns two"><button class="sec" data-nc="1" data-state="unknown" id="pBrand">系统广告（待确认）</button><button class="sec" data-nc="1" id="pDef">关闭通用增强源</button></div>
   <details class="note"><summary>ⓘ 说明</summary><div class="mut">
   <b>轻量</b>：只留秋风 + 10007，约 2 万条。hosts 最小、解析最快，适合只想去国内 App 广告、在意续航。<br>
   <b>均衡</b>：秋风 + anti-AD + GOODBYEADS + 10007 + AdAway，约 16 万条，覆盖够用、误杀少。<br>
@@ -579,20 +597,21 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 </div>
 
 <div class="card"><h2>测试域名</h2><input type="text" id="dom" placeholder="例如 googleads.g.doubleclick.net" autocapitalize="none" autocomplete="off" spellcheck="false">
-  <div class="btns"><button id="bChk">检查</button></div><div id="res" class="mut" style="margin-top:10px"></div></div>
+  <div class="btns"><button data-nc="1" id="bChk">检查</button></div><div id="res" class="mut" style="margin-top:10px"></div></div>
 
 
 </section>
 <section class="tab" id="tab-apps">
+<div class="card apps-snapshot" id="appsSnapshotCard" data-state="pending"><div class="apps-snapshot-title" id="appsSnapshotTitle">正在读取后台摘要</div><div class="mut" id="appsSnapshotInfo" aria-live="polite">后台摘要等待读取；其他状态需手动核对。</div><div class="btns"><button class="sec sm" type="button" data-nc="1" id="appsStatusRefresh">核对实时状态</button></div><div class="mut">进入此页仅读取后台摘要；手动核对会运行状态检查，可能短暂卡顿。</div></div>
 <div class="card" id="monCard"><h2>应用广告监控（自动学习）</h2>
-  <div class="mut" id="mstat" style="margin-bottom:6px">加载中…</div>
-  <div class="row"><span>自动拦截高置信广告域名</span><label class="sw"><input type="checkbox" id="tAutoLearn"><i></i></label></div>
+  <div class="mut" id="mstat" style="margin-bottom:6px">实时状态待核对</div>
+  <div class="row"><span>自动拦截高置信广告域名</span><label class="sw"><input type="checkbox" id="tAutoLearn" disabled><i></i></label></div>
   <div class="btns"><button class="sec" data-nc="1" id="mToggle">展开应用选择与扫描</button></div>
   <div id="mBody" hidden>
   <input type="text" id="mq" placeholder="搜索要监控的应用…" autocapitalize="none" autocomplete="off" spellcheck="false" style="margin-top:6px">
   <div class="mut app-cache-status"></div><button class="sec app-sync" type="button">同步应用列表</button>
   <div class="apps" id="mapps"><div class="mut" style="padding:8px 0">展开后加载</div></div>
-  <div class="btns"><button id="sMon" disabled>保存并扫描</button><button class="sec" id="bScan" disabled>立即重新扫描</button></div>
+  <div class="btns"><button id="sMon" disabled>保存并扫描</button><button class="sec" id="bScan">重扫已保存应用</button></div>
   <pre id="mlog" hidden></pre>
   </div>
   <details class="note"><summary>ⓘ 说明</summary><div class="mut">选中 App 后，会读取安装包和该应用数据目录中部分文件，提取疑似域名；这些文件可能包含隐私内容，请只选择信任的应用。结果按名称猜测，不代表域名实际被访问或一定是广告，可能误拦；开启自动学习才会自动加入。它不是抓包，也可能漏掉运行时域名。</div></details>
@@ -609,12 +628,12 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
   <div class="row" style="border-top:0;padding-top:2px;align-items:flex-start">
     <div style="min-width:0;flex:1">
       <div style="font-weight:650;font-size:var(--fs-lg)">开屏跳过总开关</div>
-      <div class="mut" id="skipControlStatus" aria-live="polite" style="font-size:var(--fs-sm)">读取中…</div>
+      <div class="mut" id="skipControlStatus" aria-live="polite" style="font-size:var(--fs-sm)">实时状态待核对</div>
     </div>
     <div style="display:flex;align-items:center;gap:8px;flex:none">
       <button class="sec sm" data-nc="1" id="skipHelpBtn" title="说明这个开关的作用">ⓘ</button>
       <label class="sw" title="开屏跳过总开关">
-        <input type="checkbox" id="skipToggle" data-nc="1"><i></i>
+        <input type="checkbox" id="skipToggle" data-nc="1" disabled><i></i>
       </label>
     </div>
   </div>
@@ -625,7 +644,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
     <button class="sec sm" data-nc="1" id="srcSwitch" hidden>切换到李跳跳</button>
     <button class="sm" data-nc="1" id="bImp" style="flex:none">导入</button>
   </div>
-  <div class="mut" id="srcHint" style="margin-bottom:8px">正在读取规则列表…</div>
+  <div class="mut" id="srcHint" style="margin-bottom:8px">规则列表待核对</div>
   <details class="note" id="ruleFold"><summary>规则列表</summary><div id="ruleList"></div></details>
 
   <!-- 无障碍跳过：同一件事的另一种做法（规则一样，只是谁来点）。
@@ -636,14 +655,17 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
       <div style="min-width:0">
         <div style="font-weight:650;font-size:var(--fs-lg)">无障碍服务</div>
         <div class="mut" style="font-size:var(--fs-sm)">无障碍服务名称：净网 · 开屏跳过</div>
-        <div class="mut" id="apkStat" style="font-size:var(--fs-sm);white-space:pre-line">正在读取状态…</div>
+        <div class="mut" id="apkStat" style="font-size:var(--fs-sm);white-space:pre-line">实时状态待核对</div>
       </div>
     </div>
     <div class="btns">
       <button class="sec sm" data-nc="1" id="apkInstall">安装组件</button>
+      <button class="sec sm" data-nc="1" id="apkSync">同步规则</button>
+      <button class="sec sm" data-nc="1" id="apkSettings">系统无障碍设置</button>
       <button class="sec sm" data-nc="1" id="apkUninstall">卸载组件</button>
       <button class="sec sm" data-nc="1" id="bApkLog">点击记录</button>
     </div>
+    <details class="note"><summary>ⓘ 这些按钮的作用</summary><div class="mut">安装组件：安装或更新独立的跳过服务；同步规则：把当前规则复制给服务；系统无障碍设置：打开授权页面；点击记录：查看已记录的点击；卸载组件：移除独立服务，可能清除组件数据和授权。通常装好并授权后无需反复点击。</div></details>
     <pre id="apklog" hidden></pre>
   </div>
 
@@ -684,7 +706,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 </div>
 
 <div class="card" id="spCard"><h2>开屏广告缓存锁定</h2>
-  <div class="mut" id="sstat" style="margin-bottom:6px">加载中…</div>
+  <div class="mut" id="sstat" style="margin-bottom:6px">实时状态待核对</div>
   <div class="btns"><button data-nc="1" id="sEnable">开启锁定</button><button class="sec" data-nc="1" id="sDisable">关闭并解锁</button></div>
   <div class="btns"><button class="sec" data-nc="1" id="sToggle">展开规则与操作（48 条）</button></div>
   <div id="spBody" hidden>
@@ -696,7 +718,7 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 </div>
 
 <div class="card" id="obCard"><h2>实时域名观察</h2>
-  <div class="mut" id="ostat" style="margin-bottom:6px">加载中…</div>
+  <div class="mut" id="ostat" style="margin-bottom:6px">实时状态待核对</div>
   <div class="mut" style="margin-bottom:6px;color:var(--bad)">⚠ 下面是观察到的<b>全部</b>域名，不是广告域名；拉黑前确认它不是内容 CDN</div>
   <div class="apps" id="otop"><div class="mut" style="padding:8px 0">暂无记录</div></div>
   <div class="btns"><button id="oStart">开启观察</button><button class="sec" id="oStop">停止</button><button class="sec" id="oClear">清空记录</button></div>
@@ -705,26 +727,26 @@ html:is(:not([data-skin]),[data-skin="neutral"]) .sw input:focus-visible+i{
 
 <div class="card" id="sysCard"><h2>系统广告与隐私组件</h2>
   <div class="mut" style="margin-bottom:6px;line-height:1.6"><b>系统广告开关</b></div>
-  <div class="mut" id="systat" style="margin-bottom:6px">加载中…</div>
+  <div class="mut" id="systat" style="margin-bottom:6px">实时状态待核对</div>
   <div class="btns"><button data-nc="1" id="sysOff">关闭系统广告</button><button class="sec" data-nc="1" id="sysOn">恢复系统广告</button></div>
   <div class="mut" style="margin:12px 0 6px;line-height:1.6"><b>小米 XSOF 涉诈检测组件</b>（和上面互不影响）</div>
   <div class="mut" id="xsofstat" style="margin-bottom:6px"></div>
   <div class="btns three"><button class="sec" data-nc="1" id="xsofOff">禁用小米 XSOF</button><button class="sec" data-nc="1" id="xsofOn">恢复小米 XSOF</button><button class="sec" data-nc="1" id="xsofPurge">清空行为库</button></div>
-  <div class="mut" style="margin:12px 0 6px;line-height:1.6"><b>组件上传拦截</b>（保护模式：暂不自动增删规则）</div>
-  <div class="mut" id="fwstat" style="margin-bottom:6px">加载中…</div>
-  <div class="btns"><button data-nc="1" id="fwOn">开启拦截</button><button class="sec" data-nc="1" id="fwOff">关闭并恢复</button></div>
-  <details class="note"><summary>ⓘ 说明</summary><div class="mut"><b>关闭系统广告</b>：只改小米系统广告开关和统计组件；恢复操作依赖保存的原状态。<br><b>小米 XSOF 组件</b>：仅针对小米安全中心内列出的组件，不保证所有小米机型都有；禁用可能影响反诈预警并清空本地行为库，恢复结果需检查。<br><b>组件上传拦截</b>：旧防火墙规则缺少可靠归属标记，为避免误删其他模块规则，暂不自动添加或清除。已有规则和备份保留，重启后仍需人工核查。</div></details>
+  <div class="mut" style="margin:12px 0 6px;line-height:1.6"><b>组件上传拦截</b>（仅管理新版登记的规则）</div>
+  <div class="mut" id="fwstat" style="margin-bottom:6px">实时状态待核对</div>
+  <div class="btns"><button data-nc="1" id="fwOn">开启拦截</button><button class="sec" data-nc="1" id="fwOff">关闭新版拦截</button></div>
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut"><b>关闭系统广告</b>：只改小米系统广告开关和统计组件；恢复操作依赖保存的原状态。<br><b>小米 XSOF 组件</b>：仅针对小米安全中心内列出的组件，不保证所有小米机型都有；禁用可能影响反诈预警。<b>清空行为库</b>是单独删除本地记录及数据库辅助文件，不是禁用组件；删除不可撤销，组件运行时可能重建数据库。清空后仍可尝试禁用，但禁用未必成功。<br><b>组件上传拦截</b>：新版仅管理自己的端口规则。共享 UID 跳过；旧规则、备份与 AppOps 都不改动。关闭后看 IPv4、IPv6 是否均已撤销。</div></details>
 </div>
 
 <div class="card" id="plCard"><h2>本地广告路径锁定</h2>
-  <div class="mut" id="plstat" style="margin-bottom:6px;white-space:pre-line">加载中…</div>
+  <div class="mut" id="plstat" style="margin-bottom:6px;white-space:pre-line">实时状态待核对</div>
   <div class="btns"><button data-nc="1" id="plOn">开启锁定</button><button class="sec" data-nc="1" id="plOff">关闭锁定并全部解锁</button></div>
   <div class="btns"><button class="sec" data-nc="1" id="plToggle">展开列表与排除名单</button></div>
   <div id="plBody" hidden>
   <div class="apps" id="pllist"><div class="mut" style="padding:8px 0">展开后加载</div></div>
   <div class="mut" style="margin:8px 0 4px"><b>排除的 App</b>（每行一个包名，命中就不锁，避免误伤网盘/下载类 App）：</div>
   <textarea id="plexc" placeholder="例如：com.quark.browser" style="min-height:56px"></textarea>
-  <div class="btns"><button class="sec" data-nc="1" id="plExSave">保存排除名单</button></div>
+  <div class="btns"><button class="sec" data-nc="1" id="plExSave" disabled>保存排除名单</button></div>
   </div>
   <details class="note"><summary>ⓘ 说明</summary><div class="mut">有些广告缓存可通过锁定路径阻止写入。现在只锁定可验证的空文件或空目录；非空路径、符号链接及不支持不可变属性的路径会跳过。旧版记录仅含路径，无法验证当前对象是否仍是原对象；解锁可能修改其他对象的属性。开启也可能处理旧记录。操作前请保留记录和备份，先人工核查；关闭首页拦截或禁用模块不会解开磁盘上的锁定。</div></details>
 </div>
@@ -996,7 +1018,7 @@ const OB=`sh ${MOD}/scripts/observe.sh`;
 const SY=`sh ${MOD}/scripts/system.sh`;
 const IM=`sh ${MOD}/scripts/import.sh`;
 const PL=`sh ${MOD}/scripts/pathlock.sh`;
-const FW=`sh ${MOD}/scripts/firewall.sh`;
+const FW=`sh ${MOD}/scripts/firewall_managed.sh`;
 const PWS=`sh ${MOD}/scripts/power.sh`;
 const b64=s=>btoa(unescape(encodeURIComponent(s)));
 function ask(m){return new Promise(r=>{
@@ -1615,7 +1637,7 @@ const PRESETS={
   lite:{on:{awavenue:1,ling10007:1},name:'轻量（省电）',desc:'只留秋风+10007，约 2 万条，hosts 最小、最省电'},
   balance:{on:{awavenue:1,antiad:1,goodbyeads:1,ling10007:1,adaway:1},name:'均衡（推荐）',desc:'国内四大源+AdAway，约 16 万条，覆盖够用'},
   strong:{on:{awavenue:1,antiad:1,goodbyeads:1,ling10007:1,adaway:1,adrules:1,hagezi_light:1},name:'强力',desc:'均衡再加 AdRules 等大表，覆盖最广，可能误杀'},
-  def:{on:{},name:'默认',desc:'关闭所有可选源，只保留内置基础规则（离线那 190 条）。想从头开始就走这个'}};
+  def:{on:{},name:'关闭通用增强源',desc:'关闭预设管理的通用增强源，不恢复出厂默认，也不改品牌、自定义和内置源开关'}};
 async function applyPreset(k,btn){const p=PRESETS[k];
   if(btn.classList.contains('on')){toast('已在使用「'+p.name+'」');return}
   if(!await ask('切换到「'+p.name+'」？\n\n'+p.desc+'。'))return;
@@ -1813,9 +1835,8 @@ async function suspendStatus(){
     $('#bSuspend').textContent='立即恢复拦截';
     // 暂停期间按钮仍可点（用户明确要求：要能主动恢复，不是禁用）
     $('#bSuspend').disabled=false;$('#bSuspend').classList.remove('dim');
-    // 暂停期间锁住会重挂 hosts 的操作（自检/重新生成/下载/立即生效），
-    // 否则用户点一下就把暂停破坏了，但界面还显示"已暂停"
-    for(const id of ['#bUpd','#bReb','#bVerify','#bMount','#bRoll']){
+    // 只锁可能重挂 hosts 的操作；自检不挂载，暂停时也可查状态。
+    for(const id of ['#bUpd','#bReb','#bMount','#bRoll']){
       const el=$(id);if(el){el.disabled=true;el.classList.add('dim')}
     }
     const _dd=$('#suspDd'),_mi=$('#suspMin');
@@ -1825,7 +1846,7 @@ async function suspendStatus(){
     n.hidden=true;n.textContent='';
     $('#bSuspend').textContent='开始暂停';
     $('#bSuspend').disabled=false;$('#bSuspend').classList.remove('dim');
-    for(const id of ['#bUpd','#bReb','#bVerify','#bMount','#bRoll']){
+    for(const id of ['#bUpd','#bReb','#bMount','#bRoll']){
       const el=$(id);if(el){el.disabled=false;el.classList.remove('dim')}
     }
     const _dd2=$('#suspDd'),_mi2=$('#suspMin');
@@ -2044,8 +2065,20 @@ $('#bMount').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('尝试应用当前规则？\n\n归属不明的挂载不会被卸载，操作可能失败；即使挂载成功也需要核查实际拦截。'))return;
   let r;try{r=await execR(`${SH} mount`,30000)}catch(e){toast('挂载结果未知，请核查','warn');return}
   try{await refresh()}catch(e){}
-  if(r.code||!/^ok\s*$/m.test(r.out||''))toast('挂载未完成，请核查挂载归属','warn');
+  if(r.code||!/^ok\s*$/m.test(r.out||'')){
+    const row=$('#hostsStageRow');if(row)row.hidden=false;
+    toast('挂载未完成，请核查挂载归属','warn');
+  }
+  else if(/^hosts-visible-matches=1\s*$/m.test(r.out||''))toast('当前进程可见规则已一致；其他应用的实际拦截仍需核查','warn');
   else toast('挂载命令已完成，实际拦截状态需核查','ok');
+});
+$('#bHostsStage').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('为下次完整重启准备最新规则？\n\n只更新本模块磁盘上的 hosts，不卸载或覆盖当前挂载，也不会自动重启。软重启、热重启未适配安全切换旧挂载，不能保证生效。\n\n临时 Root 可能在完整重启后失效，请不要为此直接重启；是否继续写入磁盘？'))return;
+  try{
+    const r=await execR(`${SH} stage-hosts`,30000);
+    if(r.code||String(r.out||'').trim()!=='hosts-staged-for-reboot=1')toast('重启用规则未准备完成，请先核查开关和规则副本','warn');
+    else toast('最新规则已写入本模块；请完整重启后自检，当前挂载未改动','ok');
+  }catch(e){toast('重启用规则准备结果未知，未自动重试','warn')}
 });
 $('#bRoll').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('恢复到上次更新前的规则？\n\n适合刚更新完规则出现异常时用。恢复后想拉新规则再点「下载最新规则」即可。'))return;
@@ -2193,12 +2226,36 @@ let APP_LOADING=false,APP_LIST_AT=0;
 const APP_CACHE_TTL=5*60*1000;
 function appCacheStatus(text){document.querySelectorAll('.app-cache-status').forEach(el=>el.textContent=text)}
 document.querySelectorAll('.app-sync').forEach(el=>el.addEventListener('click',()=>loadApps(true)));
+// 后台摘要只用于预览，不能使 APP_SETS_READY 成立或作为保存基线。
+async function readAppSnapshot(){
+  try{
+    const r=await execR(`sh ${MOD}/scripts/appsnapshot.sh read`,2500),text=String(r.out||'');
+    if(r.code||text.length>2200000||!text.endsWith('\n'))return null;
+    const lines=text.slice(0,-1).split('\n');
+    if(lines.length<6||lines[0]!=='freshness=fresh'||lines[1]!=='apps_snapshot=v1'||
+       !/^time\t[0-9]{1,12}$/.test(lines[2])||!/^boot\t[a-fA-F0-9-]{1,64}$/.test(lines[3])||
+       !/^end\t[0-9]{1,5}$/.test(lines[lines.length-1]))return null;
+    const at=Number(lines[2].slice(5))*1000,age=Date.now()-at,rows=lines.slice(4,-1);
+    if(!Number.isSafeInteger(at)||age<0||age>APP_CACHE_TTL||rows.length>10000||
+       Number(lines[lines.length-1].slice(4))!==rows.length)return null;
+    const seen=new Set(),sys=new Set(),user=[];let sysCount=0;
+    for(const line of rows){
+      const pair=line.split('\t');if(pair.length!==2||!['system','user'].includes(pair[0]))return null;
+      const p=pair[1];if(p.length>255||!(p==='android'||/^[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+$/.test(p))||seen.has(p))return null;
+      seen.add(p);if(pair[0]==='system'){sys.add(p);sysCount++}else user.push(p);
+    }
+    if(!sysCount)return null;
+    let names={};try{const raw=localStorage.getItem('ksu_adblock_names')||'';if(raw.length<=4*1024*1024){const n=JSON.parse(raw||'{}');if(n&&typeof n==='object'&&!Array.isArray(n))names=n}}catch(e){}
+    const pk=user.concat([...sys]);
+    return {at,sys,apps:pk.map(p=>({p,n:Object.prototype.hasOwnProperty.call(names,p)&&typeof names[p]==='string'&&names[p].length<=256&&names[p]?names[p]:(BUILTIN_NAMES[p]||p)}))};
+  }catch(e){return null}
+}
 const readSet=async(file)=>{
   const r=await execR(`[ ! -e ${DATA}/${file} ] || cat ${DATA}/${file}`);
   if(r.code)throw new Error('无法读取 '+file);
   return r.out.split('\n').map(x=>x.trim()).filter(Boolean);
 };
-function appSetsReady(ready){APP_SETS_READY=ready;for(const s of ['#sApps','#sMon','#sSkip','#bScan'])$(s).disabled=!ready;
+function appSetsReady(ready){APP_SETS_READY=ready;for(const s of ['#sApps','#sMon','#sSkip'])$(s).disabled=!ready;
   document.querySelectorAll('.apps input[data-p]').forEach(el=>{el.disabled=!ready})}
 function appCanWrite(){
   const age=Date.now()-APP_LIST_AT;
@@ -2212,7 +2269,7 @@ async function loadApps(force=false){
   if(APP_LOADING||(!force&&APPS_LOADED&&age>=0&&age<APP_CACHE_TTL))return;APP_LOADING=true;APPS_LOADED=true;
   appSetsReady(false);
   // 新鲜缓存仅供查看；必须手动同步后才能修改和保存。
-  let hadCache=false;
+  let hadCache=false,cacheLabel='缓存列表';
   try{
     const raw=force?'':(localStorage.getItem('ksu_apps_cache')||'');
     if(raw.length>4*1024*1024)throw new Error('cache too large');
@@ -2234,6 +2291,10 @@ async function loadApps(force=false){
       Array(6).fill('<div class="row" style="opacity:.45"><div style="min-width:0;flex:1"><div class="ell" style="height:14px;width:42%;border-radius:var(--radius-xs);background:currentColor;opacity:.25"></div><div class="mut ell" style="height:11px;width:62%;margin-top:6px;border-radius:var(--radius-xs);background:currentColor;opacity:.15"></div></div></div>').join('');
     for(const t of ['#apps','#mapps','#kapps']){const el=$(t);if(el)el.classList.remove('has-rows');el.innerHTML=skel}await tick();
   }
+  if(!hadCache&&!force){
+    const snapshot=await readAppSnapshot();
+    if(snapshot){APPS=snapshot.apps;SYS_SET=snapshot.sys;APP_LIST_AT=snapshot.at;APPS.forEach(a=>NAME[a.p]=a.n);hadCache=true;cacheLabel='后台应用摘要（本机保存包名，可能不完整）'}
+  }
   try{
     if(!APP_SETS_INITIALIZED){
       const sets=await Promise.all(['excluded_apps.txt','monitor_apps.txt','skip_apps.txt'].map(readSet));
@@ -2242,7 +2303,7 @@ async function loadApps(force=false){
     }
     if(hadCache&&!force){
       pEx.init();pMon.init();pSkip.init();
-      appCacheStatus('缓存列表（只读），缓存时间：'+new Date(APP_LIST_AT).toLocaleString()+'；同步后才能修改或保存');
+      appCacheStatus(cacheLabel+'（只读），缓存时间：'+new Date(APP_LIST_AT).toLocaleString()+'；同步后才能修改或保存');
       return;
     }
     appCacheStatus('正在同步应用列表，暂不可保存');
@@ -2347,23 +2408,30 @@ function excText(st){
 }
 $('#sApps').onclick=e=>busy(e.currentTarget,async()=>{
   if(!appCanWrite())return;
-  // 排除列表交给 guard 管理：列表非空时自动拉起 fgwatch（logcat 事件驱动，比轮询省电）
-  await exec(`echo '${b64([...EXC].join('\n')+'\n')}' | base64 -d > ${DATA}/excluded_apps.txt && sh ${MOD}/scripts/guard.sh ensure`);
+  const content=[...EXC].join('\n')+'\n',target=DATA+'/excluded_apps.txt';
+  let saved;
+  try{saved=await execR(`umask 077; _t=$(mktemp '${target}.tmp.XXXXXXXX') || exit 1; if [ ! -d '${target}' ] && [ ! -L '${target}' ] && printf '%s' '${b64(content)}' | base64 -d > "$_t" && mv -fT "$_t" '${target}'; then :; else rm -f "$_t"; exit 1; fi`)}
+  catch(e){toast('排除名单保存结果未知；未通知守护，请核查','warn');return}
+  if(saved.code){toast('排除名单保存失败；未通知守护','warn');return}
+  try{const r=await execR(`cat '${target}'`);if(r.code||r.out!==content)throw new Error('readback')}
+  catch(e){toast('排除名单回读未确认；未通知守护，请核查','warn');return}
+  let guard;try{guard=await execR(`sh ${MOD}/scripts/guard.sh ensure`)}catch(e){guard=null}
   await sleep(1200);
-  // 保存后立刻回读真实状态（守护是否拉起、勾选数），不要让用户看到进入页面时的旧值
-  try{
-    const st=(await adb.status()).split('\n').reduce((o,l)=>{const i=l.indexOf('=');if(i>0)o[l.slice(0,i)]=l.slice(i+1).trim();return o},{});
+  try{const r=await execR(`${SH} status`);if(r.code)throw new Error('status');const st=kv(r.out||'');
+    if(!['0','1'].includes(st.watcher)||!['0','1'].includes(st.paused))throw new Error('status');
     $('#wstat').textContent=excText(st);
-  }catch(e){}
+  }catch(e){$('#wstat').textContent='前台监听状态未知，请核查'}
   try{const named=APPS.filter(a=>a.n&&a.n!==a.p).length;
     if($('#excnt'))$('#excnt').textContent='已勾选 '+EXC.size+' 个应用'+(named?('（'+named+'/'+APPS.length+' 个已识别中文名）'):'');}catch(e){}
-  await refresh();toast('已保存（已排除 '+EXC.size+' 个应用）')});
+  try{await refresh()}catch(e){}
+  toast(guard&&!guard.code?'排除名单已保存并回读；监听状态请核查':'排除名单已保存并回读；守护请求失败或未知，请核查','warn')});
 
 // ---- 应用广告监控 ----
-let CANDS=[],SHOWW=false,CSHOW=40;
+let CANDS=[],SHOWW=false,CSHOW=40,MON_TOGGLE_BUSY=false;
 async function monStatus(){
-  const k={};(await exec(`${LS} status`)).split('\n').forEach(l=>{const i=l.indexOf('=');if(i>0)k[l.slice(0,i)]=l.slice(i+1).trim()});
-  $('#tAutoLearn').checked=k.auto==='1';
+  let r;try{r=await execR(`${LS} status`)}catch(e){r={code:1,out:''}}const k=kv(r.out||'');
+  if(r.code||!['0','1'].includes(k.auto)){$('#tAutoLearn').disabled=true;$('#mstat').textContent='监控状态未知，请重新打开页面核查';throw new Error('monitor status')}
+  if(!MON_TOGGLE_BUSY){$('#tAutoLearn').disabled=false;$('#tAutoLearn').checked=k.auto==='1'}
   $('#mstat').textContent=(k.daemon==='1'?'自动监控运行中':'自动监控未运行（保存并扫描会启动）')+' · 监控 '+(k.monitored||0)+' 个应用 · 已学习 '+(k.learned||0)+' 个域名 · 上次扫描：'+(k.scanned==='never'||!k.scanned?'从未':k.scanned)
     +(k.unzip==='0'?' · ⚠ 缺少 unzip，只能扫描应用数据':'');
 }
@@ -2382,61 +2450,75 @@ function renderCands(){
     (rows.length>CSHOW?`<div class="btns"><button class="sec more">显示更多（还有 ${rows.length-CSHOW} 个）</button></div>`:'')||'<div class="mut" style="padding:8px 0">暂无结果（先选择应用并扫描）</div>';
   $('#bWeak').textContent=SHOWW?'隐藏疑似广告/统计类':'显示疑似广告/统计类';
 }
+async function learnAction(command, done){
+  try{
+    const r=await execR(`${LS} ${command}`,120000),out=String(r.out||'').trim();
+    if(r.code===4&&out.split(/\r?\n/).includes('apply-unconfirmed=1'))toast('学习记录已修改，但规则未确认生效','warn');
+    else if(r.code)toast('学习操作未完成，请核查记录','warn');
+    else {const text=done(out);toast(text||'学习结果未确认',text?'ok':'warn')}
+  }catch(e){toast('学习操作结果未知，未自动重试','warn')}
+  try{await loadCands();await monStatus();await refresh()}catch(e){}
+}
 $('#cands').addEventListener('click',async e=>{const b=e.target;
   if(b.classList.contains('more')){CSHOW+=40;renderCands();return}
-  const d=b.dataset&&b.dataset.d;if(!d||!/^[a-z0-9.-]+$/.test(d))return;
-  await busy(b,async()=>{await exec(`${LS} ${b.dataset.act} ${d}`);toast(b.dataset.act==='learn'?'已拦截 '+d:'已撤销 '+d);await loadCands();await monStatus();await refresh()})});
+  const d=b.dataset&&b.dataset.d,act=b.dataset&&b.dataset.act;if(!d||!/^[a-z0-9.-]+$/.test(d)||!['learn','unlearn'].includes(act))return;
+  await busy(b,()=>learnAction(`${act} ${d}`,out=>out==='ok'?(act==='learn'?'已添加学习规则：':'已撤销学习规则：')+d:out==='unchanged'?'学习记录没有变化':''))});
 // 批量拦截（v2.5 有，迭代中丢失）：一次处理所有「还没拦截」的候选，只重建一次规则
 $('#bBulkS').onclick=e=>busy(e.currentTarget,async()=>{
-  const r=kv(await exec(`${LS} learnall s`,120000));
-  await loadCands();await monStatus();await refresh();
-  const n=Number(r.added||0);
-  toast(n?('已批量拦截 '+n+' 个高置信域名'):'没有新的高置信候选','ok');
+  await learnAction('learnall s',out=>/^added=\d+$/.test(out)?(out==='added=0'?'没有新的高置信候选':'已添加 '+out.slice(6)+' 个高置信域名'):'');
 });
 $('#bBulkAll').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('把当前列表里所有「未拦截」的候选（含疑似广告/统计类）都加入拦截？\n\n疑似类可能误杀，建议先只点「批量拦截高置信」。'))return;
-  const r=kv(await exec(`${LS} learnall all`,120000));
-  await loadCands();await monStatus();await refresh();
-  const n=Number(r.added||0);
-  toast(n?('已批量拦截 '+n+' 个域名'):'没有新的候选','ok');
+  await learnAction('learnall all',out=>/^added=\d+$/.test(out)?(out==='added=0'?'没有新的候选':'已添加 '+out.slice(6)+' 个域名'):'');
 });
 $('#bUnAll').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('撤销全部学习？\n\n会清空所有由「应用广告监控」学会的域名并重新生成规则，内置规则源不受影响。'))return;
-  await exec(`${LS} unlearnall`,120000);
-  await loadCands();await monStatus();await refresh();
-  toast('已撤销全部学习','ok');
+  await learnAction('unlearnall',out=>out==='ok'?'已撤销全部学习':'');
 });
 $('#bUndo').onclick=e=>busy(e.currentTarget,async()=>{
-  const r=(await exec(`${LS} undo`,120000)).trim();
-  await loadCands();await monStatus();await refresh();
-  toast(r.indexOf('undone=')===0?('已撤销 '+(r.split('=')[1]||'')):'没有可撤销的操作',r.indexOf('undone=')===0?'ok':'warn');
+  await learnAction('undo',out=>/^undone=[a-z0-9.-]+$/.test(out)?'已撤销 '+out.slice(7):out==='nothing'?'没有可撤销的操作':'');
 });
 $('#bWeak').onclick=e=>busy(e.currentTarget,()=>{SHOWW=!SHOWW;renderCands();
   toast(SHOWW?'显示疑似广告/统计类':'只看高置信广告','ok')});
 $('#tAutoLearn').addEventListener('change',async e=>{
   const t=e.target, on=t.checked;
-  if(!await ask((on?'开启':'关闭')+'自动拦截高置信广告域名？\n\n'+(on?'监控扫描到的高置信广告域名会直接加入拦截。':'只做记录，需要你手动在下方列表里点「拦截」。'))){t.checked=!on;return}
-  try{await exec(`${LS} auto ${on?1:0}`);toast(on?'已开启自动拦截':'已关闭自动拦截（仅记录，需手动拦截）','ok')}
-  catch(x){t.checked=!on;toast('操作失败','bad')}});
+  MON_TOGGLE_BUSY=true;t.disabled=true;
+  if(!await ask((on?'开启':'关闭')+'自动拦截高置信广告域名？\n\n'+(on?'监控扫描到的高置信广告域名会直接加入拦截。':'只做记录，需要你手动在下方列表里点「拦截」。'))){t.checked=!on;MON_TOGGLE_BUSY=false;t.disabled=false;return}
+  let write=null;try{write=await execR(`${LS} auto ${on?1:0}`)}catch(e){}
+  let state=null;try{const r=await execR(`${LS} status`),k=kv(r.out||'');if(!r.code&&['0','1'].includes(k.auto))state=k.auto}catch(e){}
+  MON_TOGGLE_BUSY=false;
+  if(state===null){t.disabled=true;$('#mstat').textContent='自动拦截状态未知，请重新打开页面核查';toast('操作结果未知，请核查','warn');return}
+  t.checked=state==='1';t.disabled=false;
+  if(write&&!write.code&&t.checked===on)toast(on?'已开启自动拦截':'已关闭自动拦截（仅记录，需手动拦截）','ok');
+  else toast('操作未确认，请检查当前开关状态','warn')});
 async function runScan(){
   const log=$('#mlog');log.hidden=false;log.textContent='正在开始…';
-  let completed=false;
+  const prefix=DATA+'/.learn-ui.';
+  let run='',result=null;
   try{
-    await exec(`: > ${DATA}/learn.log; (${LS} scanall > ${DATA}/learn.log 2>&1 </dev/null &)`);
-    for(let i=0;i<360;i++){await sleep(1500);const t=await exec(`cat ${DATA}/learn.log`);
+    const start=await execR(`umask 077; job=$(mktemp '${prefix}XXXXXXXXXX') || exit 1; sh '${MOD}/scripts/spawn.sh' "$job" sh -c 'sh "$1/scripts/learn.sh" scanall; rc=$?; printf "\\nSCAN_EXIT=%s\\n" "$rc"' _ '${MOD}' >/dev/null || exit 1; printf '%s\\n' "$job"`);
+    run=String(start.out||'').trim();
+    if(start.code||!run.startsWith(prefix)||!(/^[A-Za-z0-9]{10}$/).test(run.slice(prefix.length)))throw new Error('scan submission');
+    for(let i=0;i<360;i++){await sleep(1500);const read=await execR(`[ -f '${run}' ] && [ ! -L '${run}' ] && tail -c 32768 '${run}'`);
+      if(read.code)throw new Error('scan read');
+      const t=String(read.out||'');
       if(t!==log.textContent){log.textContent=t;log.scrollTop=log.scrollHeight}
-      if(/^DONE\s*$/m.test(t)){completed=true;break}}
+      const m=t.match(/(?:^|\n)SCAN_EXIT=(\d{1,3})\r?\n?$/);if(m){result=Number(m[1]);break}}
   }catch(e){
     log.textContent+='\n扫描结果未知；任务可能仍在运行，请检查状态后再操作。';
     toast('扫描结果未知，任务可能仍在运行','warn');return;
   }
-  if(!completed){
+  if(result===null){
     log.textContent+='\n未收到完成标记；任务可能仍在运行，请检查状态后再操作。';
     toast('扫描结果未知，未收到完成标记','warn');return;
   }
+  try{await execR(`[ -f '${run}' ] && [ ! -L '${run}' ] && rm -f '${run}'`)}catch(e){}
   try{await loadCands();await monStatus();await refresh()}
-  catch(e){toast('日志出现完成标记，但状态读取失败，请检查','warn');return}
-  toast('日志出现完成标记；本次结果及实际拦截仍需核查','warn');
+  catch(e){toast('扫描已返回，但状态读取失败，请检查','warn');return}
+  if(result===0)toast('扫描已完成；实际拦截效果仍需核查','ok');
+  else if(result===2)toast('扫描已在运行或状态未知，未重复启动','warn');
+  else if(result===4)toast('学习记录已保存，但规则未确认生效','warn');
+  else toast('扫描未完成，请查看本次输出','warn');
 }
 $('#sMon').onclick=e=>busy(e.currentTarget,async()=>{
   if(!appCanWrite())return;
@@ -2460,9 +2542,22 @@ $('#sMon').onclick=e=>busy(e.currentTarget,async()=>{
     toast(cleared.out.includes('apply-deferred')?'已清空，拦截处于暂停或关闭状态，恢复后需确认生效':'已停止监控并清空扫描结果',cleared.out.includes('apply-deferred')?'warn':'ok');
     return;
   }
-  await exec(`echo '${b64([...MON].join('\n')+'\n')}' | base64 -d > ${DATA}/monitor_apps.txt && ${LS} apply`);
+  const body=[...MON].join('\n')+'\n';
+  if(body.length>65536||[...MON].some(p=>p.length>255||!(/^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$/).test(p))){toast('监控名单过大或有无效包名，未保存','warn');return}
+  let saved;
+  try{saved=await execR(`umask 077; tmp=$(mktemp '${DATA}/.monitor_apps.XXXXXXXX') || exit 1; trap 'rm -f "$tmp"' EXIT; target='${DATA}/monitor_apps.txt'; [ ! -L "$target" ] && { [ ! -e "$target" ] || [ -f "$target" ]; } && printf '%s' '${b64(body)}' | base64 -d > "$tmp" && mv -fT "$tmp" "$target"`)}catch(e){toast('保存监控名单结果未知，未提交扫描','warn');return}
+  if(saved.code){toast('监控名单未保存，未提交扫描','warn');return}
+  try{const r=await execR(`sh ${MOD}/scripts/guard.sh ensure`);if(r.code)toast('监控名单已保存，后台启动未确认','warn')}catch(e){toast('监控名单已保存，后台启动未确认','warn')}
   await runScan()});
-$('#bScan').onclick=e=>busy(e.currentTarget,async()=>{if(!appCanWrite())return;if(!MON.size){toast('请先选择并保存要监控的应用');return}await runScan()});
+$('#bScan').onclick=e=>busy(e.currentTarget,async()=>{
+  // Rescan reads the persisted selection, not unsaved WebUI checkboxes.
+  try{
+    const r=await execR(`${LS} status`,12000), k=kv(r.out||'');
+    if(r.code||!/^\d+$/.test(k.monitored||''))throw Error('monitor selection');
+    if(Number(k.monitored)===0){toast('没有已保存的监控应用，请先选择后保存','warn');return}
+  }catch(e){toast('未能确认已保存的监控名单，未提交扫描','warn');return}
+  await runScan();
+});
 
 // ---- 拦截统计 ----
 const kv=t=>{const o={};t.split('\n').forEach(l=>{const i=l.indexOf('=');if(i>0)o[l.slice(0,i)]=l.slice(i+1).trim()});return o};
@@ -3209,7 +3304,7 @@ async function apkRefresh(){
   const on=k.installed==='1', en=k.enabled==='1', cf=k.conflict==='1';
   const unknown=!['0','1'].includes(k.installed)||!['0','1'].includes(k.enabled);
   let t = on?'已安装':(k.installed==='0'?'未安装':'安装状态未知');
-  t += ' · ' + (en?'无障碍已开启':(k.enabled==='0'?'无障碍未开启':'无障碍状态未知'));
+  t += ' · ' + (en?'已授权（运行待核对）':(k.enabled==='0'?'无障碍未授权':'无障碍状态未知'));
   if(Number(k.hits||0)>0) t += '\n已点 '+k.hits+' 次';
   if(k.moduleoff==='1') t += '\n检测到模块暂停标记，组件是否停用待确认';
   if(k.install_error==='1') t += '\n⚠ 最近一次组件安装失败；请点安装查看详情。';
@@ -3219,8 +3314,6 @@ async function apkRefresh(){
   if(unknown) t += '\n⚠ 读取状态失败，请检查系统权限后重试。';
   el.textContent=t;
   el.style.color = unknown||conflictUnknown||cf||k.install_error==='1'||k.sync_error==='1'?'var(--warn)':(en?'var(--ok)':'');
-  // 同步开关：勾选态 = 已开启；未安装时禁用开关，避免点了报错
-  // 无障碍授权开关与开屏总开关独立展示状态；不在这里改动系统授权。
 }
 $('#apkInstall')&&($('#apkInstall').onclick=e=>busy(e.currentTarget,async()=>{
   const result=await execR(`${APK} install`,90000),r=(result.out||'').trim();
@@ -3252,32 +3345,29 @@ function apkSettingsReturn(){
 }
 document.addEventListener('visibilitychange',apkSettingsReturn);
 window.addEventListener('focus',apkSettingsReturn);
-$('#apkToggle')&&($('#apkToggle').addEventListener('change',async e=>{
-  const want=e.target.checked;
-  e.target.checked=!want;
+$('#apkSettings')&&($('#apkSettings').onclick=e=>busy(e.currentTarget,async()=>{
   if(apkSettingsOpening)return;
   apkSettingsOpening=true;
-  e.target.disabled=true;
   try{
-    let conflict='';
-    if(want){
-      let conflictState='unknown';
-      try{const r=await execR(`${APK} detect`,20000); if(r.code===0){const d=kv(r.out||''); if(d.conflict==='0'||d.conflict==='1')conflictState=d.conflict}}catch(x){}
-      conflict=conflictState==='1'?'检测到其他已启用的无障碍服务或已安装 GKD；不一定冲突，请检查是否重复点击。\n\n':(conflictState==='unknown'?'无法确认是否存在潜在冲突，请手动检查；多个服务同时开启可能重复点击。\n\n':'');
-    }
-    if(!await ask(conflict+(want?'开启':'关闭')+'无障碍服务？\n\n将直接修改系统无障碍授权。授权后服务可读取界面并代为点击。关闭仅移除此服务。\n\n会尽力保留其他服务，但其他应用同时修改时无法保证原子性，请操作后检查。'))return;
-    const r=await execR(`${APK} ${want?'enable':'disable'}`,30000);
-    if(r.code!==0||(r.out||'').trim()!==(want?'enabled':'disabled'))throw new Error('unconfirmed');
-    toast(want?'已写入无障碍授权，请确认服务正常运行':'已关闭该无障碍服务','ok');
+    const r=await execR(`${APK} open-settings`,12000);
+    if(r.code!==0||String(r.out||'').trim()!=='opened')throw new Error('unconfirmed');
   }catch(x){
-    toast('操作失败或状态未确认，可能已部分更改。请前往系统无障碍设置检查「净网 · 开屏跳过」（应用「净网跳过」）','warn');
-  }finally{apkSettingsOpening=false; await apkRefresh()}
+    toast('未能确认设置页已打开；可手动进入系统设置 → 无障碍，检查「净网 · 开屏跳过」','warn');
+  }finally{apkSettingsOpening=false; apkSettingsReturn()}
 }));
 $('#apkUninstall')&&($('#apkUninstall').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('卸载无障碍组件？\n\n会移除那个独立小 App。规则本身还在（存在本模块里），以后要用了再「安装组件」即可。'))return;
   const r=(await exec(`${APK} remove`,30000)).trim();
   toast(r.indexOf('removed')>=0||r==='gone'?'已卸载':'卸载失败：'+r,r.indexOf('removed')>=0||r==='gone'?'ok':'warn');
   await apkRefresh();
+}));
+$('#apkSync')&&($('#apkSync').onclick=e=>busy(e.currentTarget,async()=>{
+  try{
+    const r=await execR(`${APK} sync`,30000);
+    if(r.code||String(r.out||'').trim()!=='synced')toast('规则同步未完成，请检查规则列表和组件状态','warn');
+    else toast('规则已同步到开屏组件；无障碍授权未改动','ok');
+  }catch(e){toast('规则同步结果未知，未自动重试','warn')}
+  try{await apkRefresh()}catch(e){}
 }));
 $('#bApkLog')&&($('#bApkLog').onclick=e=>busy(e.currentTarget,async()=>{
   const t=(await exec(`${APK} log`,25000)).trim();
@@ -3367,7 +3457,7 @@ bindFold('#mToggle','#mBody',()=>{renderCands();loadApps().catch(()=>{})});
 
 
 
-bindFold('#plToggle','#plBody',()=>{loadPathlock()});
+bindFold('#plToggle','#plBody',()=>{loadPathlock();loadPlExc()});
 // 开屏列表默认不渲染（48 条 + 说明很重），点「展开」才加载
 let _spOpen=false,_spLoaded=false;
 $('#sToggle').onclick=e=>{
@@ -3400,11 +3490,23 @@ $('#sApply').onclick=e=>busy(e.currentTarget,async()=>{
     :'已尝试全部规则；登记 '+n+' 条，请查看各路径状态',
     n>0?'ok':'warn')});
 $('#sDisc').onclick=e=>busy(e.currentTarget,async()=>{
-  const box=$('#spcand');box.innerHTML='<div class="mut" style="padding:8px 0">正在扫描（只扫规则表里的 App，最多 1 分钟）…</div>';
-  await exec(`: > ${DATA}/discover.log; (${SP} discover > ${DATA}/discover.log 2>&1 </dev/null &)`);
-  let t='';
-  for(let i=0;i<45;i++){await sleep(1500);t=await exec(`cat ${DATA}/discover.log`);if(t.trim())break}
-  const rows=t.split('\n').filter(Boolean).map(l=>{const[p,r,kb]=l.split('|');return{p,r,kb:Number(kb)||0}});
+  const box=$('#spcand');box.innerHTML='<div class="mut" style="padding:8px 0">正在扫描规则表里的应用，耗时取决于应用数量…</div>';
+  const prefix=DATA+'/.discover-ui.';let run='',t='',result=null;
+  try{
+    const start=await execR(`umask 077; job=$(mktemp '${prefix}XXXXXXXXXX') || exit 1; sh '${MOD}/scripts/spawn.sh' "$job" sh -c 'sh "$1/scripts/splash.sh" discover; rc=$?; printf "\\nDISCOVER_EXIT=%s\\n" "$rc"' _ '${MOD}' >/dev/null || exit 1; printf '%s\\n' "$job"`);
+    run=String(start.out||'').trim();
+    if(start.code||!run.startsWith(prefix)||!/^[A-Za-z0-9]{10}$/.test(run.slice(prefix.length)))throw new Error('submission');
+    for(let i=0;i<45;i++){await sleep(1500);const r=await execR(`[ -f '${run}' ] && [ ! -L '${run}' ] && [ "$(wc -c < '${run}')" -le 2097152 ] && cat '${run}'`);
+      if(r.code)throw new Error('read');t=String(r.out||'');const m=t.match(/(?:^|\n)DISCOVER_EXIT=(\d{1,3})\r?\n$/);if(m){result=Number(m[1]);t=t.slice(0,m.index);break}}
+  }catch(e){}
+  if(result===null){box.textContent='扫描结果未知；任务可能仍在运行，请检查后再操作。';toast('扫描结果未知，未自动重试','warn');return}
+  try{await execR(`[ -f '${run}' ] && [ ! -L '${run}' ] && rm -f '${run}'`)}catch(e){}
+  if(result!==0){box.textContent='扫描未完成，请检查状态后重试。';toast('扫描失败','warn');return}
+  const lines=t.split('\n').filter(Boolean);
+  if(lines.some(l=>!/^([A-Za-z0-9_]+\.)+[A-Za-z0-9_]+\|(?:@sdcard:)?[^|\r\n]+\|\d+$/.test(l))){
+    box.textContent='扫描输出包含异常内容，候选未加载，请核查。';toast('扫描结果未确认','warn');return;
+  }
+  const rows=lines.map(l=>{const[p,r,kb]=l.split('|');return{p,r,kb:Number(kb)}});
   box.innerHTML=rows.length?`<h2 style="margin-top:14px">新发现的候选</h2>`+rows.map(x=>`<div class="row"><div style="min-width:0"><div class="ell">${esc(NAME[x.p]||BUILTIN_NAMES[x.p]||x.p)}</div>
     <div class="mut ell">${esc(x.r)} · ${x.kb}KB</div></div><button class="sec sm" data-add="${esc(x.p)}" data-rel="${esc(x.r)}">添加</button></div>`).join('')
     :'<div class="mut" style="padding:8px 0">没有发现新的广告缓存目录</div>';
@@ -3457,10 +3559,18 @@ $('#oClear').onclick=e=>busy(e.currentTarget,async()=>{const r=await execR(`${OB
 // 两组功能各自独立：系统广告开关（miui/统计）和 XSOF 组件分别显示、分别开关，
 // 状态一律按真实状态算（关了几个开关 / 禁用了几个组件），不再只看「有没有记录」
 async function sysStatus(){
-  const r=await execR(`${SY} status`),k=kv(r.out);
+  const paintXsof=(state)=>{
+    for(const [id,active] of [['#xsofOff',state==='disabled'],['#xsofOn',state==='enabled']]){
+      const b=$(id);if(!b)continue;b.classList.toggle('on',active);
+      if(state==='unknown'||state==='partial')b.removeAttribute('aria-pressed');else b.setAttribute('aria-pressed',String(active));
+    }
+  };
+  let r;try{r=await execR(`${SY} status`)}catch(e){r={code:1,out:''}}
+  const k=kv(r.out||'');
   if(r.code||!['0','1'].includes(k.miui)||!/^\d+$/.test(k.xsof_present||'')){
     $('#systat').textContent='系统广告状态未知，请稍后重试';
     const xs=$('#xsofstat');if(xs)xs.textContent='组件状态未知，请稍后重试';
+    paintXsof('unknown');
     return;
   }
   const off=Number(k.sysad_off||0);
@@ -3484,7 +3594,10 @@ async function sysStatus(){
   const xs=$('#xsofstat');
   if(xs){
     const pres=Number(k.xsof_present||0), dis=Number(k.xsof_disabled||0),unknown=Number(k.xsof_unknown||0);
-    if(unknown>0) xs.textContent='部分组件状态未知（'+unknown+' 项），无法确认是否已禁用';
+    const reliable=/^\d+$/.test(k.xsof_disabled||'')&&/^\d+$/.test(k.xsof_unknown||'')&&dis<=pres&&unknown<=pres;
+    paintXsof(!reliable||unknown>0||pres===0?'unknown':dis===pres?'disabled':dis===0?'enabled':'partial');
+    if(!reliable) xs.textContent='组件状态数据不完整，请稍后重试';
+    else if(unknown>0) xs.textContent='部分组件状态未知（'+unknown+' 项），无法确认是否已禁用';
     else if(pres===0) xs.textContent='未找到列出的 XSOF 组件，或组件查询不完整；不能据此判断品牌或系统。';
     else if(dis>=pres) xs.textContent='已识别的 '+dis+' 个小米 XSOF 组件已停用，可能影响反诈预警 · 行为库：'+(k.xsof_db||'无');
     else if(dis>0) xs.textContent='部分禁用：'+dis+'/'+pres+' 个 · 行为库：'+(k.xsof_db||'无');
@@ -3521,7 +3634,7 @@ $('#xsofOn').onclick=e=>busy(e.currentTarget,async()=>{
   const r=(await execR(`${SY} xsof-on`,60000));
   await sysStatus();toast(r.code===0?'已恢复':('恢复失败：'+(r.out||'执行失败')),r.code===0?'ok':'bad')});
 $('#xsofPurge').onclick=e=>busy(e.currentTarget,async()=>{
-  if(!await ask('清空本地行为库？\n\n会删除 fraud_detection_data.db（截图/录屏/装机记录），无法恢复。'))return;
+  if(!await ask('清空本地行为库？\n\n这不只是清除临时缓存：会删除 fraud_detection_data.db 及其辅助文件，可能含截图、录屏、安装等行为记录。删除后本模块无法恢复，也不能保证不影响依赖历史记录的检测。\n\n清空不改变组件禁用状态，组件运行时可能重新建库；可先确认组件状态，再决定是否清空。确定继续？'))return;
   let r;try{r=await execR(`${SY} xsof-purge`,30000)}catch(e){toast('清理结果未知，文件可能部分变化，请核查','warn');return}
   try{await sysStatus()}catch(e){}
   const out=(r.out||'').trim();
@@ -3608,13 +3721,15 @@ async function loadPathlock(){
 }
 $('#plOn').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('开启路径锁定？\n\n仅尝试锁定空文件和空目录；非空或无法安全验证的路径跳过。旧记录仅含路径，无法验证对象身份，处理旧记录可能修改其他对象的属性。请先保留记录和备份并人工核查。'))return;
-  // enable 只锁固定清单；逐 App 通配模式（ALOG / splash_* 等）要另外锁，
-  // 以前只有开机脚本会跑，用户点「开启」后这些目录要等下次开机才锁上
-  const first=await execR(`${PL} enable`,180000);
-  const second=first.code?first:await execR(`${PL} lockapps`,180000);
-  await plStatus();await loadPathlock();
-  if(second.code)toast('锁定未完成，记录已保留，请查看状态','warn');
-  else toast('已锁定 '+((second.out||'').trim().replace('locked=','')||0)+' 个路径','ok')});
+  // 固定清单和逐应用路径一次执行，避免两次操作之间被其他请求插入。
+  let result;
+  try{result=await execR(`${PL} enable`,180000)}catch(e){toast('路径锁定结果未知，请查看状态；未自动重试','warn');return}
+  try{await plStatus();await loadPathlock()}catch(e){}
+  const k=kv(result.out||'');
+  if(result.code===3&&/^\d+$/.test(k.attributes_unavailable||''))toast('已处理可核查路径；有 '+k.attributes_unavailable+' 个路径无法读取属性，已跳过','warn');
+  else if(result.code||!/^\d+$/.test(k.locked||''))toast('锁定未完成，记录已保留，请查看状态','warn');
+  else if(k.locked==='0')toast('未登记锁定路径；本次未找到可锁定的空路径','warn');
+  else toast('已登记 '+k.locked+' 个锁定路径','ok')});
 $('#plOff').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('解锁全部登记路径？\n\n旧记录仅含路径，无法验证当前对象身份；解锁可能修改其他对象的属性。请先保留记录和备份并人工核查。'))return;
   const r=await execR(`${PL} disable`,180000);await plStatus();await loadPathlock();
@@ -3622,14 +3737,23 @@ $('#plOff').onclick=e=>busy(e.currentTarget,async()=>{
   else toast('已解锁登记的路径')});
 // 排除名单：读写模块内的 rules/pathlock.exclude.txt，用户不用进文件管理器
 const PLEX=`${MOD}/rules/pathlock.exclude.txt`;
+let plExcLoaded=false,plExcLoading=false;
 async function loadPlExc(){
-  try{const t=(await exec(`grep -v '^[[:space:]]*#' ${PLEX} 2>/dev/null`)).trim();$('#plexc').value=t||''}catch(e){$('#plexc').value=''}
+  if(plExcLoaded||plExcLoading)return;
+  plExcLoading=true;const box=$('#plexc'),before=box.value;
+  try{const r=await execR(`cat '${PLEX}'`);if(r.code)throw new Error('read');
+    if(box.value!==before)throw new Error('edited while loading');
+    box.value=String(r.out||'').split('\n').filter(l=>!/^\s*#/.test(l)).join('\n').trim();
+    plExcLoaded=true;$('#plExSave').disabled=false;
+  }catch(e){toast('排除名单读取失败或编辑中，保留当前内容；请重新展开重试','warn')}
+  finally{plExcLoading=false}
 }
 $('#plExSave').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!plExcLoaded){toast('尚未成功读取排除名单，不能保存','warn');return}
   const v=$('#plexc').value;
   let saved;
   // 同目录临时文件准备成功后才替换，解码失败不会先截断原名单。
-  const saveCmd=`_t=$(mktemp '${PLEX}.tmp.XXXXXXXX') || exit 1; if [ ! -d '${PLEX}' ] && [ ! -L '${PLEX}' ] && printf '%s' '${b64(v)}' | base64 -d > "$_t" && mv -f "$_t" '${PLEX}'; then :; else rm -f "$_t"; exit 1; fi`;
+  const saveCmd=`_t=$(mktemp '${PLEX}.tmp.XXXXXXXX') || exit 1; if [ ! -d '${PLEX}' ] && [ ! -L '${PLEX}' ] && printf '%s' '${b64(v)}' | base64 -d > "$_t" && mv -fT "$_t" '${PLEX}'; then :; else rm -f "$_t"; exit 1; fi`;
   try{saved=await execR(saveCmd)}catch(e){toast('排除名单保存结果未知，请核查；未执行解锁或重锁','warn');return}
   if(saved.code){toast('排除名单保存失败，未执行解锁或重锁','warn');return}
   if(!await ask('排除名单已保存。要现在自动解锁并重新锁定吗？\n\n旧记录仅含路径，无法验证当前对象身份；解锁可能修改其他对象的属性。请先保留记录和备份并人工核查。取消则不执行解锁或重锁，名单不保证立即生效。')){toast('排除名单已保存，未执行解锁或重锁，不保证立即生效','warn');return}
@@ -3644,32 +3768,32 @@ $('#plExSave').onclick=e=>busy(e.currentTarget,async()=>{
 
 // ---- 组件上传拦截 ----
 async function fwStatus(){
-  const k=kv(await exec(`${FW} status`));
-  if(k.safety==='blocked'){$('#fwstat').textContent='⚠ 保护模式：已有规则状态未知，自动启停暂不可用。原规则与备份已保留，请重启后人工核查。';return}
-  if(k.backend==='none'){$('#fwstat').textContent='⚠ 本机没有可用的防火墙后端（iptables / nft 都不可用）';return}
-  const mode=k.mode==='all'?'全拦':'端口 '+(k.ports||'80/443').replace(/ /g,'/');
-  // 把「已建立规则的次数」也显示出来（status 早就输出 count，界面一直没用）
-  const cnt=Number(k.count||0);
-  $('#fwstat').textContent=(k.enabled==='1'?'拦截运行中':'未开启')+' · '+(k.present||0)+'/'+(k.targets||0)+' 个目标组件 · '+mode
-    +(cnt>0?' · 已下发 '+cnt+' 次规则':'')
-    +(k.enabled==='1'?' · 开机自动保持':'')+(k.backend==='nft'?' · nftables':'');
+  const el=$('#fwstat');if(!el)return;
+  try{
+    const res=await execR(`${FW} status`,12000),k=kv(res.out||'');
+    if(res.code||!['on','off','removed'].includes(k.desired))throw Error('firewall status');
+    const text={on:'已核对',off:'未挂载',unregistered:'未登记',unknown:'未知',unconfirmed:'未确认',unsupported:'缺少应用工具'};
+    el.textContent=(k.desired==='on'?'请求开启':'请求关闭')+' · IPv4 '+(text[k.ipv4]||'未知')+' · IPv6 '+(text[k.ipv6]||'未知')
+      +(k.targets==='none'?' · 无可单独拦截的目标':k.targets==='unknown'?' · 目标身份未确认':'');
+  }catch(e){el.textContent='新版防火墙状态未知；旧规则未自动处理'}
 }
-$('#fwOn').onclick=e=>busy(e.currentTarget,async()=>{
-  const st=kv(await exec(`${FW} status`));
-  if(st.safety==='blocked'){toast('保护模式：规则归属未知，暂不自动启用','warn');await fwStatus();return}
-  if(!await ask('开启组件上传拦截？\n\n端口模式：只断目标组件对 80/443/8080/8443 的访问（云端上报基本都走这些），互传、投屏、互联照常。'))return;
-  const rr=await execR(`${FW} enable`,60000), r=(rr.out||'').trim();
-  if(r.includes('no-backend')){toast('本机没有可用的防火墙后端（iptables / nft 都不行）','bad');await fwStatus();return}
-  if(rr.code!==0||r.startsWith('fail')){toast('开启失败：'+(r||'防火墙规则没有安装完整'),'bad');await fwStatus();return}
-  await sleep(500);await fwStatus();toast('已开启（开机自动守护）','ok')});
-$('#fwOff').onclick=e=>busy(e.currentTarget,async()=>{
-  const st=kv(await exec(`${FW} status`));
-  if(st.safety==='blocked'){toast('保护模式：原规则和备份保留，请人工核查','warn');await fwStatus();return}
-  if(!await ask('关闭拦截并清除所有规则、恢复采集权限？'))return;
-  const rr=await execR(`${FW} disable`,60000), r=(rr.out||'').trim();
-  await fwStatus();
-  if(rr.code!==0||r.startsWith('fail')){toast('关闭/恢复失败：'+(r||'命令执行失败'),'bad');return}
-  toast('已关闭并恢复','ok')});
+let fwRequestVersion=0,fwRequestQueue=Promise.resolve();
+async function fwRequest(enable){
+  if(!await ask(enable?'开启组件上传拦截？\n\n仅处理可单独识别的目标 UID 和指定端口，会跳过常见本地网段；请验证互传等功能。不会修改旧规则或采集权限。':'关闭本模块新版拦截？\n\n仅撤销新版登记的规则；旧规则和采集权限保持原状。'))return;
+  const ticket=++fwRequestVersion;
+  const enqueue=async()=>{try{
+    if(ticket!==fwRequestVersion)return;
+    const res=await execR(`${FW} ${enable?'enable':'disable'}`,12000);
+    if(ticket!==fwRequestVersion)return;
+    if(!res.code&&String(res.out||'').trim()==='queued')toast('请求已交给后台；请查看 IPv4 / IPv6 回读','ok');
+    else toast('后台请求未确认，设置可能已保存；请检查状态','warn');
+  }catch(e){if(ticket===fwRequestVersion)toast('操作结果未知，未自动重试','warn')}
+  setTimeout(()=>{if(ticket===fwRequestVersion&&curTab==='apps')fwStatus()},1500);};
+  fwRequestQueue=fwRequestQueue.then(enqueue,enqueue);
+  await fwRequestQueue;
+}
+$('#fwOn').onclick=e=>busy(e.currentTarget,()=>fwRequest(true));
+$('#fwOff').onclick=e=>busy(e.currentTarget,()=>fwRequest(false));
 
 const TABS=['home','rules','apps','lists'],TITLES={home:'首页',rules:'规则',apps:'应用',lists:'名单'};
 let curTab='home';
@@ -3689,10 +3813,9 @@ function go(n){
   $('#tabbar .ind').style.transform=`translateX(${TABS.indexOf(n)*100}%)`;
   $('#ttl').textContent=TITLES[n];window.scrollTo(0,0);
   try{sessionStorage.setItem('tab',n)}catch(e){}
-  // 先把页面切过去（上面已完成），再让状态加载在下一帧跑：
-  // WebView 首次执行这些命令会占住主线程，同步调用会让点击看起来"没反应"
+  // 丢弃用户已经切走的延迟钩子；应用页自身还会等待绘制机会。
   const h=window.__tabHooks&&window.__tabHooks[n];
-  if(h)setTimeout(()=>{try{h()}catch(e){}},0);
+  if(h)setTimeout(()=>{if(curTab===n)try{h()}catch(e){}},0);
 }
 document.querySelectorAll('#tabbar [data-tab]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.tab)));
 try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}catch(e){}
@@ -3703,27 +3826,56 @@ try{const t=sessionStorage.getItem('tab');if(TABS.includes(t)&&t!=='home')go(t)}
   const APP_JOBS={
     rules:()=>loadSkipRules(),apk:()=>apkRefresh(),skipControl:()=>skipControlStatus(),mon:()=>monStatus().then(()=>loadCands()),skip:()=>skipStatus(),
     splash:()=>splashStatus(),observe:()=>observeStatus().then(()=>loadObserve()),
-    sys:()=>sysStatus(),imp:()=>impStatus(),pl:()=>plStatus(),fw:()=>fwStatus(),exc:()=>loadPlExc(),pathlock:()=>loadPathlock()};
-  const AJ_DONE={},AJ_RUN={};
-  const runJob=k=>{
-    if(AJ_DONE[k])return Promise.resolve(true);
-    if(AJ_RUN[k])return AJ_RUN[k];
-    let task;
-    try{task=APP_JOBS[k]()}catch(e){return Promise.resolve(false)}
-    return AJ_RUN[k]=Promise.resolve(task).then(()=>{AJ_DONE[k]=1;return true},()=>false).then(ok=>{delete AJ_RUN[k];return ok});
-  };
+    sys:()=>sysStatus(),imp:()=>impStatus(),pl:()=>plStatus(),fw:()=>fwStatus()};
   window.__tabHooks=window.__tabHooks||{};
-  window.__tabHooks.apps=()=>{
-    // 各个应用选择列表展开时再加载，避免包名扫描阻塞跳过规则卡片。
-    if(!window.__appsJobsRunning)window.__appsJobsRunning=(async()=>{
-      const keys=Object.keys(APP_JOBS);
-      for(const key of keys){
-        if(curTab!=='apps'||document.hidden)break;
-        await runJob(key);
-        await sleep(50);
-      }
-    })().finally(()=>{window.__appsJobsRunning=null});
+  // 两次 rAF 中间留一次绘制机会；单个 timer 或单次 rAF 均不保证页面已画出。
+  // 旧 WebView 没有 rAF 时退化为两个 timer，无法保证真实绘制。
+  const nextFrame=cb=>typeof window.requestAnimationFrame==='function'?window.requestAnimationFrame(cb):setTimeout(cb,16);
+  let appsScheduled=false,appsPreviewBusy=false;
+  async function showAppsSnapshot(){
+    if(appsPreviewBusy)return;
+    appsPreviewBusy=true;
+    const el=$('#appsSnapshotInfo');
+    const card=$('#appsSnapshotCard'),title=$('#appsSnapshotTitle');
+    try{
+      const r=await execR(`sh ${MOD}/scripts/appstatus_snapshot.sh read`,6000);
+      const lines=String(r.out||'').trim().split('\n');
+      const keys=['freshness','appstatus_snapshot','time','boot','learn_auto','splash_enabled','splash_legacy','splash_registered','splash_skipped','skip_state','skip_mode','splash_chattr','other','end'];
+      if(r.code||lines.length!==keys.length||lines.some((l,i)=>!l.startsWith(keys[i]+'=')||l.split('=').length!==2))throw Error('snapshot');
+      const v=Object.fromEntries(lines.map(l=>l.split('=')));
+      if(!['fresh','stale'].includes(v.freshness)||v.appstatus_snapshot!=='v1'||!/^\d{1,12}$/.test(v.time)||!/^[a-fA-F0-9-]{1,64}$/.test(v.boot)||!['0','1','unknown'].includes(v.learn_auto)||!['0','1','unknown'].includes(v.splash_enabled)||!['0','1','unknown'].includes(v.splash_legacy)||! /^(unknown|\d{1,8})$/.test(v.splash_registered)||! /^(unknown|\d{1,8})$/.test(v.splash_skipped)||!['on','off','unknown'].includes(v.skip_state)||!['independent','legacy','unknown'].includes(v.skip_mode)||v.splash_chattr!=='unknown'||v.other!=='unknown'||v.end!=='1')throw Error('snapshot');
+      const when=new Date(Number(v.time)*1000);if(!Number.isFinite(when.getTime()))throw Error('time');
+      const yesno=x=>x==='1'?'开':x==='0'?'关':'未知';
+      const unknown=v.freshness==='stale'||[v.learn_auto,v.skip_state,v.splash_enabled,v.splash_registered].includes('unknown');
+      card.dataset.state=unknown?'unknown':'preview';
+      title.textContent=v.freshness==='stale'?'摘要已过期 · 请核对':unknown?'摘要部分未知 · 请核对':'后台摘要可用 · 仅供预览';
+      el.textContent='后台采样 '+when.toLocaleString()+'（仅供预览）：自动学习 '+yesno(v.learn_auto)+'；开屏策略 '+({on:'开',off:'关',unknown:'未知'}[v.skip_state])+'；缓存自动补锁 '+yesno(v.splash_enabled)+'，登记 '+v.splash_registered+' 条。其他状态未知；操作前请核对实时状态。';
+    }catch(e){card.dataset.state='unknown';title.textContent='后台摘要不可用 · 状态未知';el.textContent='摘要缺失、过期或读取失败，当前状态未知。请点击下方「核对实时状态」。'}
+    finally{appsPreviewBusy=false}
+  }
+  const scheduleApps=()=>{
+    if(appsScheduled||curTab!=='apps'||document.hidden)return;
+    appsScheduled=true;
+    nextFrame(()=>nextFrame(()=>{
+      appsScheduled=false;
+      if(curTab==='apps'&&!document.hidden)showAppsSnapshot();
+    }));
   };
+  $('#appsStatusRefresh').onclick=e=>busy(e.currentTarget,async()=>{
+    let failed=false,interrupted=false;
+    for(const key of Object.keys(APP_JOBS)){
+      if(curTab!=='apps'||document.hidden){interrupted=true;break}
+      try{await APP_JOBS[key]()}catch(e){failed=true}
+      await sleep(50);
+    }
+    // 手动核对后顺便请求后台生成下一份摘要；提交不等于采样成功。
+    if(!interrupted){
+      try{await execR(`sh '${MOD}/scripts/spawn.sh' /dev/null sh '${MOD}/scripts/appstatus_snapshot.sh' refresh`,6000)}catch(e){}
+    }
+    toast(interrupted?'状态核对已中断，请返回后重试':failed?'部分状态未能确认，请查看各项提示':'已请求状态核对；请查看各项提示，实际运行和拦截仍需核查','warn');
+  });
+  window.__tabHooks.apps=scheduleApps;
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&curTab==='apps')scheduleApps()});
   // sessionStorage 的恢复发生在注册之前，只补当前应用页一次。
   if(curTab==='apps'){try{window.__tabHooks.apps()}catch(e){}}
   // 只有「没有缓存、真的要从零读」时才显示浮条；

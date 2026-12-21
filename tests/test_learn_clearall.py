@@ -20,6 +20,7 @@ class ClearAllTest(unittest.TestCase):
         source = (ROOT / 'scripts/learn.sh').read_text().replace('/data/', str(self.root) + '/data/')
         (scripts / 'learn.sh').write_text(source)
         shutil.copy(ROOT / 'scripts/powerlib.sh', scripts / 'powerlib.sh')
+        shutil.copy(ROOT / 'scripts/daemon_lock.sh', scripts / 'daemon_lock.sh')
         (scripts / 'adblock.sh').write_text(
             '#!/bin/sh\nprintf "%s\\n" "$1" >> "$TEST_LOG"\n'
             'if [ "$MUTATE" = 1 ]; then printf "new.example\\n" > "$ADB_DATA/learned.txt"; printf "com.new.app\\n" > "$ADB_DATA/monitor_apps.txt"; fi\n'
