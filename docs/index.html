@@ -385,18 +385,18 @@ footer a{color:var(--muted);text-decoration:underline}
   <h1 class="rise d1">规则拦截，谨慎共存</h1>
   <p class="sub rise d2">以 hosts 域名拦截为主的去广告模块，不接管 53 端口；还提供可选的开屏跳过、缓存锁定和后台监测。</p>
   <div class="badges rise d2">
-    <span class="badge">v3.9.152 测试版</span>
+    <span class="badge">v3.9.153 测试版</span>
     <span class="badge">可选后台功能</span>
     <span class="badge">离线可用</span>
     <span class="badge">3 MB</span>
     <span class="badge">76,758 条内置基线</span>
   </div>
   <div class="cta2 rise d3">
-    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.152-test.zip">下载安装包</a>
-    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/raw/refs/heads/main/docs/ksu_adblock-v3.9.152-test.zip">GitHub 备用线路</a>
+    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.153-test.zip">下载安装包</a>
+    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/raw/refs/heads/main/docs/ksu_adblock-v3.9.153-test.zip">GitHub 备用线路</a>
     <a class="btn ghost" href="#changes">版本更新</a>
   </div>
-  <p class="note">当前下载为 v3.9.152 测试版：旧 hosts 挂载不一致尚未根治，重启或软重启不保证生效；新版防火墙、主题和后台摘要仍需真机核验。临时 Root 用户重启可能失去 Root，请谨慎选择。</p>
+  <p class="note">当前下载为 v3.9.153 测试版：旧 hosts 挂载不一致尚未根治，重启或软重启不保证生效；新版防火墙、主题和后台摘要仍需真机核验。临时 Root 用户重启可能失去 Root，请谨慎选择。</p>
   <details class="note"><summary>KernelSU 提示 Installation Blocked，无法安装？</summary>
     <p>若提示“自定义安装器元模块已禁用”（Current state: Disabled），通常是当前运行的元模块已被标记为禁用。请先在 KernelSU 模块列表确认它的名称；若是你原本使用且信任的元模块，可重新启用并重启后再试。</p>
     <p>若提示 Pending changes，请先重启。新版本 KernelSU 可能需要独立的元模块；没有安装时请查阅 <a href="https://kernelsu.org/guide/metamodule.html" target="_blank" rel="noopener">KernelSU 元模块官方说明</a>，确认适合设备的方案。元模块影响所有模块，不要随意卸载或同时安装多个。</p>
@@ -553,7 +553,7 @@ footer a{color:var(--muted);text-decoration:underline}
   <p class="lead">展示最近 5 个版本（含当前版）的更新记录和下载；更早版本仍保留在发布记录中。</p>
   <div id="verlist"></div>
   <p class="note" style="margin-top:20px">
-    最新版提供 <a href="./ksu_adblock-v3.9.152-test.zip.sha256">校验</a> 值，下载后建议核对。
+    最新版提供 <a href="./ksu_adblock-v3.9.153-test.zip.sha256">校验</a> 值，下载后建议核对。
     主下载按钮走 jsDelivr CDN，域名不含 github.com，不会被「GitHub 加速」类插件改写。
     更早的完整历史见 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。
   </p>
@@ -630,7 +630,7 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <script>
 const VERSIONS=[
-{v:`v3.9.152-test`,h:`<h4>应用页与状态提示改进</h4><p>优化黑白主题和摘要提示；应用页进入时只读后台摘要，摘要不可用或过期时提示手动核对。后台摘要仅作带时间的预览，不能代替实时状态或授权。</p><p>修复多项状态误报和应用扫描兼容性；相同 hosts 不再无谓替换 inode。已挂载旧文件的热切换仍未解决；新防火墙及本版 UI 仍需真机验证。测试版不会推送到稳定版自动更新通道。</p>`},
+{v:`v3.9.153-test`,h:`<h4>应用页与黑白主题改进</h4><p>精修黑白主题的静态层次和细节，改善后台摘要状态提示；应用页进入时只读后台摘要，摘要不可用或过期时提示手动核对。摘要仅作带时间的预览，不能代替实时状态或授权。</p><p>修复多项状态误报和应用扫描兼容性；相同 hosts 不再无谓替换 inode。已挂载旧文件的热切换仍未解决；新防火墙及本版 UI 仍需真机验证。测试版不会推送到稳定版自动更新通道。</p>`},
 {v:`v3.9.141-test`,h:`<h4>小米组件与反馈保护</h4><p>改善小米组件状态查询；已确认停用但原始状态未知的旧 XSOF 记录予以保留，不重复修改也不自动恢复。组件停用不再自动清除行为库，需要时通过单独入口确认。</p><p>模块内组件操作增加协作锁和账本保护；日志增加部分脱敏故障提示。旧 hosts 和防火墙问题仍未解决；不协作的其他 root 进程不受锁约束，未经 Android 真机验证。</p>`},
 {v:`v3.9.140-test`,h:`<h4>反馈日志补全</h4><p>反馈新增最近页面更新的退出码和挂载失败标记、后台重建错误摘要。首次选择开启后，会在本机保存部分固定操作及固定提示，生成反馈时附带；动态详情、网址、名单和原始日志不收集，可随时关闭或清空。</p><p>记录不是完整操作录像，历史未记录内容无法恢复。旧 hosts 挂载和防火墙问题尚未解决；日志授权、显示和保存仍需 Android 真机验证。</p>`},
 {v:`v3.9.139-test`,h:`<h4>后台只读摘要与诊断</h4><p>守护进程尝试每五分钟生成内置来源开关摘要，供规则页只读预览；不保存网址、自定义源或规则内容，也不采集条数。后台任务可能未启动或摘要过期，操作前仍需同步。</p><p>自愈预约增加同次开机去重；反馈增加匿名挂载点计数。旧 hosts 自动替换、全部后台任务启动确认和防火墙切换仍未解决，未经 Android 真机验证。</p>`},

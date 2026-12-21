@@ -21,10 +21,10 @@ if [ ! -L "$_ILOG" ] && [ -f "$_ILOG" ] && [ -r "$_ILOG" ] &&
   case "$_ilog_size" in ''|*[!0-9]*|???????*) : ;; *) [ "$_ilog_size" -le 1048576 ] && _ILOG_OK=1 ;; esac
 fi
 ilog() { [ "$_ILOG_OK" = 1 ] && echo "[$(date '+%F %T')] $*" >> "$_ILOG" 2>/dev/null || :; }
-ilog "=== 开始安装 v3.9.152 测试版 ==="
+ilog "=== 开始安装 v3.9.153 测试版 ==="
 ilog "MODPATH=$MODPATH KSU=$KSU APATCH=$APATCH MAGISK=$MAGISK_VER"
 ui_print "========================================"
-ui_print " 净网 · 去广告  v3.9.152 测试版"
+ui_print " 净网 · 去广告  v3.9.153 测试版"
 ui_print " 一站式：域名拦截 + 开屏跳过 + 缓存锁定"
 ui_print "        + 系统监控屏蔽 + 组件上传拦截"
 ui_print ""
