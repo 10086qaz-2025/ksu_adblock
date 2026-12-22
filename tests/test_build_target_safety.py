@@ -134,7 +134,7 @@ class BuildTargetSafety(unittest.TestCase):
         history.write_text('old|1|name|url\n')
         text = self.script.read_text()
         start = text.index('norm() {')
-        end = text.index('\n}\n\n# 白名单文本', start) + 3
+        end = text.index('\n}\n', start) + 3
         self.script.write_text(text[:start] + 'norm() { return 1; }\n' + text[end:])
         result = self.run_build()
         self.assertNotEqual(result.returncode, 0)
