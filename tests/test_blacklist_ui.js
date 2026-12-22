@@ -15,14 +15,15 @@ const c=vm.createContext({window:{__blacklistBase:'base'},MOD:'/mock/module',SH:
   execR:async cmd=>{calls.push(cmd);if(cmd.includes('append')){if(mode==='appendTimeout')throw Error('timeout');if(mode==='appendFail')return {code:1,out:''};return {code:0,out:''}}
     if(mode==='rebuildTimeout')throw Error('timeout');if(mode==='rebuildFail')return {code:1,out:''};
     return {code:0,out:mode==='deferred'?'apply-deferred\nRules: 1':'Rules: 1'};}});
-vm.runInContext(html.slice(start,end),c);
+const helpers=html.slice(html.indexOf('function blacklistFeedback('),html.indexOf("\n$('#src').addEventListener"));
+vm.runInContext(helpers+'\n'+html.slice(start,end),c);
 const click=()=>handler({target:{dataset:{blk:'test.example'}}});
 (async()=>{
   mode='appendFail';await click();assert.match(messages.at(-1),/保存失败/);assert.equal(calls.length,1);
   calls=[];mode='appendTimeout';await click();assert.match(messages.at(-1),/结果未知/);assert.equal(c.window.__blacklistBase,null);assert.equal(calls.length,1);
-  calls=[];mode='rebuildFail';await click();assert.match(messages.at(-1),/已保存.*未确认/);assert.equal(calls.length,2);
-  calls=[];mode='rebuildTimeout';await click();assert.match(messages.at(-1),/已保存.*未知/);
-  calls=[];mode='deferred';await click();assert.match(messages.at(-1),/延后/);
-  calls=[];mode='ok';await click();assert.match(messages.at(-1),/已保存并重建/);assert(!messages.at(-1).includes('已生效'));
+   calls=[];mode='rebuildFail';await click();assert.match(messages.at(-1),/已保存.*没确认/);assert.equal(calls.length,2);
+   calls=[];mode='rebuildTimeout';await click();assert.match(messages.at(-1),/已保存.*没收到/);
+   calls=[];mode='deferred';await click();assert.match(messages.at(-1),/没有切换/);
+   calls=[];mode='ok';await click();assert.match(messages.at(-1),/已保存.*重做了/);assert(!messages.at(-1).includes('已生效'));
   console.log('blacklist UI safety checks passed');
 })().catch(e=>{console.error(e);process.exitCode=1});

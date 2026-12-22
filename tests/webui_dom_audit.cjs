@@ -22,7 +22,7 @@ const dom=new JSDOM(html,{url:'https://module.invalid/',runScripts:'dangerously'
       let code=1,out='';
       if(/adblock\.sh sources$/.test(cmd)){code=0;out='builtin|1|基础规则|12\nfixture|0|测试来源|0\n'}
       else if(/adblock\.sh suspend-status$/.test(cmd)){code=0;out='suspended=1\nleft=900\nvalid=1\n'}
-      else if(/adblock\.sh check fixture\.example$/.test(cmd)){code=0;out='BLOCKED\n'}
+      else if(/adblock\.sh check-status fixture\.example$/.test(cmd)){code=0;out='domain_check=v1\nblacklist=yes\ngenerated=blocked\nlive=absent\nend=1\n'}
       else if(/verify\.sh$/.test(cmd)){code=0;out='结果：正常 1 项\n'}
       else if(/firewall_managed\.sh (enable|disable)$/.test(cmd)){code=0;out='queued\n'}
       else if(/firewall_managed\.sh status$/.test(cmd)){code=0;out='desired=off\nipv4=unregistered\nipv6=unregistered\n'}
@@ -66,9 +66,10 @@ function wiring(el,event){
   await click('bStReset');assert(d.getElementById('modal').classList.contains('show'));
   await click('mno');assert(!recorded(/stats\.sh reset$/));exercised.push('首页：取消重置统计不写入');
   await open('rules');await click('srcSync');assert(recorded(/adblock\.sh sources$/));exercised.push('规则：同步规则源');
+  await open('lists');await click('bBlackCheck');assert(d.getElementById('tab-rules').classList.contains('active'));
   d.getElementById('dom').value='fixture.example';await click('bChk');
-  assert(recorded(/adblock\.sh check fixture\.example$/));
-  assert.match(d.getElementById('res').textContent,/不代表系统实际解析/);exercised.push('规则：域名查询与生效边界');
+  assert(recorded(/adblock\.sh check-status fixture\.example$/));
+  assert.match(d.getElementById('res').textContent,/手机当前规则：没找到拦截条目/);exercised.push('名单跳到规则：分别读取保存、生成和系统规则');
   await open('apps');await click('fwOn');assert(d.getElementById('modal').classList.contains('show'));
   await click('mno');assert(!recorded(/firewall_managed\.sh enable$/));
   await click('fwOn');await click('mok');assert(recorded(/firewall_managed\.sh enable$/));exercised.push('应用：防火墙取消不写入、确认只提交后台');

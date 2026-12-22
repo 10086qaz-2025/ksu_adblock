@@ -58,6 +58,62 @@ class HostsRebuildTest(unittest.TestCase):
         self.assertIn("Rules:", result.stdout, result.stderr)
         return result
 
+    def test_blacklist_saved_and_built_but_old_system_file_is_reported(self):
+        domain = 'manual-block.example.test'
+        live = self.root / 'system/etc/hosts'
+        live.parent.mkdir(parents=True)
+        self.rebuild()
+        live.write_bytes((self.data / 'hosts.full').read_bytes())
+        old = live.read_bytes()
+        self.mountinfo.write_text(ROOT_MOUNT + f'2 1 0:2 /previous {live} ro - tmpfs tmpfs ro\n')
+        saved = subprocess.run(['sh', str(SOURCE.parent / 'blacklist.sh'), 'append', domain],
+                               env=self.env, capture_output=True, text=True, timeout=15)
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        env = dict(self.env, ADB_NO_MOUNT='0')
+        applied = subprocess.run(['sh', str(self.script), 'rebuild'], env=env, text=True,
+                                 capture_output=True, timeout=30)
+        self.assertNotEqual(applied.returncode, 0)
+        self.assertIn('hosts-candidate-pending=1', applied.stdout)
+        checked = subprocess.run(['sh', str(self.script), 'check-status', domain], env=env,
+                                 capture_output=True, text=True, timeout=15)
+        self.assertEqual(checked.stdout, 'domain_check=v1\nblacklist=yes\ngenerated=blocked\nlive=absent\nend=1\n')
+        self.assertEqual(live.read_bytes(), old)
+        self.assertFalse(self.mount_log.exists())
+
+    def test_manual_blacklist_normalizes_urls_without_overriding_whitelist(self):
+        raw = 'HTTPS://Ads.Example.Test.:443/image.png?q=x#fragment\ntracker.example.test.\n'
+        raw += 'https://example.test.evil.test@allow.example.test/\nhttps://bad.example.test:00000/a\nhttps://192.0.2.1/a\n'
+        raw += 'https://allow.example.test/ads\n-.excluded.example.test\n'
+        (self.data / 'blacklist.txt').write_text(raw)
+        (self.data / 'whitelist.txt').write_text('allow.example.test\n')
+        self.rebuild()
+        full = (self.data / 'hosts.full').read_text().splitlines()
+        self.assertIn('0.0.0.0 ads.example.test', full)
+        self.assertIn('0.0.0.0 tracker.example.test', full)
+        self.assertNotIn('0.0.0.0 allow.example.test', full)
+        self.assertNotIn('0.0.0.0 example.test.evil.test', full)
+        self.assertNotIn('0.0.0.0 bad.example.test', full)
+        self.assertNotIn('0.0.0.0 192.0.2.1', full)
+        self.assertNotIn('0.0.0.0 excluded.example.test', full)
+        self.assertEqual((self.data / 'blacklist.txt').read_text(), raw)
+
+    def test_unreadable_blacklist_preserves_previous_candidate(self):
+        self.rebuild()
+        full = self.data / 'hosts.full'
+        previous = full.read_bytes()
+        blacklist = self.data / 'blacklist.txt'
+        blacklist.unlink()
+        foreign = self.root / 'foreign'
+        foreign.write_text('foreign.example.test\n')
+        stamp = foreign.stat().st_mtime_ns
+        blacklist.symlink_to(foreign)
+        result = subprocess.run(['sh', str(self.script), 'rebuild'], env=self.env,
+                                capture_output=True, text=True, timeout=15)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('黑名单读取失败', result.stderr)
+        self.assertEqual(full.read_bytes(), previous)
+        self.assertEqual(foreign.stat().st_mtime_ns, stamp)
+
     def test_identical_rebuild_preserves_manager_hosts_inode(self):
         full = self.data / 'hosts.full'
         self.assertIn('apply-deferred', self.rebuild().stdout)

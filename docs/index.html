@@ -385,18 +385,18 @@ footer a{color:var(--muted);text-decoration:underline}
   <h1 class="rise d1">规则拦截，谨慎共存</h1>
   <p class="sub rise d2">以 hosts 域名拦截为主的去广告模块，不接管 53 端口；还提供可选的开屏跳过、缓存锁定和后台监测。</p>
   <div class="badges rise d2">
-    <span class="badge">v3.9.157 测试版</span>
+    <span class="badge">v3.9.159 测试版</span>
     <span class="badge">可选后台功能</span>
     <span class="badge">离线可用</span>
     <span class="badge">3 MB</span>
     <span class="badge">76,758 条内置基线</span>
   </div>
   <div class="cta2 rise d3">
-    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.157-test.zip">下载安装包</a>
-    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/raw/refs/heads/main/docs/ksu_adblock-v3.9.157-test.zip">GitHub 备用线路</a>
+    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.159-test.zip">下载安装包</a>
+    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/raw/refs/heads/main/docs/ksu_adblock-v3.9.159-test.zip">GitHub 备用线路</a>
     <a class="btn ghost" href="#changes">版本更新</a>
   </div>
-  <p class="note">当前下载为 v3.9.157 测试版，不走正式版自动更新。若首页显示「手机还没用上新规则」，先点「检查新规则」，不用重复下载。156 已在一台 KernelSU 真机确认完整启动后规则一致；运行中不保证立刻换上，新包仍待真机验收。临时 Root 用户不要为此直接重启。</p>
+  <p class="note">当前下载为 v3.9.159 测试版，不走正式版自动更新。黑名单没拦住时，点「名单 → 查某一条」，比较已保存、已生成和手机当前规则。本版不保证运行中立即换上新规则；不用反复保存或下载。临时 Root 用户不要为此直接重启。</p>
   <details class="note"><summary>KernelSU 提示 Installation Blocked，无法安装？</summary>
     <p>若提示“自定义安装器元模块已禁用”（Current state: Disabled），通常是当前运行的元模块已被标记为禁用。请先在 KernelSU 模块列表确认它的名称；若是你原本使用且信任的元模块，可重新启用并重启后再试。</p>
     <p>若提示 Pending changes，请先重启。新版本 KernelSU 可能需要独立的元模块；没有安装时请查阅 <a href="https://kernelsu.org/guide/metamodule.html" target="_blank" rel="noopener">KernelSU 元模块官方说明</a>，确认适合设备的方案。元模块影响所有模块，不要随意卸载或同时安装多个。</p>
@@ -553,7 +553,7 @@ footer a{color:var(--muted);text-decoration:underline}
   <p class="lead">展示最近 5 个版本（含当前版）的更新记录和下载；更早版本仍保留在发布记录中。</p>
   <div id="verlist"></div>
   <p class="note" style="margin-top:20px">
-    最新版提供 <a href="./ksu_adblock-v3.9.157-test.zip.sha256">校验</a> 值，下载后建议核对。
+    最新版提供 <a href="./ksu_adblock-v3.9.159-test.zip.sha256">校验</a> 值，下载后建议核对。
     主下载按钮走 jsDelivr CDN，域名不含 github.com，不会被「GitHub 加速」类插件改写。
     更早的完整历史见 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。
   </p>
@@ -630,6 +630,7 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <script>
 const VERSIONS=[
+{v:`v3.9.159-test`,h:`<h4>修正黑名单解析和检查</h4><p>支持从 HTTP/HTTPS 网址提取域名、去掉域名末尾的点；读不到黑名单时保留上一份规则。新增「查某一条」，分别查看黑名单、生成的规则和手机当前规则。</p><p>白名单优先级不变；不强制替换运行中的旧文件，仍需真机验证。正式版自动更新通道不变。</p>`},
 {v:`v3.9.157-test`,h:`<h4>中文操作提示与两套布局</h4><p>把检查、下载、用已有内容重做规则分开；失败说明给出下一步，不建议重复下载。黑白采用新版分组，极光采用经典展开布局，切换不会改规则和开关。修复开屏说明错位、按钮图标丢失；分开显示 GKD 安装与无障碍服务开启，均不等于冲突。</p><p>暂不支持强换运行中的旧规则。156 已有一次 KernelSU 完整启动的实机规则一致证据，157 的整包和其他设备仍待验证。正式版自动更新通道不变。</p>`},
 {v:`v3.9.154-test`,h:`<h4>黑白控制台与规则生效读回</h4><p>常用开关和四个底栏保留，维护入口分组，切入应用页仍只读取一次后台摘要。生成的规则先保存在磁盘，支持的开机阶段再准备挂载源；已有归属不明的挂载保持原状。首页分别展示规则生成、模块文件准备和当前系统视图。</p><p>实机挂载时序和性能尚待核验；旧挂载不支持强制热切换。测试版不会推送到稳定版自动更新通道。</p>`},
 {v:`v3.9.153-test`,h:`<h4>应用页与黑白主题改进</h4><p>精修黑白主题的静态层次和细节，改善后台摘要状态提示；应用页进入时只读后台摘要，摘要不可用或过期时提示手动核对。摘要仅作带时间的预览，不能代替实时状态或授权。</p><p>修复多项状态误报和应用扫描兼容性；相同 hosts 不再无谓替换 inode。已挂载旧文件的热切换仍未解决；新防火墙及本版 UI 仍需真机验证。测试版不会推送到稳定版自动更新通道。</p>`},

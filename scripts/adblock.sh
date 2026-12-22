@@ -33,7 +33,7 @@ else
   done
 fi
 
-if [ "$1" = stage-hosts ] || [ "$1" = boot-hosts ]; then
+if [ "$1" = stage-hosts ] || [ "$1" = boot-hosts ] || [ "$1" = check-status ]; then
   [ -d "$DATA" ] && [ ! -L "$DATA" ] || exit 1
 else
   mkdir -p "$LISTS" "$DATA/local"
@@ -201,7 +201,7 @@ if [ "$1" = whitelist_init ]; then
   build_unlock || exit 1
   exit 0
 fi
-if [ "$1" != stage-hosts ] && [ "$1" != boot-hosts ]; then
+if [ "$1" != stage-hosts ] && [ "$1" != boot-hosts ] && [ "$1" != check-status ]; then
 if wl_pending; then
   : # 状态查询仍可用；保存和生成规则会在持锁后拒绝未完成事务。
 elif [ ! -f "$WL" ] || [ -L "$WL" ] || [ ! -f "$DATA/whitelist.init" ] || [ -L "$DATA/whitelist.init" ]; then
@@ -209,7 +209,9 @@ elif [ ! -f "$WL" ] || [ -L "$WL" ] || [ ! -f "$DATA/whitelist.init" ] || [ -L "
   wl_init_locked || { echo '白名单初始化失败，请人工核查' >&2; exit 1; }
   build_unlock || exit 1
 fi
-touch "$BL"
+if [ ! -e "$BL" ] && [ ! -L "$BL" ]; then
+  (umask 077; set -C; : > "$BL") 2>/dev/null || :
+fi
 # 强制拦截清单同理：首次安装（或用户删掉后）自动铺默认值，
 # 否则 XSOF 那 4 个和 10007 冲突的域名会被默认白名单放行，监控拦截失效。
 if [ ! -f "$DATA/force_block.txt" ] && [ -f "$MODDIR/rules/force_block.default" ]; then
@@ -393,7 +395,7 @@ merge_sources() {
   fi
   rm -f "$_sm_tmp"; return 1
 }
-if [ "$1" != stage-hosts ] && [ "$1" != boot-hosts ]; then
+if [ "$1" != stage-hosts ] && [ "$1" != boot-hosts ] && [ "$1" != check-status ]; then
   conf_lock || exit 1
   if ! merge_sources; then
     SOURCE_CONFIG_UNKNOWN=1
@@ -411,10 +413,23 @@ if [ "$1" != stage-hosts ] && [ "$1" != boot-hosts ]; then
 fi
 
 norm() {
-  $AWK '
+  LC_ALL=C $AWK -v only="${1:-}" -v mode="${2:-}" '
+  function validhost(s, parts, i, n) {
+    n=split(s,parts,"."); if(length(s)>253 || n<2) return 0;
+    for(i=1;i<=n;i++) if(length(parts[i])>63 || parts[i] !~ /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/) return 0;
+    return parts[n] !~ /^[0-9]+$/;
+  }
   { gsub(/\r/,""); gsub(/^[ \t]+/,""); gsub(/[ \t]+$/,"")
     if ($0=="" || $0 ~ /^[!\[@\/]/ || $0 ~ /##|#@#|#\?#|#\$#/) next
-    if ($0 ~ /^\|\|/) {
+    if (mode=="blacklist" && tolower($0) ~ /^https?:\/\//) {
+      if ($0 ~ /[[:space:][:cntrl:]]/) next
+      d=$0; sub(/^[^:]+:\/\//,"",d); sub(/[\/?#].*$/,"",d);
+      if (d ~ /:/) {
+        port=d; sub(/^[^:]*:/,"",port);
+        if (port !~ /^[0-9]+$/ || length(port)>5 || port+0<1 || port+0>65535) next;
+        sub(/:.*/,"",d);
+      }
+    } else if ($0 ~ /^\|\|/) {
       if ($0 !~ /^\|\|[A-Za-z0-9._-]+\^(\$important)?$/) next
       d=$0; sub(/^\|\|/,"",d); sub(/\^.*/,"",d)
     } else {
@@ -426,10 +441,37 @@ norm() {
       sub(/^\+\./,"",d)
     }
     d=tolower(d)
+    if (mode=="blacklist") { sub(/\.$/,"",d); if(!validhost(d)) next }
     if (d ~ /^(localhost|localhost\.localdomain|local|broadcasthost|0\.0\.0\.0)$/ || d ~ /^ip6-/) next
     if (d !~ /^[a-z0-9_.-]+\.[a-z0-9-]+$/) next
-    print d }'
+    if (only=="") print d; else if (d==only) matched=1 }
+  END { if (only!="" && matched) print only }'
 }
+
+# Explicit read-only lookup. Never infer a DNS or network result from a hosts line.
+if [ "$1" = check-status ]; then
+  [ "$#" = 2 ] || exit 2
+  case "$2" in ''|*[!a-zA-Z0-9.-]*) exit 2 ;; esac
+  _check=$(printf '%s' "$2" | tr 'A-Z' 'a-z') || exit 2
+  [ "${#_check}" -le 253 ] && printf '%s\n' "$_check" | $AWK -F. '
+    NF<2 {exit 1} {for(i=1;i<=NF;i++) if(length($i)>63 || $i !~ /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/) exit 1}' || exit 2
+  hosts_domain_status() {
+    [ -f "$1" ] && [ ! -L "$1" ] && [ -r "$1" ] || { echo unknown; return; }
+    $AWK -v domain="$_check" '
+      {sub(/#.*/,""); for(i=2;i<=NF;i++) if(tolower($i)==domain) {
+        if($1=="0.0.0.0" || $1=="127.0.0.1" || $1=="::" || $1=="::1") blocked=1; else other=1
+      }}
+      END {print blocked ? (other ? "mixed" : "blocked") : "absent"}' "$1" 2>/dev/null
+  }
+  _generated=$(hosts_domain_status "$DATA/hosts.full") || _generated=unknown
+  _live=$(hosts_domain_status /system/etc/hosts) || _live=unknown
+  _listed=unknown
+  if [ -f "$BL" ] && [ ! -L "$BL" ] && [ -r "$BL" ] && _hit=$(norm "$_check" blacklist < "$BL"); then
+    if [ "$_hit" = "$_check" ]; then _listed=yes; else _listed=no; fi
+  fi
+  printf 'domain_check=v1\nblacklist=%s\ngenerated=%s\nlive=%s\nend=1\n' "$_listed" "$_generated" "$_live"
+  exit 0
+fi
 
 # 白名单文本 → 规范化后的条目（每行一个：普通域名，或 *.example.com 这种通配），build 和 wl_save 共用
 wlnorm() {
@@ -692,7 +734,7 @@ build_work_cleanup() {
     case "$_bw_id" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
     rm -f "$t.s.$_bw_id" "$t.s.$_bw_id.n" "$t.n.$_bw_id" || return 1
   done < "$_build_work/ids"
-  for _bw_suffix in all dom dom.2 dom.3 wl wl.raw wl.all wl.def wl.def2 wl.auto wl.manual wl.disabled wl.default wl.user fin fin3 fb2 fb3 hosts hosts.clean2 srcs srcs.prev pick mustkeep; do
+  for _bw_suffix in all dom dom.2 dom.3 wl wl.raw wl.all wl.def wl.def2 wl.auto wl.manual wl.disabled wl.default wl.user fin fin3 fb2 fb3 hosts hosts.clean2 srcs srcs.prev pick mustkeep black; do
     rm -f "$t.$_bw_suffix" || return 1
   done
   rm -f "$_mid" "$_mid.raw" "$_build_work/ids" || return 1
@@ -863,6 +905,11 @@ build() {
     # $t.all 里「源」的部分已经是 norm+sort 过的纯域名（见上面每源 $t.s.$id），
     # 只有用户级文件是原始 hosts 格式。以前对整体再 norm 一次 = 17 万条再扫一遍 tr+awk。
     # 现在只把用户级文件单独 norm 后合并。
+    # Keep the explicit blacklist independent of subscription parsing. If it
+    # cannot be read, preserve the previous rules instead of silently dropping it.
+    if [ ! -f "$BL" ] || [ -L "$BL" ] || ! norm '' blacklist < "$BL" > "$t.black"; then
+      echo '黑名单读取失败，保留上一次的规则' >&2; build_work_cleanup; build_unlock; return 1
+    fi
     {
       # 源部分：已是纯域名，只需去重
       if [ -s $t.srcs ]; then
@@ -871,7 +918,8 @@ build() {
         done < $t.srcs
       fi
       # 用户级部分：原始格式，需要 norm
-      { cat "$BL" 2>/dev/null; cat "$DATA/learned.txt" 2>/dev/null;
+      cat "$t.black"
+      { cat "$DATA/learned.txt" 2>/dev/null;
         for _f in "$DATA"/local/*.txt /sdcard/AdBlock/*.txt; do [ -f "$_f" ] && cat "$_f" 2>/dev/null; done
       } | norm 2>/dev/null
     } | sort -u > $t.dom
@@ -916,7 +964,7 @@ build() {
       # 这里把它们补回来（它们通常只有几百条，对总量影响很小）。
       _keep=$t.mustkeep
       : > "$_keep"
-      { cat "$BL" 2>/dev/null; cat "$DATA/learned.txt" 2>/dev/null;
+      { cat "$t.black"; cat "$DATA/learned.txt" 2>/dev/null;
         for _f in "$DATA"/local/*.txt /sdcard/AdBlock/*.txt; do [ -f "$_f" ] && cat "$_f" 2>/dev/null; done
       } | norm 2>/dev/null | sort -u > "$_keep"
       if [ -s "$_keep" ]; then

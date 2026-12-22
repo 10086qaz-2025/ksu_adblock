@@ -605,7 +605,7 @@ html[data-skin="aurora"] #skipCard .skip-actions>details>summary::after{margin-i
   <symbol id="ui-eye" viewBox="0 0 24 24"><path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
 </svg>
 <header class="brand">
-  <div class="brand-identity"><span class="brand-mark"><svg class="ui-icon" aria-hidden="true"><use href="#ui-shield"/></svg></span><div><strong class="brand-name">净网</strong><small class="brand-meta">NETCLEAN · v3.9.157 测试版</small></div></div>
+  <div class="brand-identity"><span class="brand-mark"><svg class="ui-icon" aria-hidden="true"><use href="#ui-shield"/></svg></span><div><strong class="brand-name">净网</strong><small class="brand-meta">NETCLEAN · v3.9.159 测试版</small></div></div>
   <div class="dd" id="skinDd">
     <button class="skinbtn" id="skinBtn" title="切换配色主题" aria-label="切换配色主题"><svg class="ui-icon" aria-hidden="true"><use href="#ui-theme"/></svg>主题</button>
     <div class="menu" id="skinMenu" style="width:184px">
@@ -774,8 +774,8 @@ html[data-skin="aurora"] #skipCard .skip-actions>details>summary::after{margin-i
   <details class="note"><summary>ⓘ 说明</summary><div class="mut">从其他模块读取当时的规则副本并合并到本模块，不修改对方模块；对方规则更新后，需要重新导入才会更新副本。挂载归属不明时规则可能无法立即生效。</div></details>
 </div>
 
-<div class="card"><h2>测试域名</h2><input type="text" id="dom" placeholder="例如 googleads.g.doubleclick.net" autocapitalize="none" autocomplete="off" spellcheck="false">
-  <div class="btns"><button data-nc="1" id="bChk"><svg class="ui-icon" aria-hidden="true"><use href="#ui-eye"/></svg>查这个地址在不在规则里</button></div><div id="res" class="mut" style="margin-top:10px"></div></div>
+<div class="card" id="domainCheckCard"><h2>查单条拦截规则</h2><input type="text" id="dom" aria-label="要检查的域名" placeholder="例如 ads.example.com（不用写 https://）" autocapitalize="none" autocomplete="off" spellcheck="false">
+  <div class="btns"><button data-nc="1" id="bChk"><svg class="ui-icon" aria-hidden="true"><use href="#ui-eye"/></svg>检查这个域名</button></div><div id="res" class="mut" aria-live="polite" style="margin-top:10px;white-space:pre-line;overflow-wrap:anywhere"></div></div>
 
 
 </section>
@@ -981,12 +981,12 @@ html[data-skin="aurora"] #skipCard .skip-actions>details>summary::after{margin-i
 
 <div class="card"><h2><svg class="ui-icon" aria-hidden="true"><use href="#ui-lock"/></svg>黑名单 · 加入拦截</h2>
   <div class="mut" style="margin-bottom:6px;line-height:1.6">
-    <b>这是什么：</b>写在这里的域名会参与规则合并，仍可能被白名单过滤；实际是否拦截取决于挂载和 DNS。<br>
-    <b>什么时候用：</b>发现广告域名不在任何规则源里，手动补一条。<br>
-    <b>怎么写：</b>每行一个具体域名；hosts 规则是精确域名，不能保证自动覆盖所有子域。
+    <b>怎么写：</b>每行写一个域名，例如 <code>ads.example.com</code>。粘贴完整的 HTTP/HTTPS 网址也可以，只取域名，不拦整个网站的子域名或单个网页路径。<br>
+    <b>保存后：</b>净网会重做规则。手机若还在用旧文件，本次新增可能没用上；白名单里的域名也可能被放行。可点「查某一条」确认。
   </div>
   <textarea id="bl" placeholder="每行一个域名，例如 ads.example.com"></textarea>
-  <div class="btns"><button id="sBl">保存黑名单</button></div></div>
+  <div class="btns"><button id="sBl">保存黑名单</button><button class="sec" type="button" id="bBlackCheck" data-nc="1">查某一条</button></div>
+  <div id="blacklistOutcome" class="mut" aria-live="polite"></div></div>
 
 </section>
 
@@ -1963,20 +1963,34 @@ async function saveList(w,sel,btn){
     if(r.code||r.out.includes('✗')){toast('白名单操作失败，可能部分保存，请检查备份和文件','warn');return}
     try{await refresh()}catch(e){}
     toast(/^Rules:\s*\d+/m.test(r.out)?'白名单请求已执行；多文件状态和实际应用仍需核查':'白名单操作结果未确认，请核查文件和规则','warn');return}
-  if(typeof window.__blacklistBase!=='string'||window.__blacklistSaving){toast('黑名单基线或保存状态未知，请先复制未保存内容，再重新加载页面核查','warn');return}
-  let next;try{next=b64($(sel).value)}catch(e){toast('黑名单编码失败，未保存','bad');return}
+   if(typeof window.__blacklistBase!=='string'||window.__blacklistSaving){blacklistFeedback('没有确认上次读取或保存的结果。先复制未保存内容，再重新打开名单页。');return}
+   let next;try{next=b64($(sel).value)}catch(e){blacklistFeedback('没能读取输入内容，黑名单没有保存。','bad');return}
   const cmd=`sh ${MOD}/scripts/blacklist.sh save '${window.__blacklistBase}' '${next}'`;
-  if(cmd.length>100000){toast('黑名单命令体过大，已拒绝保存且未截断；请使用终端安全编辑','warn');return}
+   if(cmd.length>100000){blacklistFeedback('黑名单命令体过大，未保存也未截断。可先备份，再减少条目后重试。');return}
+   const outcome=$('#blacklistOutcome');if(outcome)outcome.textContent='正在保存黑名单…';
   window.__blacklistSaving=true;let saved;
   try{saved=await execR(cmd,120000)}
-  catch(e){window.__blacklistBase=null;toast('黑名单保存结果未知，未继续重建，请核查文件','warn');return}
+   catch(e){window.__blacklistBase=null;blacklistFeedback('黑名单保存结果未知，没有继续重做。先复制编辑内容，再重新打开名单页检查。');return}
   finally{window.__blacklistSaving=false}
-  if(saved.code){if(saved.code===2||saved.out.includes('blacklist-conflict'))window.__blacklistBase=null;toast(saved.code===2?'黑名单已被其他操作修改，请复制编辑内容后重新加载':'黑名单保存失败，未继续重建，请检查文件','bad');return}
+   if(saved.code){if(saved.code===2||String(saved.out||'').includes('blacklist-conflict'))window.__blacklistBase=null;blacklistFeedback(saved.code===2?'黑名单已被其他操作修改，请复制编辑内容后重新加载':'黑名单保存失败，没有继续重做。可以先重新打开名单页检查。','bad');return}
   window.__blacklistBase=next;
-  let r;try{r=await execR(`${SH} rebuild`,120000)}catch(e){toast('黑名单已保存；重建结果未知，请核查','warn');return}
-  try{await refresh()}catch(e){}
-  if(r.code||r.out.includes('✗')||!/^Rules:\s*\d+/m.test(r.out)){toast('黑名单已保存，但重建或应用未确认，请核查','warn');return}
-  toast(r.out.includes('apply-deferred')?'黑名单已保存；当前暂停或禁用，应用已延后':'黑名单已保存，重建已完成；实际应用和 DNS 状态请核查','warn')})}
+   await applyBlacklistRules()})}
+
+function blacklistFeedback(message,tone='warn'){
+  const node=$('#blacklistOutcome');if(node)node.textContent=message;
+  toast(message,tone);
+}
+async function applyBlacklistRules(){
+  let r,k;try{r=await execR(`${SH} rebuild`,120000)}catch(e){blacklistFeedback('黑名单已保存；没收到重做结果。点「查某一条」，不要重复保存。');return}
+  try{k=await refresh()}catch(e){}
+  const out=String(r.out||'');
+  if(/^hosts-candidate-pending=1$/m.test(out))blacklistFeedback('黑名单已保存，新规则也已生成；手机还没确认用上。点「查某一条」，不用重下。');
+  else if(r.code||out.includes('✗')||!/^Rules:\s*\d+\s*$/m.test(out))blacklistFeedback('黑名单已保存，但没确认规则重做成功。点「检查模块」看原因。');
+  else if(/^apply-deferred$/m.test(out))blacklistFeedback('黑名单已保存；当前没有切换规则。点「查某一条」看看手机现在用的规则。');
+  else if(k&&k.hosts_match==='1'&&k.enabled==='1'&&k.paused==='0'&&k.suspended==='0')blacklistFeedback('黑名单已保存，手机已读到保存的规则。想确认某个域名有没有被放行，点「查某一条」。','ok');
+  else if(k&&k.hosts_match==='0')blacklistFeedback('黑名单已保存，手机还在用另一份规则。点「查某一条」，不用重下。');
+  else blacklistFeedback('黑名单已保存，规则也重做了。没查到手机用的是哪份；可以点「查某一条」。');
+}
 
 $('#src').addEventListener('change',async e=>{const i=e.target;if(!i.dataset||!i.dataset.id)return;
   const live=window.__sourceLive;if(!sourceCanWrite(live)){i.checked=!i.checked;return}
@@ -2394,12 +2408,18 @@ $('#cAdd').onclick=e=>busy(e.currentTarget,async()=>{
 });
 $('#sWl').onclick=e=>saveList('wl','#wl',e.currentTarget);
 $('#sBl').onclick=e=>saveList('bl','#bl',e.currentTarget);
+$('#bBlackCheck').onclick=()=>{go('rules');$('#domainCheckCard').scrollIntoView({block:'start'});$('#dom').focus()};
 $('#bChk').onclick=e=>busy(e.currentTarget,async()=>{const d=$('#dom').value.trim().toLowerCase();
-  if(!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(d)){toast('请输入有效的 ASCII 域名','warn');return}
-  let r;try{r=await execR(`${SH} check ${d}`)}catch(e){$('#res').textContent='查询结果未知，请稍后核查';return}
-  const out=(r.out||'').trim();
-  if(r.code||!['BLOCKED','ALLOWED'].includes(out)){$('#res').textContent='查询结果未知，请稍后核查';return}
-  $('#res').innerHTML=`<b style="color:var(--${out==='BLOCKED'?'ok':'mut'})">${out==='BLOCKED'?'模块规则文件包含':'模块规则文件未包含'}</b> — ${esc(d)}<br>不代表系统实际解析或网络拦截结果。`});
+  const result=$('#res');
+  if(!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(d)){result.textContent='只填域名，例如 ads.example.com。不填 https://、端口或网页路径。';toast('域名格式不对','warn');return}
+  result.textContent='正在查保存的规则和手机当前的规则…';
+  let r;try{r=await execR(`${SH} check-status ${d}`)}catch(e){r=null}
+  const shape=String(r&&r.out||'').trim().match(/^domain_check=v1\nblacklist=(yes|no|unknown)\ngenerated=(blocked|absent|mixed|unknown)\nlive=(blocked|absent|mixed|unknown)\nend=1$/);
+  if(!r||r.code!==0||!shape){result.textContent='没查到规则状态。可稍后再试；这次没有修改规则。';toast('查询结果未知','warn');return}
+  const [,listed,generated,live]=shape, state={blocked:'有拦截条目',absent:'没找到拦截条目',mixed:'有拦截和其他地址，结果不确定',unknown:'没读到文件'};
+  const action=generated==='blocked'&&live==='absent'?'新规则里已经有了，手机当前还没有。先看首页「检查新规则」，不用重新下载。':listed==='yes'&&generated==='absent'?'黑名单里有这条，但生成的规则没拦它。先检查有没有白名单放行、是否启用了拦截。':live==='blocked'?'手机当前规则里有这条。若应用仍连得上，要查它实际访问的地址和解析方式。':'这次只检查文件，不代表系统实际解析或网络拦截结果。';
+  result.textContent=d+'\n黑名单：'+({yes:'已保存',no:'未找到',unknown:'没读到'}[listed])+'\n生成的规则：'+state[generated]+'\n手机当前规则：'+state[live]+'\n'+action;
+  toast('检查完成，结果在下方','warn');});
 
 let APPS=[],APPS_LOADED=false;const NAME={};let SYS_SET=new Set();
 function Picker(o){
@@ -3811,10 +3831,8 @@ $('#otop').addEventListener('click',async e=>{const b=e.target;if(!b.dataset||!b
   await busy(b,async()=>{let saved;try{saved=await execR(`sh ${MOD}/scripts/blacklist.sh append '${d}'`,120000)}catch(e){window.__blacklistBase=null;toast('拉黑结果未知，请核查名单','warn');return}
     if(saved.code){toast('拉黑保存失败，未继续重建','bad');return}
     window.__blacklistBase=null;
-    let r;try{r=await execR(`${SH} rebuild`,120000)}catch(e){toast('名单已保存，重建结果未知，请核查','warn');return}
-    if(r.code||r.out.includes('✗')||!/^Rules:\s*\d+/m.test(r.out))toast('名单已保存，但重建或应用未确认','warn');
-    else toast(r.out.includes('apply-deferred')?'名单已保存；当前暂停或禁用，应用已延后':'名单已保存并重建；实际应用请核查','warn');
-    try{await loadObserve();await refresh()}catch(e){}})});
+     await applyBlacklistRules();
+     try{await loadObserve()}catch(e){}})});
 $('#oStart').onclick=e=>busy(e.currentTarget,async()=>{const r=await execR(`${OB} enable`);await sleep(600);const k=await observeStatus();await loadObserve();toast(r.code||k.running!=='1'?'启动未确认，请检查观察状态':'已启动观察进程；是否能采集需查看结果',r.code||k.running!=='1'?'warn':'ok')});
 $('#oStop').onclick=e=>busy(e.currentTarget,async()=>{const r=await execR(`${OB} disable`);const k=await observeStatus();toast(r.code||k.running!=='0'?'停止未确认，记录已保留，请人工核查':'已停止观察',r.code||k.running!=='0'?'warn':'ok')});
 $('#oClear').onclick=e=>busy(e.currentTarget,async()=>{const r=await execR(`${OB} clear`);await loadObserve();await observeStatus();toast(r.code?'清空未完成，请检查状态':'已清空；观察运行时可能重新出现记录',r.code?'warn':'ok')});

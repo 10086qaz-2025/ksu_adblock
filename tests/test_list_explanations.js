@@ -5,6 +5,7 @@ const b=html.indexOf('</section>',a);assert(a>=0&&b>a);
 const text=html.slice(a,b);
 assert.doesNotMatch(text,/白名单（永不拦截）|网址永远不会被拦|一定会被拦|会把该域及子域全部指向/);
 assert.match(text,/旧版强制拦截项可能优先/);
-assert.match(text,/hosts 规则是精确域名/);
+assert.match(text,/不拦整个网站的子域名/);
+assert.match(text,/白名单里的域名也可能被放行/);
 assert.match(text,/不代表广告/);
 console.log('名单范围与优先级说明: OK');
