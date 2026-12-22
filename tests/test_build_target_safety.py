@@ -133,7 +133,7 @@ class BuildTargetSafety(unittest.TestCase):
         history = self.data / '.srcs.prev'
         history.write_text('old|1|name|url\n')
         text = self.script.read_text()
-        start = text.index('norm() {')
+        start = text.index('\nnorm() {') + 1
         end = text.index('\n}\n', start) + 3
         self.script.write_text(text[:start] + 'norm() { return 1; }\n' + text[end:])
         result = self.run_build()
