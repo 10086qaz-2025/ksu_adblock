@@ -113,6 +113,10 @@ vm.runInNewContext(source.slice(start,end),ctx);
                         result = subprocess.run(['sh', str(script), action], env=env, text=True, capture_output=True, check=True)
                         values = dict(line.split('=', 1) for line in result.stdout.splitlines() if '=' in line)
                         self.assertEqual(values['conflict'], conflict)
+                        if action == 'status' and pm.startswith('package:li.songe.gkd'):
+                            self.assertEqual((values['other_accessibility'], values['gkd_installed']), ('0', '1'))
+                        if action == 'status' and settings == 'other.app/.Service':
+                            self.assertEqual((values['other_accessibility'], values['gkd_installed']), ('1', 'unknown'))
 
     def test_ui(self):
         js = r'''
@@ -128,10 +132,12 @@ vm.createContext(ctx);vm.runInContext(fn,ctx);
  [{code:0,out:'installed=0\nenabled=0'},'未安装'],
  [{code:1,out:'installed=0\nenabled=0'},'状态未知'],
  [{code:0,out:''},'状态未知'],
- [{code:0,out:'installed=1\nenabled=unknown'},'状态未知'],
- [{code:0,out:'installed=1\nenabled=1\nconflict=unknown'},'无法确认潜在冲突'],
+ [{code:0,out:'installed=1\nenabled=unknown'},'没查到授权状态'],
+ [{code:0,out:'installed=1\nenabled=1\nconflict=unknown'},'不代表有冲突'],
+ [{code:0,out:'installed=1\nenabled=1\nconflict=1\nother_accessibility=0\ngkd_installed=1'},'仅安装不代表开启'],
+ [{code:0,out:'installed=1\nenabled=1\nconflict=1\nother_accessibility=1\ngkd_installed=0'},'另有无障碍服务已开启'],
  [new Error('failure'),'状态未知']]){
- response=r;await ctx.apkRefresh();assert(elements.apkStat.textContent.includes(expected));
+  response=r;await ctx.apkRefresh();assert(elements.apkStat.textContent.includes(expected),elements.apkStat.textContent);
  if(expected==='状态未知')assert(!elements.apkStat.textContent.includes('无障碍未开启'));
 }})().catch(e=>{console.error(e);process.exit(1)});
 '''

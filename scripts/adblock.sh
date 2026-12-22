@@ -1124,6 +1124,34 @@ hosts_prepared_status() {
   cmp -s "$HOSTS" "$DATA/hosts.full"
   case "$?" in 0) echo hosts_prepared=1 ;; 1) echo hosts_prepared=0 ;; *) echo hosts_prepared=unknown ;; esac
 }
+# Diagnostic only. Never pass this result to a mount/unmount decision.
+# A deleted source path by itself is not enough: corroborate the live inode.
+hosts_mount_hint() {
+  _hint=$($AWK '
+    NF < 10 || $1 !~ /^[0-9]+$/ || $2 !~ /^[0-9]+$/ || $3 !~ /^[0-9]+:[0-9]+$/ { bad=1; next }
+    { sep=0; for(i=7;i<=NF;i++) if($i=="-"){sep=i;break}
+      if(!sep || sep+3>NF) {bad=1; next}
+      if($5=="/") root=1
+      if($5=="/system/etc" || ($5=="/system" && $(sep+1)=="overlay")) parent=1
+      if($5=="/system/etc/hosts") {count++; source=$4}
+    }
+    END {
+      if(bad || !root) exit 1
+      if(!parent && count==1 && (source=="/adb/modules/ksu_adblock/system/etc/hosts//deleted" ||
+                                 source=="/data/adb/modules/ksu_adblock/system/etc/hosts//deleted")) print "maybe-old"
+      else if(parent || count) print "occupied"
+      else print "none"
+    }' /proc/self/mountinfo 2>/dev/null) || { echo hosts_mount_hint=unknown; return; }
+  if [ "$_hint" = maybe-old ]; then
+    _hint=occupied
+    if [ -f "$HOSTS" ] && [ ! -L "$HOSTS" ] && [ -f /system/etc/hosts ] && [ ! -L /system/etc/hosts ]; then
+      _new_id=$(stat -c '%d:%i' "$HOSTS" 2>/dev/null) || _new_id=
+      _old_id=$(stat -c '%d:%i:%h' /system/etc/hosts 2>/dev/null) || _old_id=
+      if [ -n "$_new_id" ] && [ "${_old_id##*:}" = 0 ] && [ "${_old_id%:*}" != "$_new_id" ]; then _hint=old-module-file; fi
+    fi
+  fi
+  echo "hosts_mount_hint=$_hint"
+}
 # 首页和状态页不能把读取错误当作零条规则。
 status_count() {
   _count=$(grep -c '^0\.0\.0\.0 ' "$1" 2>/dev/null); _rc=$?
@@ -1714,6 +1742,7 @@ case "$1" in
     if grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then echo mounted=1; else echo mounted=0; fi
     hosts_match_status
     hosts_prepared_status
+    hosts_mount_hint
     echo cap=$(cat $DATA/cap 2>/dev/null || echo 200000)
     echo updated=$(cat $DATA/last_update 2>/dev/null || echo never)
     [ -f $DATA/auto_update ] && echo auto=1 || echo auto=0

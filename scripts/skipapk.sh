@@ -45,10 +45,10 @@ app_uid() {
 
 # 检测会不会和别的无障碍服务抢点击。
 # 两个来源，任一命中就提示：
-#   ① 已启用的无障碍服务里有别人的（这个最准：真的在跑才会抢点击）
-#   ② 装了已知包名的（GKD）
+#   ① 无障碍设置里还有其他服务（只是开关，不等于正在运行或冲突）
+#   ② 装了已知包名的（GKD；安装不等于启用）
 detect() {
-  _unknown=0; _found=0; _apps=
+  _unknown=0; _found=0; _apps=; _other=0; _gkd=0
   if _cur=$(settings get secure enabled_accessibility_services 2>/dev/null) && [ -n "$_cur" ]; then
     if [ "$_cur" != null ]; then
       _rest=$_cur
@@ -61,7 +61,7 @@ detect() {
             case "$_pkg:$_cls" in
               :*|*:|*/*) _unknown=1 ;;
               *) if [ "$_pkg" != "$PKG" ]; then
-                   _found=1; _apps="${_apps}app=$_pkg
+                   _found=1; _other=1; _apps="${_apps}app=$_pkg
 "
                  fi ;;
             esac ;;
@@ -71,6 +71,9 @@ detect() {
       done
     fi
   else _unknown=1; fi
+  _access_unknown=$_unknown
+  [ "$_other:$_access_unknown" != 0:1 ] || _other=unknown
+  _unknown=0
   # 装了但没启用的已知应用也算；保留有效命中，即使其他行不明。
   if _packages=$(pm list packages 2>/dev/null) && [ -n "$_packages" ]; then
     while IFS= read -r _line; do
@@ -80,7 +83,7 @@ detect() {
           case "$_name" in
             ''|*[!a-zA-Z0-9_.]*) _unknown=1 ;;
             *) for p in $KNOWN_APPS; do
-                 if [ "$_name" = "$p" ]; then _found=1; _apps="${_apps}app=$p
+                 if [ "$_name" = "$p" ]; then _found=1; _gkd=1; _apps="${_apps}app=$p
 "; fi
                done ;;
           esac ;;
@@ -90,9 +93,14 @@ detect() {
 $_packages
 EOF
   else _unknown=1; fi
+  [ "$_gkd:$_unknown" != 0:1 ] || _gkd=unknown
   if [ "$_found" = 1 ]; then echo conflict=1
-  elif [ "$_unknown" = 1 ]; then echo conflict=unknown
+  elif [ "$_unknown" = 1 ] || [ "$_access_unknown" = 1 ]; then echo conflict=unknown
   else echo conflict=0; fi
+  if [ "$1" = details ]; then
+    echo "other_accessibility=$_other"
+    echo "gkd_installed=$_gkd"
+  fi
   [ -z "$_apps" ] || printf '%s' "$_apps"
 }
 
@@ -337,8 +345,9 @@ EOF
     [ -f "$DATA/skipapk.install_error" ] && echo install_error=1 || echo install_error=0
     [ -f "$DATA/skipapk.sync_error" ] && echo sync_error=1 || echo sync_error=0
     [ -s "$RULES" ] && echo rules=$(grep -c '|' "$RULES" 2>/dev/null) || echo rules=0
-    _d=$(detect)
+    _d=$(detect details)
     case "$_d" in conflict=1*) echo conflict=1 ;; conflict=0*) echo conflict=0 ;; *) echo conflict=unknown ;; esac
+    printf '%s\n' "$_d" | awk -F= '$1=="other_accessibility" || $1=="gkd_installed"'
     [ -f "$EXT/skip_off" ] && echo moduleoff=1 || echo moduleoff=0
     # 包内清单是二进制的，unzip -p 读出来也是 aapt 压缩过的，这里不再瞎猜版本，
     # 只报「包里有没有 APK」和文件大小，够定位问题

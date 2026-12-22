@@ -59,6 +59,7 @@ function wiring(el,event){
   async function click(id){d.getElementById(id).click();await sleep(105);}
   function recorded(rx){return calls.some(c=>rx.test(c));}
   await open('home');await click('bVerify');
+  assert(d.querySelector('#bVerify use[href="#ui-shield"]'),'忙碌结束后保留原来的 SVG 图标');
   assert(recorded(/verify\.sh$/),JSON.stringify({calls,errors,button:d.getElementById('bVerify').outerHTML}));
   assert.match(d.getElementById('log').textContent,/结果：/);exercised.push('首页：自检按钮和结果');
   assert.equal(d.getElementById('bMount').disabled,true,'paused blocks remount, not self-check');
@@ -75,6 +76,15 @@ function wiring(el,event){
   await open('lists');w.__wlLoaded=false;w.__blLoaded=false;
   await click('sWl');await click('mok');await click('sBl');await click('mok');
   assert(!recorded(/wl_save|blacklist\.sh save/));exercised.push('名单：未加载的黑白名单不写入');
+  const count=calls.length, section=d.getElementById('homeTools');
+  assert.equal(section.open,false);
+  d.querySelector('[data-skin-opt="aurora"]').click();
+  assert.equal(section.open,true);assert.equal(d.querySelector('#skipCard details[data-classic]').open,true);
+  d.querySelector('[data-skin-opt="neutral"]').click();
+  assert.equal(section.open,false);assert.equal(d.querySelector('#skipCard details[data-classic]').open,false);
+  assert.deepEqual(calls.slice(count),[],'换界面不调用后台');
+  for(const icon of d.querySelectorAll('use[href^="#"]'))assert(d.getElementById(icon.getAttribute('href').slice(1)),icon.outerHTML);
+  exercised.push('主题：经典默认展开、黑白分组和图标保留，切换不执行命令');
   const unbound=results.filter(r=>r.bound==='none');
   console.log(JSON.stringify({results,unbound,exercised,errors,mockBridgeCalls:calls.length},null,2));
   assert.deepEqual(errors,[],'WebUI uncaught errors');
