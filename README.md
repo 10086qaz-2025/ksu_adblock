@@ -112,7 +112,7 @@ customize.sh          安装脚本（升级时按 BUILDREV 决定是否离线重
 service.sh            开机脚本（挂载 hosts、按需拉起后台动作）
 post-fs-data.sh       早期挂载钩子
 action.sh             管理器「操作」按钮入口
-uninstall.sh          卸载（尝试清理部分状态；旧路径锁归属不明，恢复结果需核查）
+uninstall.sh          卸载：停后台、解锁路径/缓存、卸自有 hosts；需框架的恢复项写入计划，开机后由 uninstall_restore.sh 继续
 
 scripts/
   adblock.sh          核心：规则合并/去重/截断、挂载、更新、暂停、白名单、自定义源  (34 命令)

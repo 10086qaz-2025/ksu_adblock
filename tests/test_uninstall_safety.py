@@ -7,6 +7,7 @@ import unittest
 
 
 SOURCE = Path(__file__).resolve().parents[1] / 'uninstall.sh'
+RESTORE = Path(__file__).resolve().parents[1] / 'scripts' / 'uninstall_restore.sh'
 
 
 class UninstallSafetyTest(unittest.TestCase):
@@ -21,9 +22,12 @@ class UninstallSafetyTest(unittest.TestCase):
         self.data.mkdir()
         self.bin = root / 'bin'
         self.bin.mkdir()
+        self.service_d = root / 'service.d'
+        self.service_d.mkdir()
         shutil.copyfile(SOURCE, self.module / 'uninstall.sh')
-        for name in ('firewall', 'pathlock', 'observe', 'skipapk'):
-            self.stub(name, 'exit 0')
+        shutil.copyfile(RESTORE, self.scripts / 'uninstall_restore.sh')
+        for name in ('firewall', 'pathlock', 'observe', 'skipapk', 'guard', 'adblock', 'splash', 'system'):
+            self.stub(name, 'echo "%s $*" >> "$ADB_DATA/calls"' % name)
         # Fail closed if uninstall unexpectedly invokes a system-mutating command.
         for name in ('chattr', 'chmod', 'pm', 'iptables', 'ip6tables', 'nft', 'cmd', 'toybox'):
             p = self.bin / name
@@ -33,39 +37,88 @@ class UninstallSafetyTest(unittest.TestCase):
     def stub(self, name, body):
         (self.scripts / (name + '.sh')).write_text('#!/bin/sh\n' + body + '\n')
 
-    def run_uninstall(self):
+    def env(self, **extra):
         env = os.environ.copy()
-        env.update(ADB_DATA=str(self.data), PATH=str(self.bin) + ':/usr/bin:/bin')
-        return subprocess.run(['sh', str(self.module / 'uninstall.sh')], env=env,
-                              text=True, capture_output=True, timeout=10)
+        env.update(ADB_DATA=str(self.data), ADB_SERVICE_D=str(self.service_d),
+                   PATH=str(self.bin) + ':/usr/bin:/bin')
+        env.update(extra)
+        return env
 
-    def test_success_preserves_data_and_never_scans_rules(self):
+    def run_uninstall(self):
+        return subprocess.run(['sh', str(self.module / 'uninstall.sh')], env=self.env(),
+                              text=True, capture_output=True, timeout=15)
+
+    def run_restore(self, **extra):
+        script = self.data / 'uninstall-mod' / 'scripts' / 'uninstall_restore.sh'
+        return subprocess.run(['sh', str(script)], env=self.env(**extra),
+                              text=True, capture_output=True, timeout=15)
+
+    def test_success_copies_scripts_and_registers_after_boot_plan(self):
         (self.data / 'user-data').write_text('important')
         (self.data / 'pathlock_user.txt').write_text('/data/unowned\n')
+        (self.data / 'system_applied.txt').write_text('miui:passport_ad_status\n')
+        (self.data / 'firewall.managed.state').write_text('on\n')
         self.stub('splash', 'echo unsafe >> "$ADB_DATA/forbidden"')
-        self.stub('skipapk', 'echo invoked >> "$ADB_DATA/forbidden"; exit 1')
+        self.stub('skipapk', 'echo unsafe >> "$ADB_DATA/forbidden"; exit 1')
         result = self.run_uninstall()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual((self.data / 'user-data').read_text(), 'important')
         self.assertFalse((self.data / 'forbidden').exists())
-        self.assertIn('system', (self.data / 'uninstall.log').read_text())
-        self.assertIn('组件及无障碍授权已保留', (self.data / 'uninstall.log').read_text())
+        plan = (self.data / 'uninstall.plan').read_text().splitlines()
+        self.assertEqual(plan, ['system-restore', 'firewall-managed'])
+        entry = self.service_d / 'ksu_adblock_uninstall.sh'
+        self.assertTrue(entry.is_file())
+        self.assertIn('# ksu_adblock-uninstall-restore', entry.read_text())
+        self.assertTrue((self.data / 'uninstall-mod/scripts/uninstall_restore.sh').is_file())
+        log = (self.data / 'uninstall.log').read_text()
+        self.assertIn('guard stop', (self.data / 'calls').read_text())
+        self.assertIn('待开机后恢复', log)
 
-    def test_failures_and_pending_preserve_records(self):
-        for component in ('firewall', 'pathlock'):
-            with self.subTest(component=component):
-                self.stub(component, 'echo injected-error; exit 1')
-                (self.data / 'firewall.enable').touch()
-                (self.data / 'pathlock.pending').write_text('/data/unknown\n')
-                (self.data / 'pathlock_done.txt').write_text('/data/locked\n')
-                result = self.run_uninstall()
-                self.assertNotEqual(result.returncode, 0)
-                self.assertEqual((self.data / 'pathlock.pending').read_text(), '/data/unknown\n')
-                self.assertEqual((self.data / 'pathlock_done.txt').read_text(), '/data/locked\n')
-                log = (self.data / 'uninstall.log').read_text()
-                self.assertIn('injected-error', log)
-                self.assertIn('保留', log)
-                self.stub(component, 'exit 0')
+    def test_after_boot_restore_calls_each_planned_item_and_cleans_up(self):
+        (self.data / 'system_applied.txt').write_text('miui:passport_ad_status\n')
+        (self.data / 'firewall.managed.state').write_text('on\n')
+        self.stub('system', 'echo "system $*" >> "$ADB_DATA/calls"')
+        self.stub('firewall_managed', 'echo "firewall_managed $*" >> "$ADB_DATA/calls"')
+        getprop = self.bin / 'getprop'
+        getprop.write_text('#!/bin/sh\nprintf "1\\n"\n')
+        getprop.chmod(0o755)
+        # 在没有 boot_completed 时恢复引擎不动作，计划保留。
+        (self.data / 'booting').write_text('')
+        getprop.write_text('#!/bin/sh\nprintf "0\\n"\n')
+        self.assertEqual(self.run_uninstall().returncode, 0)
+        pre = self.run_restore()
+        self.assertEqual(pre.returncode, 0)
+        self.assertTrue((self.data / 'uninstall.plan').exists())
+        getprop.write_text('#!/bin/sh\nprintf "1\\n"\n')
+        result = self.run_restore()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = [c for c in (self.data / 'calls').read_text().splitlines() if ' ' in c and not c.startswith('guard') and not c.startswith('adblock')]
+        self.assertEqual(calls, ['system uninstall-restore', 'firewall_managed remove'])
+        self.assertFalse((self.data / 'uninstall.plan').exists())
+        self.assertFalse((self.data / 'uninstall-mod').exists())
+        self.assertFalse((self.service_d / 'ksu_adblock_uninstall.sh').exists())
+
+    def test_failed_after_boot_item_is_retained_and_retried(self):
+        (self.data / 'system_applied.txt').write_text('miui:passport_ad_status\n')
+        (self.data / 'firewall.managed.state').write_text('on\n')
+        self.stub('system', 'echo "system $*" >> "$ADB_DATA/calls"; exit 1')
+        self.stub('firewall_managed', 'echo "firewall_managed $*" >> "$ADB_DATA/calls"')
+        getprop = self.bin / 'getprop'
+        getprop.write_text('#!/bin/sh\nprintf "1\\n"\n')
+        getprop.chmod(0o755)
+        self.assertEqual(self.run_uninstall().returncode, 0)
+        result = self.run_restore()
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual((self.data / 'uninstall.plan').read_text().splitlines(), ['system-restore'])
+        self.assertIn('恢复失败，保留: system-restore', (self.data / 'uninstall.log').read_text())
+        (self.data / 'uninstall-mod/scripts/system.sh').write_text(
+            '#!/bin/sh\necho "system $*" >> "$ADB_DATA/calls"\n')
+        self.assertEqual(self.run_restore().returncode, 0)
+        self.assertFalse((self.data / 'uninstall.plan').exists())
+        calls = (self.data / 'calls').read_text().splitlines()
+        self.assertEqual([c for c in calls if not c.startswith(('guard', 'adblock'))],
+                         ['system uninstall-restore', 'firewall_managed remove',
+                          'system uninstall-restore'])
 
     def test_splash_fake_success_with_residual_record_fails(self):
         self.stub('splash', 'echo called >> "$ADB_DATA/splash-called"; exit 0')
@@ -78,31 +131,17 @@ class UninstallSafetyTest(unittest.TestCase):
         self.assertFalse((self.data / 'forbidden').exists())
         self.assertIn('splash', (self.data / 'uninstall.log').read_text())
 
-    def test_splash_recorded_unlock_can_finish(self):
-        self.stub('splash', ': > "$ADB_DATA/splash_locked.list"; exit 0')
-        record = self.data / 'splash_locked.list'
-        record.write_text('com.example.app cache/item\n')
-        result = self.run_uninstall()
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(record.read_text(), '')
-
-    def test_enabled_splash_is_quiesced_even_before_first_record(self):
-        (self.data / 'splash.enable').touch()
-        self.stub('splash', 'echo called >> "$ADB_DATA/splash-called"; exit 1')
+    def test_pathlock_pending_and_done_are_preserved(self):
+        (self.data / 'pathlock.pending').write_text('/data/unknown\n')
+        (self.data / 'pathlock_done.txt').write_text('/data/locked\n')
+        self.stub('pathlock', 'echo injected-error; exit 1')
         result = self.run_uninstall()
         self.assertNotEqual(result.returncode, 0)
-        self.assertFalse((self.data / 'splash.enable').exists())
-        self.assertTrue((self.data / 'splash-called').exists())
-        self.assertIn('splash 恢复失败', (self.data / 'uninstall.log').read_text())
-
-    def test_missing_script_and_generic_pending_are_failures(self):
-        (self.scripts / 'firewall.sh').unlink()
-        (self.data / 'firewall.enable').touch()
-        (self.data / 'rebuild.pending').write_text('pending')
-        result = self.run_uninstall()
-        self.assertNotEqual(result.returncode, 0)
-        self.assertTrue((self.data / 'rebuild.pending').exists())
-        self.assertIn('脚本缺失', (self.data / 'uninstall.log').read_text())
+        self.assertEqual((self.data / 'pathlock.pending').read_text(), '/data/unknown\n')
+        self.assertEqual((self.data / 'pathlock_done.txt').read_text(), '/data/locked\n')
+        log = (self.data / 'uninstall.log').read_text()
+        self.assertIn('injected-error', log)
+        self.assertIn('保留', log)
 
     def test_valid_rebuild_request_is_not_uninstall_transaction(self):
         pending = self.data / 'rebuild.pending'
@@ -111,18 +150,15 @@ class UninstallSafetyTest(unittest.TestCase):
             result = self.run_uninstall()
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(pending.read_text(), content)
+            self.assertFalse((self.data / 'uninstall.plan').exists())
 
-    def test_unknown_firewall_marker_and_symbolic_log_are_preserved(self):
+    def test_symbolic_log_is_preserved(self):
         foreign = self.data.parent / 'other'
         foreign.write_text('keep')
         (self.data / 'uninstall.log').symlink_to(foreign)
-        marker = self.data / 'firewall.enable'
-        marker.write_text('legacy')
-        self.stub('firewall', 'exit 1')
         result = self.run_uninstall()
-        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.returncode, 0)
         self.assertEqual(foreign.read_text(), 'keep')
-        self.assertEqual(marker.read_text(), 'legacy')
 
 
 if __name__ == '__main__':

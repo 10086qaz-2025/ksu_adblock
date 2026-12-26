@@ -91,6 +91,20 @@ class BootSafetyTest(unittest.TestCase):
         self.assertNotEqual(self.run_script().returncode, 0)
         self.assertEqual(self.record.read_text(), f'{A} 1\n')
 
+    def test_stale_per_boot_lock_from_previous_boot_does_not_block(self):
+        # 上一轮被强杀/断电留下的 boot_id 锁不应挡住这一次开机。
+        (self.data / f'boot-safety.lock.{B}').mkdir()
+        self.assertEqual(self.run_script().returncode, 0)
+        self.assertEqual(self.record.read_text(), f'{A} 0\n')
+        self.assertTrue((self.data / f'boot-safety.lock.{B}').is_dir())
+
+    def test_current_boot_lock_and_legacy_fixed_lock_still_block(self):
+        (self.data / f'boot-safety.lock.{A}').mkdir()
+        self.assertNotEqual(self.run_script().returncode, 0)
+        (self.data / f'boot-safety.lock.{A}').rmdir()
+        (self.data / 'boot-safety.lock').mkdir()
+        self.assertNotEqual(self.run_script().returncode, 0)
+
     def test_reset_requires_current_boot_and_disable_link_is_untouched(self):
         self.put(A, 2); self.boot.write_text(B + '\n')
         self.assertNotEqual(self.run_script('reset').returncode, 0)

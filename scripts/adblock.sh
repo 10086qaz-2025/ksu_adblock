@@ -33,7 +33,8 @@ else
   done
 fi
 
-if [ "$1" = stage-hosts ] || [ "$1" = boot-hosts ] || [ "$1" = check-status ]; then
+if [ "$1" = stage-hosts ] || [ "$1" = boot-hosts ] || [ "$1" = check-status ] ||
+   [ "$1" = uninstall-unmount ] || [ "$1" = stop-tasks ]; then
   [ -d "$DATA" ] && [ ! -L "$DATA" ] || exit 1
 else
   mkdir -p "$LISTS" "$DATA/local"
@@ -92,6 +93,9 @@ case "$1" in
   pause|resume|suspend|unsuspend|stage-hosts|queue-hosts-off|cancel-hosts-off|enable|disable|rollback) state_lock || exit 1 ;;
   boot-hosts) state_lock nowait || exit 1 ;;
 esac
+# 卸载命令不参与规则生成/配置读者之间的互斥，也不创建锁；
+# 它们只做进程停止与自有挂载清理，并在文件里做归属核对。
+
 conf_lock() {
   _wait=0
   until mkdir "$CONF_LOCK" 2>/dev/null; do
@@ -215,7 +219,10 @@ if [ "$1" = whitelist_init ]; then
   build_unlock || exit 1
   exit 0
 fi
-if [ "$1" != stage-hosts ] && [ "$1" != boot-hosts ] && [ "$1" != check-status ]; then
+# 卸载命令只做停止与自有挂载清理：不初始化白名单、不写规则源、不生成锁。
+if [ "$1" = uninstall-unmount ] || [ "$1" = stop-tasks ]; then
+  :
+elif [ "$1" != stage-hosts ] && [ "$1" != boot-hosts ] && [ "$1" != check-status ]; then
 if wl_pending; then
   : # 状态查询仍可用；保存和生成规则会在持锁后拒绝未完成事务。
 elif [ ! -f "$WL" ] || [ -L "$WL" ] || [ ! -f "$DATA/whitelist.init" ] || [ -L "$DATA/whitelist.init" ]; then
@@ -409,7 +416,8 @@ merge_sources() {
   fi
   rm -f "$_sm_tmp"; return 1
 }
-if [ "$1" != stage-hosts ] && [ "$1" != boot-hosts ] && [ "$1" != check-status ]; then
+if [ "$1" != stage-hosts ] && [ "$1" != boot-hosts ] && [ "$1" != check-status ] &&
+   [ "$1" != uninstall-unmount ] && [ "$1" != stop-tasks ]; then
   conf_lock || exit 1
   if ! merge_sources; then
     SOURCE_CONFIG_UNKNOWN=1
@@ -1490,6 +1498,41 @@ case "$1" in
     echo "已恢复到 $(cat $DATA/hosts.prev.time 2>/dev/null || echo '上次更新前') 的规则（$(cnt '^0\.0\.0\.0 ' "$DATA/hosts.full") 条）"
     if [ -f "$DATA/paused" ] || [ -f "$DATA/suspended" ]; then echo 'apply-deferred'; fi
     echo "注意：重新生成或更新规则会重新使用当前规则源，可能覆盖本次回滚。" ;;
+  stop-tasks)
+    # 卸载专用：结束本模块的一次性后台任务与子进程；不新建锁、不改规则。
+    # service.sh 用 “sleep N; sh <模块脚本> ...” 在后台排队，卸载后这些定时
+    # 任务仍可能重锁路径或重装组件，所以按命令行精确匹配后结束。
+    _st_me=$$
+    # 从副本运行或从模块目录运行：两种路径都要覆盖。
+    _st_roots="$MODDIR ${ADB_MODDIR:-/data/adb/modules/ksu_adblock}"
+    for _st_f in $(grep -l -e "/scripts/" /proc/[0-9]*/cmdline 2>/dev/null); do
+      _st_p=${_st_f#/proc/}; _st_p=${_st_p%/cmdline}
+      case "$_st_p" in ''|*[!0-9]*) continue ;; esac
+      [ "$_st_p" != "$_st_me" ] || continue
+      _st_line=
+      { IFS= read -r _st_line < "/proc/$_st_p/stat"; } 2>/dev/null || continue
+      _st_line=${_st_line##*) }; set -f; set -- $_st_line; set +f
+      case "${1:-}" in Z|X|'') continue ;; esac
+      _st_args=$(tr '\000' '\n' < "/proc/$_st_p/cmdline" 2>/dev/null) || continue
+      _st_hit=0
+      for _st_root in $_st_roots; do
+        case "$_st_args" in
+          *"$_st_root/scripts/"*) _st_hit=1; break ;;
+          *"$_st_root/scripts"*) _st_hit=1; break ;;
+        esac
+      done
+      [ "$_st_hit" = 1 ] && kill -TERM "$_st_p" 2>/dev/null || :
+    done
+    echo stopped-tasks ;;
+  uninstall-unmount)
+    # 卸载专用：只卸载能确认属于本模块的 hosts 挂载；未知挂载保持原样。
+    if mount_clear_or_own 2>/dev/null; then
+      flush_dns
+      echo hosts-clean
+    else
+      echo hosts-unknown
+      exit 1
+    fi ;;
   pause)
     mount_clear_or_own || { echo '暂停未确认：挂载归属未知' >&2; exit 1; }
     # 暂停拦截（应用排除用）：就地写干净 hosts，**不动挂载**。

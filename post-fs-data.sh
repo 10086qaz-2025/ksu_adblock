@@ -5,7 +5,9 @@
 MODDIR=${0%/*}
 DATA=/data/adb/ksu_adblock
 RECORD=$DATA/boot-safety.v1
-LOCK=$DATA/boot-safety.lock
+# 按本次开机 ID 命名的锁：上一轮被强杀/断电留下的锁不会挡住这次开机。
+# 同时检查旧固定名 boot-safety.lock；存在则拒绝（可能仍有旧进程在写）。
+LOCK_OLD=$DATA/boot-safety.lock
 case "$#:$1" in 0:|1:reset|1:status) ;; *) exit 2 ;; esac
 
 private_dir() {
@@ -58,6 +60,7 @@ if ! ensure_private_dir "$MODDIR"; then
 fi
 BID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) || exit 1
 uuid_ok "$BID" || exit 1
+LOCK=$DATA/boot-safety.lock.$BID
 # 旧版在开机时用 module.prop.bak 自愈被运行期写坏的 module.prop；
 # 152 重构启动脚本时丢了这段，但 adblock.sh 的 status-desc 仍在重写它。
 # 管理器读不到 id 会把模块从列表里丢掉，所以这里恢复最小自愈：
@@ -87,9 +90,12 @@ fi
 if [ "$1" = reset ]; then
   [ "$R_STATE" != absent ] && [ "$R_BOOT" = "$BID" ] || exit 1
 fi
+# 旧固定名存在则拒绝（旧版本并发）；本轮 boot_id 锁残留时也拒绝（可能仍有同轮进程）。
+[ ! -e "$LOCK_OLD" ] && [ ! -L "$LOCK_OLD" ] || exit 1
+[ ! -e "$LOCK" ] && [ ! -L "$LOCK" ] || exit 1
 (umask 077; mkdir "$LOCK") 2>/dev/null || exit 1
 trap 'rmdir "$LOCK" 2>/dev/null || :' EXIT
-trap 'exit 1' HUP INT TERM
+trap 'rmdir "$LOCK" 2>/dev/null || :; exit 1' HUP INT TERM
 read_record || exit 1
 OLD_STATE=$R_STATE
 if [ "$1" = reset ]; then

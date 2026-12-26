@@ -126,3 +126,96 @@ class FirewallFreezeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FirewallUninstallRestoreTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.data = self.root / 'data'
+        self.data.mkdir()
+        self.log = self.root / 'calls'
+        self.bin = self.root / 'bin'
+        self.bin.mkdir()
+        for name in ('iptables', 'ip6tables', 'nft', 'pm', 'cmd', 'dumpsys'):
+            fake = self.bin / name
+            fake.write_text('#!/bin/sh\necho "$0 $*" >> "$CALLS"\nexit 0\n')
+            fake.chmod(0o755)
+        self.env = dict(os.environ, ADB_DATA=str(self.data), CALLS=str(self.log),
+                        PATH=str(self.bin) + os.pathsep + os.environ.get('PATH', ''))
+
+    def run_command(self, command):
+        return subprocess.run(['/bin/sh', str(SCRIPT), command], env=self.env,
+                              text=True, capture_output=True, timeout=10)
+
+    def test_no_backup_is_a_noop(self):
+        result = self.run_command('uninstall-restore')
+        self.assertEqual(result.returncode, 0)
+        self.assertIn('no-verified-backup', result.stdout)
+        self.assertFalse(self.log.exists())
+
+    def test_verified_legacy_backup_restores_appops_and_component(self):
+        bak = self.data / 'firewall_bak'
+        bak.mkdir()
+        (bak / '.done').write_text('old\n')
+        (bak / 'pkgs.txt').write_text('test.app\n')
+        (bak / 'appops.test.app').write_text('READ_PHONE_STATE: allow\n')
+        (bak / 'state.test.app').write_text('enabled\n')
+        (bak / 'changed.disable.test.app').touch()
+        (self.data / 'firewall.enable').write_text('x\n')
+        result = self.run_command('uninstall-restore')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('restored', result.stdout)
+        calls = self.log.read_text()
+        self.assertIn('appops set test.app READ_PHONE_STATE allow', calls)
+        self.assertIn('pm enable --user 0 test.app', calls)
+        self.assertFalse((self.data / 'firewall.enable').exists())
+
+    def test_does_not_source_config_or_touch_rules(self):
+        (self.data / 'firewall.conf').write_text('echo executed >> "$CALLS"\nTARGET_PACKAGES="x"\n')
+        bak = self.data / 'firewall_bak'
+        bak.mkdir()
+        (bak / '.done').touch()
+        (bak / 'pkgs.txt').write_text('test.app\n')
+        (bak / 'appops.test.app').write_text('READ_PHONE_STATE: allow\n')
+        (bak / 'state.test.app').write_text('enabled\n')
+        result = self.run_command('uninstall-restore')
+        self.assertEqual(result.returncode, 0)
+        calls = self.log.read_text() if self.log.exists() else ''
+        self.assertNotIn('executed', calls)
+        self.assertNotIn('iptables', calls)
+        self.assertNotIn('nft', calls)
+
+    def test_unreadable_appops_keeps_marker_and_fails(self):
+        bak = self.data / 'firewall_bak'
+        bak.mkdir()
+        (bak / '.done').touch()
+        (bak / 'pkgs.txt').write_text('test.app\n')
+        (bak / 'appops.test.app').write_text('garbage\n')
+        (bak / 'state.test.app').write_text('enabled\n')
+        (self.data / 'firewall.enable').write_text('x\n')
+        result = self.run_command('uninstall-restore')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertTrue((self.data / 'firewall.enable').exists())
+
+    def test_uninstall_restore_never_runs_frozen_commands_or_config(self):
+        # 冻结的普通命令必须保持阻断，且不能因为新增恢复入口而被绕过。
+        (self.data / 'firewall.conf').write_text('echo EXECUTED >> "$CALLS"\n')
+        bak = self.data / 'firewall_bak'
+        bak.mkdir()
+        (bak / '.done').touch()
+        (bak / 'pkgs.txt').write_text('test.app\n')
+        (bak / 'appops.test.app').write_text('READ_PHONE_STATE: allow\n')
+        (bak / 'state.test.app').write_text('enabled\n')
+        for command in ('enable', 'disable', 'apply', 'clear', 'guard'):
+            with self.subTest(command=command):
+                self.assertNotEqual(self.run_command(command).returncode, 0)
+        before = (self.data / 'firewall.enable').exists()
+        result = self.run_command('uninstall-restore')
+        self.assertEqual(result.returncode, 0)
+        calls = self.log.read_text() if self.log.exists() else ''
+        self.assertNotIn('EXECUTED', calls)
+        self.assertNotIn('iptables', calls)
+        self.assertNotIn('nft', calls)
+        self.assertEqual((self.data / 'firewall.enable').exists(), before)

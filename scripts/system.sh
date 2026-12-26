@@ -491,7 +491,7 @@ analytics_on() {
 }
 
 case "$1" in
-  off|on|miui-off|miui-on|analytics-off|analytics-on|xsof-off|xsof-on|xsof-purge|reapply|forget-legacy)
+  off|on|miui-off|miui-on|analytics-off|analytics-on|xsof-off|xsof-on|xsof-purge|reapply|forget-legacy|uninstall-restore)
     system_lock || exit 1 ;;
 esac
 
@@ -612,6 +612,88 @@ case "$1" in
     [ "$_any" = 0 ] && echo "nothing to reapply"
     [ "$_reapply_fail" = 0 ]
     ;;
+  uninstall-restore)
+    # 卸载恢复：精确还原有原值的记录；旧格式（无原值）只能回到系统默认值，
+    # 并在输出和日志里写明“原值未知，按默认恢复”，不宣称还原用户原值。
+    _fail=0
+    if is_miui; then
+      for _item in passport_ad_status theme_show_ad; do
+        case "$_item" in
+          passport_ad_status) _key=passport_ad_status ;;
+          theme_show_ad) _key=com.android.thememanager.preferences.using_theme_show_ad ;;
+        esac
+        if has_rec "miui:$_item"; then
+          # 旧格式无原值：删除本模块写过的键，让系统回到默认值；不猜测 ON/true。
+          if settings delete global "$_key" >/dev/null 2>&1; then
+            drop_rec "miui:$_item" || _fail=1
+            echo "legacy_restored=$_item（原值未知，按默认恢复）"
+          else _fail=1; fi
+          continue
+        fi
+        _rec=$(grep -F "miui:$_item:" "$ST" 2>/dev/null)
+        [ -n "$_rec" ] || continue
+        case "$_rec" in
+          "miui:$_item:absent") settings delete global "$_key" >/dev/null 2>&1 || _fail=1 ;;
+          "miui:$_item:ON"|"miui:$_item:OFF"|"miui:$_item:true"|"miui:$_item:false")
+            settings put global "$_key" "${_rec##*:}" >/dev/null 2>&1 || _fail=1 ;;
+          *) _fail=1 ;;
+        esac
+        drop_rec "$_rec" || _fail=1
+      done
+      _component=com.android.thememanager/com.android.thememanager.ad.view.activity.AdWebViewActivity
+      if has_rec "pm:$_component"; then
+        pm default-state "$_component" >/dev/null 2>&1 || _fail=1
+        drop_rec "pm:$_component" || _fail=1
+        echo "legacy_restored=主题组件（原值未知，按默认恢复）"
+      else
+        _rec=$(grep -F "pm:$_component:" "$ST" 2>/dev/null)
+        if [ -n "$_rec" ]; then
+          case "$_rec" in
+            "pm:$_component:default") pm default-state "$_component" >/dev/null 2>&1 || _fail=1 ;;
+            "pm:$_component:enabled") pm enable "$_component" >/dev/null 2>&1 || _fail=1 ;;
+            "pm:$_component:disabled") pm disable "$_component" >/dev/null 2>&1 || _fail=1 ;;
+            *) _fail=1 ;;
+          esac
+          drop_rec "$_rec" || _fail=1
+        fi
+      fi
+    fi
+    if has_pkg com.miui.analytics; then
+      if has_rec analytics:off; then
+        pm enable --user 0 com.miui.analytics >/dev/null 2>&1 || _fail=1
+        pm unsuspend com.miui.analytics >/dev/null 2>&1 || _fail=1
+        drop_rec analytics:off || _fail=1
+        echo "legacy_restored=统计组件（原值未知，按默认恢复）"
+      fi
+      if has_rec analytics:suspend; then
+        pm unsuspend com.miui.analytics >/dev/null 2>&1 || _fail=1
+        drop_rec analytics:suspend || _fail=1
+      fi
+      for _ae in 0 1; do
+        has_rec "analytics:enable:$_ae" || continue
+        case "$_ae" in 0) pm default-state --user 0 com.miui.analytics >/dev/null 2>&1 || _fail=1 ;;
+                     1) pm enable --user 0 com.miui.analytics >/dev/null 2>&1 || _fail=1 ;;
+        esac
+        drop_rec "analytics:enable:$_ae" || _fail=1
+      done
+    fi
+    for _c in $XSOF_COMPONENTS; do
+      if has_rec "xsof:$_c"; then
+        pm enable "$_c" >/dev/null 2>&1 || _fail=1
+        drop_rec "xsof:$_c" || _fail=1
+        echo "legacy_restored=${_c##*/}（原值未知，按启用恢复）"
+        continue
+      fi
+      for _orig in default enabled; do
+        _rec="xsof:$_orig:$_c"
+        has_rec "$_rec" || continue
+        case "$_orig" in default) pm default-state "$_c" >/dev/null 2>&1 || _fail=1 ;;
+                      enabled) pm enable "$_c" >/dev/null 2>&1 || _fail=1 ;;
+        esac
+        drop_rec "$_rec" || _fail=1
+      done
+    done
+    [ "$_fail" = 0 ] && echo restored || { echo 'fail:system-engine-restore'; exit 1; } ;;
   applied) cat "$ST" 2>/dev/null ;;
   *) echo "usage: system.sh status|off|on|reapply|miui-off|miui-on|analytics-off|analytics-on|xsof-off|xsof-on|xsof-purge|xsof-status|xsof-one <组件>|applied （off/on 只管系统广告与统计组件，XSOF 走 xsof-off/xsof-on）" ;;
 esac

@@ -176,13 +176,24 @@ case "$1" in
     esac ;;
 
   remove)
-    is_installed || { echo gone; exit 0; }
-    sh "$SELF" disable >/dev/null || { echo 'fail:disable'; exit 1; }
-    _r=$(pm uninstall "$PKG" 2>&1) || { echo "fail:$_r"; exit 1; }
-    case "$_r" in
-      *Success*) rm -f "$DATA/skipapk.ver" || { echo 'fail:version-cleanup'; exit 1; }; echo removed ;;
-      *) echo "fail:$_r"; exit 1 ;;
-    esac ;;
+    # 卸载组件：先移除无障碍服务，再卸载应用；最后清理本模块写入的外部文件。
+    if is_installed; then
+      sh "$SELF" disable >/dev/null || { echo 'fail:disable'; exit 1; }
+      _r=$(pm uninstall "$PKG" 2>&1) || { echo "fail:$_r"; exit 1; }
+      case "$_r" in
+        *Success*) : ;;
+        *) echo "fail:$_r"; exit 1 ;;
+      esac
+    fi
+    rm -f "$DATA/skipapk.ver" "$EXT/skip_rules.txt" "$EXT/skip_hits.log" "$EXT/skip_off" 2>/dev/null || {
+      echo 'fail:external-cleanup'; exit 1; }
+    # 只删除本模块写的三个文件；目录和用户自己的内容保留。
+    if [ ! -L "$EXT" ] && [ -d "$EXT" ]; then
+      if [ -e "$EXT/skip_rules.txt" ] || [ -e "$EXT/skip_hits.log" ] || [ -e "$EXT/skip_off" ]; then
+        echo 'fail:external-residual'; exit 1
+      fi
+    fi
+    echo removed ;;
 
   hide-launcher)
     _user=$(am get-current-user 2>&1)

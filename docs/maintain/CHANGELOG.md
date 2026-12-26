@@ -2,6 +2,14 @@
 
 完整逐版记录已归档到 `docs/archive/`，这里只保留对使用与维护有意义的条目。
 
+## v3.9.172 测试版
+
+- **卸载恢复系统状态**：管理器在开机 post-fs-data 阶段运行 `uninstall.sh` 后立即删除模块目录，此时 `pm`/`settings`/`cmd appops` 还不可用。卸载脚本改为当场做能做的：停守护与一次性后台任务、解锁路径/开屏缓存、卸载自有 hosts；系统广告开关、XSOF、防火墙、开屏组件、观察器等依赖框架的项写入 `$DATA/uninstall.plan`，脚本副本留在 `$DATA/uninstall-mod`，并在 `service.d` 放入口，开机后由 `uninstall_restore.sh` 继续恢复。逐项成功才移除，失败保留待下次重试；完成后清理计划、副本和入口。
+- **恢复入口**：`guard.sh stop` 停止守护与 worker；`adblock.sh stop-tasks` 结束本模块一次性任务、`uninstall-unmount` 只卸载可确认归属的 hosts；`firewall.sh uninstall-restore` 仅基于 `.done` 备份恢复 appops/组件状态，不加载旧配置、普通命令仍冻结；`system.sh uninstall-restore` 按原值还原，旧记录（无原值）按已知默认恢复并注明“原值未知”；`skipapk.sh remove` 补清理外部 `skip_rules.txt`/`skip_hits.log`/`skip_off` 并避免未安装时漏清。
+- **修复 pathlock.patterns 末行不生效**：文件最后一条 `xm_ad_img_cache` 没有换行，`while read` 读不到最后一行；补换行后 38 条模式全部参与匹配。
+- **boot-safety 锁按开机 ID 命名**：`$DATA/boot-safety.lock.<boot_id>`，上一轮被强杀/断电留下的锁不再挡住下一次开机；旧固定名 `boot-safety.lock` 存在时仍拒绝。
+- **边界**：防火墙旧规则无归属标记，不猜测删除；未知路径锁/挂载保留记录并报告失败；旧版 v3.9.108 卸载脚本会直接删数据目录，需先升级到本版再卸载。**未做 Android 真机验证**。隔离测试新增卸载当场/计划/开机后恢复/重试、防火墙与系统恢复入口用例。
+
 ## v3.9.171 测试版
 
 - **KSU/Mountify 挂载**：放行 meta-overlayfs（源 `KSU`）与 Mountify（源 `overlay`/`KSU`/`APatch`/`magisk`）在 `/system`、`/system/etc` 的父 overlay，只在其上 bind hosts，不卸载它；未知来源 overlay 仍按冲突拒绝。更新时若已有本模块旧 inode 的 bind（源路径 `//deleted`），先卸载再重挂；其它自有挂载仍只暂存到下次开机，提示“新规则已备好，下次完整开机后生效”。这解决 KSU 下“下载全量规则/黑名单后挂载失败仍用旧规则”。

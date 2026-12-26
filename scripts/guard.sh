@@ -383,5 +383,11 @@ case "$1" in
     status_lines ;;
   status) status_lines ;;
   log) tail -n 8 "$GLOG" 2>/dev/null; echo ---; tail -n 8 "$DATA/daemon.log" 2>/dev/null ;;
-  *) echo "usage: guard.sh daemon|ensure|status|log" ;;
+  stop)
+    # 卸载专用：核对命令行后停止本模块的守护与 worker，不再拉起。
+    for _d in guard fgwatch learn stats observe appwatch; do
+      kill_tree "$_d.sh"
+    done
+    echo stopped ;;
+  *) echo "usage: guard.sh daemon|ensure|status|log|stop" ;;
 esac

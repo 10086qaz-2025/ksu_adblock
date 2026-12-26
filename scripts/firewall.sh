@@ -14,6 +14,48 @@ case "$1" in
     echo 'safety-blocked: 防火墙规则归属不可确认；现有规则和备份已保留，请人工核查。' >&2
     echo 'risk: 按 UID 拦截可能影响共享 UID 的其他应用，并可能中断网络；冻结不代表已有规则已移除。' >&2
     exit 1 ;;
+  uninstall-restore)
+    # 仅供卸载恢复：只按已验证的旧备份还原 appops 与组件启用状态。
+    # 不 source firewall.conf，不猜 iptables/nft 规则归属，不修改冻结的普通命令。
+    _bak=${ADB_DATA:-/data/adb/ksu_adblock}/firewall_bak
+    if [ ! -d "$_bak" ] || [ -L "$_bak" ] || [ ! -f "$_bak/.done" ] || [ ! -s "$_bak/pkgs.txt" ]; then
+      echo 'no-verified-backup'
+      exit 0
+    fi
+    _fail=0
+    while IFS= read -r _pkg; do
+      [ -n "$_pkg" ] || continue
+      case "$_pkg" in *[!A-Za-z0-9_.]*) _fail=1; continue ;; esac
+      _f=$_bak/appops.$_pkg
+      if [ -s "$_f" ] && [ ! -L "$_f" ]; then
+        _parsed=0
+        while IFS=': ' read -r _op _mode _rest; do
+          case "$_op" in ''|*[!A-Za-z0-9_]*) continue ;; esac
+          case "$_mode" in
+            allow*) _mode=allow ;;
+            ignore*) _mode=ignore ;;
+            deny*) _mode=deny ;;
+            default*) _mode=default ;;
+            *) continue ;;
+          esac
+          _parsed=1
+          cmd appops set "$_pkg" "$_op" "$_mode" >/dev/null 2>&1 || _fail=1
+        done < "$_f"
+        [ "$_parsed" = 1 ] || _fail=1
+      else
+        _fail=1
+      fi
+      if [ -f "$_bak/changed.disable.$_pkg" ] && [ "$(cat "$_bak/state.$_pkg" 2>/dev/null)" = enabled ]; then
+        pm enable --user 0 "$_pkg" >/dev/null 2>&1 || _fail=1
+      fi
+    done < "$_bak/pkgs.txt"
+    if [ "$_fail" = 0 ]; then
+      rm -f "${ADB_DATA:-/data/adb/ksu_adblock}/firewall.enable"
+      echo restored
+      exit 0
+    fi
+    echo 'fail:appops-or-component-restore'
+    exit 1 ;;
   status)
     echo 'safety=blocked'
     echo 'backend=unknown'

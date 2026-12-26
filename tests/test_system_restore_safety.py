@@ -504,3 +504,27 @@ esac''')
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class UninstallRestore(RestoreSafety):
+    """卸载恢复：有原值的精确还原；旧记录（无原值）按已知默认并标注。"""
+
+    def test_legacy_records_restore_defaults_and_clear(self):
+        self.state.write_text('miui:passport_ad_status\nmiui:theme_show_ad\nanalytics:off\nxsof:' + COMP + '\n')
+        self.mock('getprop', 'printf "HyperOS\n"')
+        result = self.run_script('uninstall-restore')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        out = result.stdout
+        self.assertIn('legacy_restored=passport_ad_status', out)
+        self.assertIn('legacy_restored=theme_show_ad', out)
+        self.assertIn('原值未知', out)
+        self.assertEqual(self.state.read_text(), '')
+
+    def test_original_values_are_restored(self):
+        self.state.write_text('xsof:default:' + COMP + '\nanalytics:enable:0\n')
+        result = self.run_script('uninstall-restore')
+        self.assertEqual(result.returncode, 0, result.stdout)
+        calls = self.log.read_text()
+        self.assertIn('default-state ' + COMP, calls)
+        self.assertIn('default-state --user 0 com.miui.analytics', calls)
+        self.assertEqual(self.state.read_text(), '')
