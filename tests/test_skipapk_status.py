@@ -11,6 +11,31 @@ SERVICE = 'io.ksuadblock.skip/io.ksuadblock.skip.SkipService'
 
 
 class StatusTests(unittest.TestCase):
+    def test_click_log_distinguishes_empty_and_failed_reads(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = pathlib.Path(tmp)
+            ext = p / 'ext'
+            ext.mkdir()
+            fake = p / 'logcat'
+            fake.write_text('#!/bin/sh\n[ "$LOG_FAIL" = 0 ] || exit 1\nprintf "%s\\n" "$LOG_TEXT"\n')
+            fake.chmod(0o755)
+            base = dict(os.environ, PATH=f'{p}:{os.environ["PATH"]}', ADB_EXT=str(ext), ADB_DATA=str(p / 'data'))
+            def log(text='', fail='0'):
+                return subprocess.run(['sh', str(ROOT / 'scripts/skipapk.sh'), 'log'],
+                                      env=dict(base, LOG_TEXT=text, LOG_FAIL=fail), capture_output=True, text=True, timeout=8)
+            msg = 'I/KsuSkip : 已点击 fixture.app 跳过'
+            result = log('I/KsuSkip : 服务已连接\nW/KsuSkip : 错误\n' + msg)
+            self.assertEqual((result.returncode, result.stdout.strip()), (0, msg))
+            self.assertEqual(log('I/KsuSkip : 服务已连接').stdout, '')
+            self.assertNotEqual(log(fail='1').returncode, 0)
+            hits = ext / 'skip_hits.log'
+            hits.write_text('')
+            result = log(fail='1')
+            self.assertEqual((result.returncode, result.stdout), (0, ''))
+            hits.unlink()
+            hits.symlink_to(fake)
+            self.assertNotEqual(log().returncode, 0)
+
     def test_manual_sync_ui_does_not_reinstall_or_change_authorization(self):
         js = r'''
 const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');

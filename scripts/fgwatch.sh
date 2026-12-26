@@ -15,6 +15,11 @@ other_running() {
 }
 if other_running; then exit 0; fi
 . "$MODDIR/scripts/daemon_lock.sh" || exit 1
+# pid 文件被软重启/升级清掉时，旧监听器可能仍活着并占着锁。
+# 只有命令行唯一匹配时才把它的 pid 写回并退出；否则保持未知，不猜测。
+command -v daemon_pid_find >/dev/null 2>&1 && _fg_recovered=$(daemon_pid_find "$MODDIR/scripts/fgwatch.sh") && {
+  daemon_pid_write "$PIDF" "$_fg_recovered" && exit 0
+}
 daemon_claim fgwatch || exit 1
 echo $$ > "$PIDF" || exit 1
 _fg_owner=$$

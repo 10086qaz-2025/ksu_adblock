@@ -12,10 +12,14 @@ async function run(id,on=true){const t=$(id);delete t.dataset.toggleLock;t.check
  for(const id of ['#tEn','#tAuto']){
   confirm=false;let t=await run(id);assert.equal(t.checked,false);assert.deepEqual(calls,[]);
   confirm=true;readValue='1';t=await run(id);assert.equal(t.disabled,false);assert.match(messages.at(-1)[0],/确认/);assert.equal(calls.at(-1),'refresh');
-  for(const error of [new Error('exit 1'),new Error('timeout'),new Error('bridge')]){commandError=error;t=await run(id);assert.equal(t.disabled,true);assert.match(messages.at(-1)[0],/结果未知/);assert.equal(calls.length,1)}commandError=null;
-  await c.refresh();assert.equal(t.disabled,true);await t.change({target:t});assert.equal(calls.filter(x=>x!=='refresh').length,1);
+  for(const error of [new Error('exit 1'),new Error('timeout'),new Error('bridge')]){
+    commandError=error;t=await run(id);assert.equal(t.disabled,false);
+    assert.match(messages.at(-1)[0],/当前已是所需(?:状态|设置)/);assert.equal(calls.filter(x=>x!=='refresh').length,1);
+  }commandError=null;
+  readValue='0';t=await run(id);assert.equal(t.disabled,false);assert.match(messages.at(-1)[0],/这次没有改成/);assert.equal(t.checked,false,'开启失败时开关应弹回关闭');
+  readValue='1';t=await run(id,false);assert.equal(t.disabled,false);assert.match(messages.at(-1)[0],/这次没有改成/);assert.equal(t.checked,true,'关闭失败时开关应弹回开启');
   readError=new Error('read failed');t=await run(id);assert.equal(t.disabled,true);assert.match(messages.at(-1)[0],/未确认/);readError=null;
-  readValue='0';t=await run(id);assert.equal(t.disabled,true);assert.match(messages.at(-1)[0],/未确认/);
+  readValue='0';t=await run(id);assert.equal(t.disabled,false);assert.match(messages.at(-1)[0],/这次没有改成/);assert.equal(t.checked,false,'开启失败时开关应弹回关闭');
   readValue='0';t=await run(id,false);assert.equal(t.disabled,false);assert.match(messages.at(-1)[0],/确认/);
  }
  for(const id of ['#tEn','#tAuto']){

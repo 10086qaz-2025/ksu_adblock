@@ -9,6 +9,7 @@ import unittest
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/pathlock.sh"
 
 
+@unittest.skipUnless(os.geteuid() == 0, 'persistence validates root ownership')
 class PathlockSafety(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -43,6 +44,9 @@ class PathlockSafety(unittest.TestCase):
         self.tmp.cleanup()
 
     def run_script(self, *args, expect_success=True, **env):
+        if args[0] in ('enable', 'apply', 'applyall', 'bootapply', 'lockapps') and not (
+                (self.data / 'pathlock.exclude.txt').exists() or (self.data / 'pathlock.lock').exists()):
+            self.run_script('exclude-setup', '')
         return subprocess.run(["sh", str(self.mod / "scripts/pathlock.sh"), *map(str, args)],
                               env=dict(self.env, **env), text=True, capture_output=True, check=expect_success)
 
@@ -104,6 +108,25 @@ class PathlockSafety(unittest.TestCase):
         self.run_script("unlock", ATTR="----i-----------")
         self.assertEqual(done.read_text(), "")
         self.assertNotIn(str(other), self.calls())
+
+    def test_disable_cancels_boot_reapply_even_when_unlock_fails(self):
+        old, new = self.app / 'old', self.app / 'new'
+        old.touch()
+        new.touch()
+        self.rule(new)
+        self.data.mkdir()
+        marker = self.data / 'pathlock.enable'
+        marker.touch()
+        done = self.data / 'pathlock_done.txt'
+        done.write_text(str(old) + '\n')
+        r = self.run_script('disable', ATTR='----i-----------', CHATTR_FAIL='1', expect_success=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('desired_off=1', r.stdout)
+        self.assertFalse(marker.exists())
+        self.assertEqual(done.read_text(), str(old) + '\n')
+        calls = self.calls()
+        self.run_script('bootapply')
+        self.assertEqual(self.calls(), calls)
 
     def test_apply_preserves_existing_records_and_failure_does_not_record(self):
         old = self.app / "old"
@@ -250,6 +273,7 @@ class PathlockSafety(unittest.TestCase):
         f = self.app / 'empty'
         f.touch()
         self.rule(f)
+        self.run_script('exclude-setup', '')
         chattr = self.bin / 'chattr'
         chattr.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$LOG"\n'
                           'touch "$MARKER"\nwhile [ ! -e "$RELEASE" ]; do sleep 0.05; done\n')

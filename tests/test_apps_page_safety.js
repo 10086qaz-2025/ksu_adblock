@@ -21,11 +21,17 @@ async function handler(source,id,replies,extra={}){
  x=await handler(scan,'sDisc',[{code:0,out:'/data/test/.discover-ui.abcdefghij'},{code:0,out:'com.example.app|cache|42\n\nDISCOVER_EXIT=1\n'},{code:0,out:''}]);assert(x.events[0][0].includes('失败'));
   x=await handler(scan,'sDisc',[{code:0,out:'/data/test/.discover-ui.abcdefghij'},{code:0,out:'com.example.app|cache|42\n\nDISCOVER_EXIT=0\n'},{code:0,out:''}]);assert(x.events[0][0].includes('扫描完成：1'));
   x=await handler(scan,'sDisc',[{code:0,out:'/data/test/.discover-ui.abcdefghij'},{code:0,out:'permission denied\n\nDISCOVER_EXIT=0\n'},{code:0,out:''}]);assert(x.events[0][0].includes('未确认'));assert(!x.el.innerHTML.includes('data-add'));
- const pl=slice('let plExcLoaded=false',"$('#plExSave').onclick");
- let text={value:'用户编辑'},button={disabled:true},notice=[];
- let ctx={PLEX:'/module/exclude', $:s=>s==='#plexc'?text:button,execR:async()=>({code:1,out:''}),toast:(...v)=>notice.push(v)};
- vm.runInNewContext(pl+';globalThis.load=loadPlExc;',ctx);await ctx.load();assert.equal(text.value,'用户编辑');assert(button.disabled);assert(notice.length);
- ctx.execR=async()=>({code:0,out:'# comment\ncom.example.app\n'});await ctx.load();assert.equal(text.value,'com.example.app');assert(!button.disabled);
+  const pl=slice('let plExcLoaded=false',"$('#plExSave').onclick");
+  let text={value:'用户编辑'},button={disabled:true},notice=[],plCalls=[];
+  let plReply=()=>({code:1,out:''});
+  let ctx={PL:'pathlock', $:s=>s==='#plexc'?text:button,execR:async cmd=>{plCalls.push(cmd);return plReply()},toast:(...v)=>notice.push(v)};
+  vm.runInNewContext(pl+';globalThis.load=loadPlExc;',ctx);await ctx.load();assert.equal(text.value,'用户编辑');assert(button.disabled);assert(notice.length);
+  let finishRead;plReply=()=>new Promise(resolve=>{finishRead=resolve});
+  const pendingRead=ctx.load();text.value='读取期间继续编辑';await ctx.load();
+  finishRead({code:0,out:'stale.example.app\n'});await pendingRead;
+  assert.equal(text.value,'读取期间继续编辑');assert(button.disabled);
+  plReply=()=>({code:0,out:'# comment\ncom.example.app\n'});await ctx.load();assert.equal(text.value,'com.example.app\n');assert(!button.disabled);
+  assert.deepEqual(plCalls,Array(3).fill('pathlock exclude-show'));
   assert(html.includes('if(!plExcLoaded)'));assert(html.includes("loadPathlock();loadPlExc()"));
   // 进入页面只能读取摘要；手动检查在切走后必须停止，不触发后续任务。
   const schedule=slice('  const APP_JOBS={','  // sessionStorage 的恢复发生在注册之前');

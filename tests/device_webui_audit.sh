@@ -7,7 +7,7 @@ live=/data/adb/modules/ksu_adblock
 real=/data/adb/ksu_adblock
 [ "$(id -u)" = 0 ] && [ -f "$live/module.prop" ] || exit 2
 version=$(awk -F= '$1=="versionCode" {print $2}' "$live/module.prop")
-case "$version" in 221|222|223|224|225|226|227|228|229|230|231|232|233|234) ;; *) echo unsupported_module_version; exit 2 ;; esac
+case "$version" in 221|222|223|224|225|226|227|228|229|230|231|232|233|234|235|236|237|238|239|240|241|242|243|244|245|246) ;; *) echo unsupported_module_version; exit 2 ;; esac
 printf 'module_version_code=%s\n' "$version"
 temp=$(mktemp -d /data/local/tmp/ksu-ui-audit.XXXXXXXX) || exit 2
 case "$temp" in /data/local/tmp/ksu-ui-audit.*) [ "$(readlink -f "$temp")" = "$temp" ] || exit 2 ;; *) exit 2 ;; esac

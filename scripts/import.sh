@@ -11,7 +11,7 @@ MYID=$(grep -m1 '^id=' "$MODDIR/module.prop" 2>/dev/null | cut -d= -f2)
 MYID=${MYID:-ksu_adblock}
 OUT=$DATA/local/imported.txt
 XGUARD_HOSTS=/data/adb/xguard/shield/hosts
-mkdir -p "$DATA/local" || exit 1
+[ ! -L "$DATA" ] && [ ! -L "$DATA/local" ] && mkdir -p "$DATA/local" || exit 1
 
 BB=
 for p in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/*/bin/busybox; do
@@ -47,6 +47,7 @@ scan() (   # 列出候选来源（不写入）；同一模块多个 hosts 合并
   for m in "$MODS"/*; do
     [ -d "$m" ] || continue
     id=${m##*/}
+    case "$id" in ''|*[!A-Za-z0-9._-]*) continue ;; esac
     if [ "$id" = "$MYID" ] || [ "$id" = "ksu_adblock" ]; then continue; fi
     case "$m" in *ksu_adblock*) continue ;; esac
     _mid=$(grep -m1 '^id=' "$m/module.prop" 2>/dev/null | cut -d= -f2)
@@ -59,30 +60,35 @@ scan() (   # 列出候选来源（不写入）；同一模块多个 hosts 合并
       _n=$((_n + ${_k:-0}))
     done
     [ -n "$_files" ] && [ "$_n" -ge 10 ] || continue
-    name=$(grep -m1 '^name=' "$m/module.prop" 2>/dev/null | cut -d= -f2)
+    name=$(grep -m1 '^name=' "$m/module.prop" 2>/dev/null | cut -d= -f2- | tr '|\r' '  ')
     printf '%s|%s|%s|%s\n' "$id" "${name:-$id}" "$_n" "$(echo $_files | cut -d' ' -f1)"
   done
-  # XGuard 运行时的合并结果。
-  # 注意：模块卸载后 /data/adb/xguard/ 数据目录通常会保留，
-  # 以前无条件列出 → 用户明明没装 XGuard 却每次都扫到它（反馈多次）。
-  # 现在区分两种情况：
-  #   · 模块还装着（或禁用了）→ 正常列为可导入来源
-  #   · 只剩残留数据 → 名称明确标「已卸载·残留」，不假装是已安装模块
+  # XGuard 运行时的合并结果。只有 XGuard 模块仍安装（或禁用）时才列为来源；
+  # 已卸载后残留的 /data/adb/xguard/ 数据无法更新、导入无意义，
+  # 之前每次都列出「残留规则」让用户误以为删不掉，现在直接跳过。
   _xg_mod=""
   for d in "$MODS"/xguard "$MODS"/*xguard*; do [ -d "$d" ] && _xg_mod=$d && break; done
-  for f in "$XGUARD_HOSTS"; do
-    [ -f "$f" ] || continue
-    n=$(scan_count "$f") || { echo '扫描来源失败' >&2; exit 1; }
-    [ "${n:-0}" -ge 10 ] || continue
-    if [ -n "$_xg_mod" ]; then
-      printf '%s|%s|%s|%s\n' "xguard" "XGuard 运行时规则" "$n" "$f"
-    else
-      printf '%s|%s|%s|%s\n' "xguard" "XGuard 残留规则（模块已卸载）" "$n" "$f"
-    fi
-  done
+  if [ -n "$_xg_mod" ]; then
+    for f in "$XGUARD_HOSTS"; do
+      [ -f "$f" ] || continue
+      n=$(scan_count "$f") || { echo '扫描来源失败' >&2; exit 1; }
+      [ "${n:-0}" -ge 10 ] || continue
+      printf '%s|%s|%s|%s\n' "xguard:runtime" "XGuard 运行时规则" "$n" "$f"
+    done
+  fi
 )
 
 apply() (
+  _select_mode=$1; shift
+  _selection=' '; _remaining=0
+  if [ "$_select_mode" = selected ]; then
+    [ "$#" -gt 0 ] && [ "$#" -le 50 ] || exit 2
+    for _id in "$@"; do
+      case "$_id" in xguard:runtime) ;; ''|*[!A-Za-z0-9._-]*) exit 2 ;; esac
+      case "$_selection" in *" $_id "*) exit 2 ;; esac
+      _selection="$_selection$_id "; _remaining=$((_remaining+1))
+    done
+  fi
   # 临时文件与目标同目录，以便校验完成后原子替换；失败时绝不动旧文件。
   _raw=$(mktemp "$DATA/local/.import-raw.XXXXXX") || exit 1
   _list=$(mktemp "$DATA/local/.import-list.XXXXXX") || { rm -f "$_raw"; exit 1; }
@@ -100,6 +106,9 @@ apply() (
   scan > "$_list" || { echo '扫描来源失败' >&2; exit 1; }
   [ -s "$_list" ] || { echo '没有可导入来源，保留原有规则' >&2; exit 1; }
   while IFS='|' read -r id name n f; do
+    if [ "$_select_mode" = selected ]; then
+      case "$_selection" in *" $id "*) _remaining=$((_remaining-1)) ;; *) continue ;; esac
+    fi
     case "$n" in *[!0-9\ ]*|'') echo '来源计数无效' >&2; exit 1 ;; esac
     [ -n "$id" ] && [ "$n" -ge 10 ] || { echo '来源无效' >&2; exit 1; }
     echo "导入 $name（$n 条）" >&2
@@ -119,6 +128,7 @@ apply() (
     fi
     [ "$_actual" -eq "$n" ] || { echo '来源在扫描后发生变化，保留原有规则' >&2; exit 1; }
   done < "$_list"
+  [ "$_remaining" -eq 0 ] || { echo '所选来源已不存在，保留原有规则' >&2; exit 1; }
   [ -s "$_raw" ] || { echo '没有有效规则，保留原有规则' >&2; exit 1; }
   sort -u "$_raw" > "$_sorted" || { echo '规则排序失败' >&2; exit 1; }
   n=$(wc -l < "$_sorted") || exit 1
@@ -128,27 +138,42 @@ apply() (
     echo "结果 $n 条无效或异常偏大，保留原有规则" >&2
     exit 1
   fi
-  [ ! -d "$OUT" ] || { echo '导入目标不是文件' >&2; exit 1; }
-  mv -f "$_sorted" "$OUT" || { echo '保存导入规则失败' >&2; exit 1; }
+  [ ! -L "$OUT" ] && { [ ! -e "$OUT" ] || [ -f "$OUT" ]; } || { echo '导入目标不是普通文件' >&2; exit 1; }
+  mv -fT "$_sorted" "$OUT" || { echo '保存导入规则失败' >&2; exit 1; }
   echo "imported=$n"
 )
 
+import_mutate() (
+  _lock=$DATA/local/.import-mutate.lock
+  (umask 077; mkdir "$_lock") || exit 1
+  trap 'rmdir "$_lock" 2>/dev/null || :' EXIT
+  trap 'exit 1' HUP INT TERM
+  "$@"
+)
+clear_copy() {
+  [ ! -L "$OUT" ] || return 1
+  if [ ! -e "$OUT" ]; then echo absent; return 0; fi
+  [ -f "$OUT" ] && rm -f "$OUT" || return 1
+  echo cleared
+}
 case "$1" in
   scan)  scan ;;
-  apply) apply ;;
-  clear) rm -f "$OUT" || exit 1; echo cleared ;;
+  apply) import_mutate apply all ;;
+  apply-selected) shift; import_mutate apply selected "$@" ;;
+  clear) import_mutate clear_copy ;;
   status)
     _n=0
     if [ -e "$OUT" ] || [ -L "$OUT" ]; then
-      if [ ! -f "$OUT" ] || [ ! -r "$OUT" ]; then _n=unknown
+      if [ -L "$OUT" ] || [ ! -f "$OUT" ] || [ ! -r "$OUT" ]; then _n=unknown
       else _n=$(grep -c . "$OUT" 2>/dev/null); _rc=$?; [ "$_rc" -le 1 ] || _n=unknown; fi
     fi
     case "$_n" in ''|*[!0-9]*) echo imported=unknown ;; *)
       if [ "$_n" -gt 200000 ]; then echo imported=unknown; echo stale=1; else echo imported=$_n; fi ;;
     esac
+    [ "$2" != copy ] || exit 0
     _status_scan=$(mktemp "$DATA/local/.import-status.XXXXXX") || { echo sources=unknown; exit 0; }
     if scan > "$_status_scan"; then _n=$(grep -c . "$_status_scan" 2>/dev/null); _rc=$?; [ "$_rc" -le 1 ] || _n=unknown; echo sources=$_n
     else echo sources=unknown; fi
     rm -f "$_status_scan" ;;
-  *) echo "usage: import.sh scan|apply|clear|status" ;;
+  *) echo "usage: import.sh scan|apply-selected|clear|status"; exit 2 ;;
 esac

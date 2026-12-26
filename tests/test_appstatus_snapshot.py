@@ -91,6 +91,12 @@ class AppStatusSnapshotTest(unittest.TestCase):
         self.assertNotEqual(self.run_status('read').returncode, 0)
 
     def test_independent_off_and_inconsistent_are_not_conflated(self):
+        bin_dir = pathlib.Path(self.tmp.name) / 'bin'
+        bin_dir.mkdir()
+        pm = bin_dir / 'pm'
+        pm.write_text('#!/bin/sh\necho package:io.ksuadblock.skip\n')
+        pm.chmod(0o700)
+        self.env['PATH'] = str(bin_dir) + os.pathsep + self.env['PATH']
         for path in (self.data / 'skip_independent', self.data / 'skip_feature.off',
                      self.ext / 'skip_off'):
             path.touch()

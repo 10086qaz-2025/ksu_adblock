@@ -149,8 +149,9 @@ class FirewallManaged(unittest.TestCase):
         result = self.run_script('reconcile')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('ipv4=1\nipv6=0', result.stdout)
+        self.assertIn('settled=off', result.stdout)
         status = self.run_script('status').stdout
-        self.assertIn('ipv4=on\nipv6=off', status)
+        self.assertIn('ipv4=off\nipv6=off', status)
 
     def test_no_chain_flush_if_a_foreign_rule_appears_after_snapshot(self):
         self.assertEqual(self.run_script('reconcile').returncode, 0)

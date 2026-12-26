@@ -134,6 +134,22 @@ esac
         self.assertTrue(all(r.returncode == 0 for r in results))
         self.assertEqual((self.stats / 'total').read_text(), '53\n')
 
+    def test_harvest_retries_when_previous_writer_releases_before_stat(self):
+        wrapper = self.root / 'bin/mkdir'
+        flag = self.root / 'released'
+        real = shutil.which('mkdir')
+        wrapper.write_text(f'''#!/bin/sh
+case "$1" in
+  */.write-lock.boot-a) if [ ! -e '{flag}' ]; then : > '{flag}'; exit 1; fi ;;
+esac
+exec '{real}' "$@"
+''')
+        wrapper.chmod(0o755)
+        r = self.run_stats('harvest', 'positive')
+        self.assertTrue(flag.exists())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((self.stats / 'total').read_text(), '53\n')
+
     def test_unknown_lock_blocks_reset_and_is_preserved(self):
         lock = self.stats / '.write-lock.boot-a'
         lock.mkdir()

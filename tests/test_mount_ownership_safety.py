@@ -39,6 +39,7 @@ class MountOwnershipSafety(unittest.TestCase):
         self.script.parent.mkdir()
         self.script.write_text(self.rewrite(source))
         self.env = dict(os.environ, DATA=str(self.data), HOSTS=str(self.hosts), AWK='awk',
+                        MODDIR=str(self.module),
                         ADB_DATA=str(self.data), ADB_HOSTS=str(self.hosts),
                         LIVE=str(self.live), INFO=str(self.info),
                         ADB_STATE_LOCK_HELD='0', ADB_NO_MOUNT='0')
@@ -53,6 +54,7 @@ class MountOwnershipSafety(unittest.TestCase):
 printf 'mount %s %s %s %s\n' "$@" >> "$DATA/calls"
 [ "$#" = 4 ] && [ "$1" = -o ] && [ "$2" = bind ] &&
     [ "$3" = "$HOSTS" ] && [ "$4" = "$LIVE" ] || exit 90
+[ "$1" = -t ] && [ "$2" = overlay ] && exit 98
 [ "${MOUNT_RESULT:-0}" = 0 ] || exit 1
 [ "${NO_LIVE_READBACK:-0}" = 1 ] || cp "$3" "$4" || exit 1
 [ "${NO_MOUNTINFO_READBACK:-0}" = 1 ] || printf '%s' "$BIND_RECORD" >> "$INFO"
@@ -205,10 +207,13 @@ build_unlock() { BUILD_LOCKED=0; }
         self.env['MOUNT_RESULT'] = '1'
         result = self.run_function()
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(self.calls(), self.bind)
+        self.assertTrue(self.calls().startswith(self.bind))
+        self.assertIn('mount -t overlay', self.calls())
         self.assertEqual(self.info.read_text(), self.root_record)
         self.assertEqual(self.live.read_text(), FOREIGN)
-        self.assertFalse((self.data / 'ov').exists())
+        # Compatibility fallback stages an upper file before trying overlay;
+        # since the harness has no kernel overlay, it must not claim success.
+        self.assertNotIn('hosts-overlay-fallback=1', result.stdout)
 
     def test_missing_or_malformed_mountinfo_fails_closed(self):
         for contents in (None, '', 'garbage\n', self.root_record + 'bad\n'):
@@ -314,8 +319,11 @@ build_unlock() { BUILD_LOCKED=0; }
 
     def test_no_automatic_unmount_or_overlay_removal(self):
         text = SOURCE.read_text()
-        self.assertNotIn('umount /system/etc/hosts', text)
-        self.assertNotIn('umount -l /system/etc/hosts', text)
+        # Only the verified own-mount helper may unmount; no blanket umount in actions.
+        helper = text[text.index('mount_clear_or_own() {'):text.index('boot_off_status() {')]
+        self.assertIn('own_hosts_mount_source', helper)
+        self.assertNotIn('umount /system/etc/hosts', text.replace(helper, ''))
+        self.assertNotIn('umount -l /system/etc/hosts', text.replace(helper, ''))
         self.assertNotIn('rm -rf "$DATA/ov"', text)
 
     def test_actions_refuse_conflict_before_changing_state(self):
@@ -342,6 +350,122 @@ build_unlock() { BUILD_LOCKED=0; }
                 self.assertEqual(self.hosts.stat().st_ino, module_stat.st_ino)
                 self.assertEqual(self.live.read_text(), FOREIGN)
                 self.assertEqual(self.info.read_bytes(), mountinfo)
+
+    def ksu_parent_overlay(self, target, source, fs='overlay'):
+        # 测试脚本把 /system 重定向到临时目录；mountinfo 也必须用同一路径。
+        target = {'/system': self.live.parent.parent,
+                  '/system/etc': self.live.parent}.get(target, target)
+        self.live.write_text(FOREIGN)
+        (self.data / 'calls').unlink(missing_ok=True)
+        self.info.write_text(self.root_record +
+                             f'2 1 0:2 / {target} rw - {fs} {source} rw\n')
+
+    def test_manager_parent_overlay_allows_bind_without_touching_it(self):
+        # KSU 元模块（meta-overlayfs 源 KSU、Mountify 源 overlay/KSU/APatch/magisk）
+        # 在 /system 或 /system/etc 上建的是父挂载，不归本模块所有，也绝不能卸载；
+        # 但必须允许本模块在其上再 bind hosts，否则 KSU 下所有挂载/更新都被误判。
+        for target, source in (('/system/etc', 'KSU'), ('/system/etc', 'overlay'),
+                               ('/system/etc', 'APatch'), ('/system/etc', 'magisk'),
+                               ('/system', 'KSU'), ('/system', 'overlay')):
+            with self.subTest(target=target, source=source):
+                self.ksu_parent_overlay(target, source)
+                before = self.info.read_text()
+                result = self.run_function()
+                self.assertEqual(result.returncode, 0, (target, source, result.stderr))
+                self.assertIn('hosts-visible-matches=1', result.stdout)
+                self.assertEqual(self.calls(), self.bind)
+                self.assertTrue(self.info.read_text().startswith(before))
+                self.assertEqual(self.live.read_text(), FULL)
+
+    def test_unknown_parent_overlay_still_refused(self):
+        # 非 overlay 的 /system 挂载本来就不参与父挂载判断；只覆盖真正会被识别的组合。
+        for target, source, fs in (('/system/etc', 'foreign', 'overlay'),
+                                   ('/system/etc', 'overlay', 'tmpfs'),
+                                   ('/system', 'foreign', 'overlay')):
+            with self.subTest(target=target, source=source, fs=fs):
+                self.ksu_parent_overlay(target, source, fs)
+                before = self.info.read_text()
+                result = self.run_function()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('归属未知', result.stderr)
+                self.assertEqual(self.calls(), '')
+                self.assertEqual(self.info.read_text(), before)
+                self.assertEqual(self.live.read_text(), FOREIGN)
+
+    def test_ksu_parent_overlay_does_not_make_hosts_mount_clear_pass(self):
+        before = self.info.read_text()
+        self.ksu_parent_overlay('/system/etc', 'KSU')
+        self.info.write_text(self.info.read_text() +
+                             f'2 1 0:2 /system/etc/hosts {self.live} ro - ext4 /dev/mock rw\n')
+        after = self.info.read_text()
+        result = self.run_function('mount_clear')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('归属未知', result.stderr)
+        self.assertEqual(self.info.read_text(), after)
+        self.assertEqual(self.calls(), '')
+
+    def test_update_replaces_old_deleted_module_mount_with_new_rules(self):
+        # 更新后旧 bind 的源路径变成 //deleted；此时必须卸载旧挂载并重挂，
+        # 否则“下载全量规则/黑名单”只会一直失败或继续用旧规则。
+        full = self.data / 'hosts.full'
+        full.write_text(FULL)
+        self.live.write_text(FOREIGN)
+        deleted = '/adb/modules/ksu_adblock/system/etc/hosts//deleted'
+        self.info.write_text(self.root_record +
+                             f'2 1 0:2 {deleted} {self.live} ro - ext4 /dev/mock rw\n')
+        umount = self.bin / 'umount'
+        umount.write_text(
+            '#!/bin/sh\necho umount >> "$DATA/calls"\n'
+            'awk -v live="$LIVE" \'$0 !~ (" " live " ") {print}\' "$INFO" > "$INFO.t" && mv -fT "$INFO.t" "$INFO"\n')
+        umount.chmod(0o755)
+        result = self.run_function()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('hosts-visible-matches=1', result.stdout)
+        self.assertEqual(self.calls(), 'umount\n' + self.bind)
+        self.assertEqual(self.live.read_text(), FULL)
+
+    def test_content_owned_mount_is_unmounted_for_disable(self):
+        # 内容与 hosts.full 完全一致的未知来源挂载（KSU/Mountify magic mount）
+        # 应视为本模块规则生效，允许卸载以关闭拦截；内容不一致时仍拒绝。
+        full = self.data / 'hosts.full'
+        full.write_text(FULL)
+        self.live.write_text(FULL)
+        # source 认不出（不是模块路径），但内容一致
+        self.info.write_text(self.root_record +
+                             f'2 1 0:2 /some/foreign/source {self.live} ro - ext4 /dev/mock rw\n')
+        # 让 umount 成功，便于验证确实执行到卸载
+        umount = self.bin / 'umount'
+        umount.write_text('#!/bin/sh\necho umount >> "$DATA/calls"\nrm -f "$LIVE"\nexit 0\n')
+        umount.chmod(0o755)
+        before_live = self.live.read_text()
+        result = self.run_function('mount_clear_or_own')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('umount', self.calls())
+
+    def test_content_owned_mount_allows_suspend(self):
+        # suspend 与 disable 共用同一归属判断：内容一致的未知挂载应能卸载并暂停。
+        full = self.data / 'hosts.full'
+        full.write_text(FULL)
+        self.live.write_text(FULL)
+        self.info.write_text(self.root_record +
+                             f'2 1 0:2 /some/foreign/source {self.live} ro - ext4 /dev/mock rw\n')
+        umount = self.bin / 'umount'
+        umount.write_text('#!/bin/sh\necho umount >> "$DATA/calls"\nrm -f "$LIVE"\nexit 0\n')
+        umount.chmod(0o755)
+        result = self.run_function('mount_clear_or_own')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('umount', self.calls())
+
+    def test_deleted_module_mount_source_is_recognized(self):
+        # 真机证据：KSU magic mount 的挂载源是 .../hosts//deleted（指向已删除旧 inode）。
+        # 之前 own_hosts_mount_source 只认无后缀路径，漏了这个标准形态，导致
+        # 「归属未知」→ 关不掉、暂停无效。必须识别 //deleted 才能卸载。
+        self.info.write_text(self.root_record +
+            '2 1 0:2 /adb/modules/ksu_adblock/system/etc/hosts//deleted '
+            f'{self.live} ro - ext4 /dev/mock rw\n')
+        result = self.run_function('own_hosts_mount_source')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), '/adb/modules/ksu_adblock/system/etc/hosts//deleted')
 
     def test_rollback_saves_only_candidate_when_mount_is_unknown(self):
         self.foreign_mount(self.live)

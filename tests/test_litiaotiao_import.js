@@ -28,8 +28,13 @@ a=b;b=html.indexOf('// ---- 无障碍跳过 APK ----',a);assert(b>a);vm.runInCon
     {id:'广告',action:'跳过广告'}]}}]);
   await el['#jtjDo'].onclick({currentTarget:{}});
   assert.equal(saved.length,1);
-  assert.deepEqual(Array.from(saved[0].lines).sort(),['#PAIRv1|com.example.app|开屏广告|跳过','com.example.app|跳过广告'].sort());
-  assert.match(el['#jtjOut'].textContent,/4 条动作无法安全转换/);
+  assert.deepEqual(Array.from(saved[0].lines).sort(),[
+    '#PAIRv1|com.example.app|@iv_ad|@iv_close',
+    '#PAIRv1|com.example.app|广告|跳过广告',
+    '#PAIRv1|com.example.app|开屏广告|跳过',
+    'com.example.app|跳过广告'].sort());
+  // 授权提示带危险词、其余成对规则可保留；重复的一条由去重处理。
+  assert.match(el['#jtjOut'].textContent,/1 条动作无法安全转换/);
   saved=[];
   el['#jtjIn'].value=JSON.stringify([
     {'com.example.app':{popup_rules:[{id:'开屏广告',action:'跳过',times:0}]}},

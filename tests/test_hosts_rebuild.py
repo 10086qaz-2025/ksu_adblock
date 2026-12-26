@@ -58,6 +58,22 @@ class HostsRebuildTest(unittest.TestCase):
         self.assertIn("Rules:", result.stdout, result.stderr)
         return result
 
+    def test_micloud_service_domains_are_not_blocked_by_brand_source(self):
+        # 复现用户「云备份连不上」：HageZi 小米品牌规则会写 api.micloud.xiaomi.net。
+        domains = ['api.micloud.xiaomi.net', 'api.g.micloud.xiaomi.net',
+                   'findapi.micloud.xiaomi.net', 'statusapi.micloud.xiaomi.net',
+                   'ad.xiaomi.com']
+        (self.module / 'rules' / 'xiaomi.txt').write_text('\n'.join(domains) + '\n')
+        (self.data / 'sources.conf').write_text('xiaomi|1|Xiaomi|builtin:rules/xiaomi.txt\n')
+        (self.data / 'whitelist.init').touch()
+        (self.module / 'rules' / 'whitelist.default').write_text(
+            'api.micloud.xiaomi.net\n*.micloud.xiaomi.net\n')
+        self.rebuild()
+        full = (self.data / 'hosts.full').read_text()
+        for d in domains[:4]:
+            self.assertNotIn('0.0.0.0 ' + d + '\n', full, d)
+        self.assertIn('0.0.0.0 ad.xiaomi.com\n', full)
+
     def test_blacklist_saved_and_built_but_old_system_file_is_reported(self):
         domain = 'manual-block.example.test'
         live = self.root / 'system/etc/hosts'
@@ -79,6 +95,49 @@ class HostsRebuildTest(unittest.TestCase):
         self.assertEqual(checked.stdout, 'domain_check=v1\nblacklist=yes\ngenerated=blocked\nlive=absent\nend=1\n')
         self.assertEqual(live.read_bytes(), old)
         self.assertFalse(self.mount_log.exists())
+
+    def test_home_counts_small_and_empty_candidates_not_old_module_hosts(self):
+        self.hosts.write_text(''.join(f'0.0.0.0 old{i}.example\n' for i in range(12)))
+        full = self.data / 'hosts.full'
+        for text, expected in (('127.0.0.1 localhost\n0.0.0.0 one.example\n', 1), ('127.0.0.1 localhost\n', 0)):
+            full.write_text(text)
+            r = subprocess.run(['sh', str(self.script), 'home'], env=self.env,
+                               text=True, capture_output=True, timeout=15)
+            self.assertIn(f'\nrules={expected}\n', '\n'+r.stdout)
+
+    def test_auto_update_rejects_invalid_input_and_unsafe_existing_marker(self):
+        def auto(arg):
+            return subprocess.run(['sh', str(self.script), 'auto', arg], env=self.env,
+                                  text=True, capture_output=True, timeout=15).returncode
+        marker = self.data / 'auto_update'
+        self.assertEqual(auto('1'), 0)
+        self.assertTrue(marker.is_file())
+        self.assertEqual(auto('bad'), 2)
+        self.assertTrue(marker.is_file())
+        self.assertEqual(auto('0'), 0)
+        self.assertFalse(marker.exists())
+        outside = self.root / 'untouched'
+        marker.symlink_to(outside)
+        self.assertNotEqual(auto('1'), 0)
+        self.assertNotEqual(auto('0'), 0)
+        self.assertTrue(marker.is_symlink())
+        self.assertFalse(outside.exists())
+
+    def test_existing_manager_bind_is_not_changed_by_pause_or_disable(self):
+        self.rebuild()
+        live = self.root / 'system/etc/hosts'
+        live.parent.mkdir(parents=True)
+        live.write_bytes((self.data / 'hosts.full').read_bytes())
+        self.mountinfo.write_text(ROOT_MOUNT + f'2 1 0:2 /adb/modules/ksu_adblock/system/etc/hosts {live} ro - tmpfs tmpfs ro\n')
+        for args in (('pause',), ('suspend', '5'), ('disable',)):
+            with self.subTest(command=args[0]):
+                r = subprocess.run(['sh', str(self.script), *args], env=self.env,
+                                   text=True, capture_output=True, timeout=15)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn('挂载归属未知', r.stderr)
+        self.assertFalse(self.mount_log.exists())
+        for marker in ('paused', 'suspended', 'disabled'):
+            self.assertFalse((self.data / marker).exists())
 
     def test_manual_blacklist_normalizes_urls_without_overriding_whitelist(self):
         raw = 'HTTPS://Ads.Example.Test.:443/image.png?q=x#fragment\ntracker.example.test.\n'

@@ -468,6 +468,39 @@ esac''')
         self.assertNotIn('disable com.android.thememanager/', calls)
         self.assertEqual(self.state.read_text(), 'miui:passport_ad_status:ON\n')
 
+    def test_forget_legacy_backs_up_and_keeps_known_original_records(self):
+        original = (
+            'miui:passport_ad_status\n'                       # legacy, original unknown
+            'miui:theme_show_ad:ON\n'                         # new format, keep
+            'xsof:' + COMP + '\n'                             # legacy
+            'xsof:enabled:' + COMP + '\n'                     # new format, keep
+            'analytics:off\n'                                 # legacy
+            'analytics:enable:0\n'
+            'analytics:suspend\n'
+            'pm:com.android.thememanager/com.android.thememanager.ad.view.activity.AdWebViewActivity\n')
+        self.state.write_text(original)
+        result = self.run_script('forget-legacy')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        backup_line = next(l for l in result.stdout.splitlines() if l.startswith('legacy_backup='))
+        backup = pathlib.Path(backup_line.split('=', 1)[1])
+        self.assertEqual(backup.read_text(), original)
+        # 只移除旧格式行；新格式原值记录与 Analytics 原值保留。
+        self.assertIn('miui:theme_show_ad:ON', self.state.read_text())
+        self.assertIn('xsof:enabled:' + COMP, self.state.read_text())
+        self.assertIn('analytics:enable:0', self.state.read_text())
+        self.assertIn('analytics:suspend', self.state.read_text())
+        self.assertNotIn('miui:passport_ad_status\n', self.state.read_text())
+        self.assertNotIn('xsof:' + COMP + '\n', self.state.read_text())
+        self.assertNotIn('analytics:off', self.state.read_text())
+        self.assertNotIn('pm:com.android.thememanager/', self.state.read_text())
+
+    def test_forget_legacy_does_not_touch_system_settings(self):
+        self.state.write_text('miui:passport_ad_status\n')
+        self.log.write_text('')
+        result = self.run_script('forget-legacy')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.log.read_text(), '')
+
 
 if __name__ == '__main__':
     unittest.main()

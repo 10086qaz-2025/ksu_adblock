@@ -27,7 +27,7 @@ const dom=new JSDOM(html,{url:'https://module.invalid/',runScripts:'dangerously'
       else if(/firewall_managed\.sh (enable|disable)$/.test(cmd)){code=0;out='queued\n'}
       else if(/firewall_managed\.sh status$/.test(cmd)){code=0;out='desired=off\nipv4=unregistered\nipv6=unregistered\n'}
       else if(/learn\.sh status$/.test(cmd)){code=0;out='auto=0\nmonitored=0\nlearned=0\n'}
-      else if(/skip_control\.sh status$/.test(cmd)){code=0;out='state=on\nmode=independent\n'}
+      else if(/skip_control\.sh status$/.test(cmd)){code=0;out='state=on\nmode=independent\nreason=policy-on\n'}
       w.queueMicrotask(()=>{if(typeof w[callback]==='function')w[callback](code,out)});
     },listPackages(){return '[]'}};
   }});
@@ -79,13 +79,8 @@ function wiring(el,event){
   assert(!recorded(/wl_save|blacklist\.sh save/));exercised.push('名单：未加载的黑白名单不写入');
   const count=calls.length, section=d.getElementById('homeTools');
   assert.equal(section.open,false);
-  d.querySelector('[data-skin-opt="aurora"]').click();
-  assert.equal(section.open,true);assert.equal(d.querySelector('#skipCard details[data-classic]').open,true);
-  d.querySelector('[data-skin-opt="neutral"]').click();
-  assert.equal(section.open,false);assert.equal(d.querySelector('#skipCard details[data-classic]').open,false);
-  assert.deepEqual(calls.slice(count),[],'换界面不调用后台');
   for(const icon of d.querySelectorAll('use[href^="#"]'))assert(d.getElementById(icon.getAttribute('href').slice(1)),icon.outerHTML);
-  exercised.push('主题：经典默认展开、黑白分组和图标保留，切换不执行命令');
+  exercised.push('主题切换已移除：仅保留中性主题，图标完整');
   const unbound=results.filter(r=>r.bound==='none');
   console.log(JSON.stringify({results,unbound,exercised,errors,mockBridgeCalls:calls.length},null,2));
   assert.deepEqual(errors,[],'WebUI uncaught errors');

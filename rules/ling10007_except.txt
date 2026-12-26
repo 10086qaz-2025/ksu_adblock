@@ -128,7 +128,6 @@ register.xmpush.xiaomi.com
 app.chat.xiaomi.net
 resolver.gslb.mi-idc.com
 mistat.xiaomi.com
-api.g.micloud.xiaomi.net
 tbsone.imtt.qq.com
 puds.ucweb.com
 u.oppomobile.com

@@ -13,6 +13,17 @@ private_dir() {
   _mode=$(stat -c '%u:%a' "$1" 2>/dev/null) || return 1
   case "$_mode" in 0:[0-7][0145][0145]) return 0 ;; *) return 1 ;; esac
 }
+# 旧版本没有目录权限硬门槛；权限稍宽（0775/0777）时先尝试收紧，
+# 不能因此让开机脚本直接退出、连 hosts 准备和挂载都不做。
+ensure_private_dir() {
+  private_dir "$1" && return 0
+  [ -d "$1" ] && [ ! -L "$1" ] || return 1
+  _emeta=$(stat -c '%u:%a' "$1" 2>/dev/null) || _emeta=
+  case "$_emeta" in
+    0:*) chmod go-w "$1" 2>/dev/null || : ;;
+  esac
+  private_dir "$1"
+}
 uuid_ok() {
   printf '%s\n' "$1" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 }
@@ -35,9 +46,36 @@ read_record() {
   _sum=$(cksum "$RECORD" 2>/dev/null) || return 1
   R_STATE=$_meta:$_sum
 }
-private_dir "$DATA" && private_dir "$MODDIR" || exit 1
+if ! ensure_private_dir "$DATA"; then
+  # 权限修正失败不阻断 boot-safety 记录与 hosts 准备；记录状态未知时
+  # boot-safety 会按未知失败保护，但不再一刀切跳过整个开机流程。
+  echo 'post-fs-data: 数据目录权限较宽，继续最小化启动' >&2
+fi
+if ! ensure_private_dir "$MODDIR"; then
+  # 模块在 /data/adb/modules 下由管理器解压，某些管理器会得到 0775/0777。
+  # 收紧失败不应让整个开机流程退出；能力不足只影响状态记录，不影响挂载。
+  echo 'post-fs-data: 模块目录权限较宽，继续开机检查' >&2
+fi
 BID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) || exit 1
 uuid_ok "$BID" || exit 1
+# 旧版在开机时用 module.prop.bak 自愈被运行期写坏的 module.prop；
+# 152 重构启动脚本时丢了这段，但 adblock.sh 的 status-desc 仍在重写它。
+# 管理器读不到 id 会把模块从列表里丢掉，所以这里恢复最小自愈：
+# 只读已存在的普通备份，只填补/恢复相同 id，绝不跟随符号链接。
+_mp=$MODDIR/module.prop
+_mpb=$MODDIR/module.prop.bak
+if [ ! -f "$_mp" ] || [ -L "$_mp" ] || ! grep -q '^id=' "$_mp" 2>/dev/null; then
+  if [ -f "$_mpb" ] && [ ! -L "$_mpb" ] && grep -q '^id=' "$_mpb" 2>/dev/null; then
+    _mptmp=$(umask 077; mktemp "$MODDIR/.module.prop.XXXXXXXX") || _mptmp=
+    if [ -n "$_mptmp" ] && cat "$_mpb" > "$_mptmp" 2>/dev/null &&
+       grep -q '^id=' "$_mptmp" 2>/dev/null && chmod 644 "$_mptmp" &&
+       mv -fT "$_mptmp" "$_mp" 2>/dev/null; then
+      :
+    else
+      [ -z "$_mptmp" ] || rm -f "$_mptmp"
+    fi
+  fi
+fi
 # Unknown records are rejected before even attempting the cooperative lock.
 read_record || exit 1
 if [ "$1" = status ]; then

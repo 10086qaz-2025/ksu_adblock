@@ -162,13 +162,16 @@ reconcile() (
   r4=0; r6=0
   family_apply 4 "$apply" && r4=1
   family_apply 6 "$apply" && r6=1
-  # If any family failed to replace its old UID rules, try to retire only
-  # the previously tagged rules of that family; the overall result stays failed.
-  if [ "$apply" = on ]; then
-    [ "$r4" = 1 ] || family_apply 4 off || :
-    [ "$r6" = 1 ] || family_apply 6 off || :
+  settled=$apply
+  # The two netfilter families aren't atomic as a pair. If either fails,
+  # withdraw both owned sides; never report rollback that wasn't read back.
+  if [ "$apply" = on ] && [ "$r4:$r6" != 1:1 ]; then
+    settled=off
+    family_apply 4 off || settled=unknown
+    family_apply 6 off || settled=unknown
   fi
   printf 'desired=%s\nresolved=%s\nipv4=%s\nipv6=%s\napplied=%s\n' "$wanted" "$resolved" "$r4" "$r6" "$apply"
+  printf 'settled=%s\n' "$settled"
   [ "$resolved:$r4:$r6" = 1:1:1 ]
 )
 

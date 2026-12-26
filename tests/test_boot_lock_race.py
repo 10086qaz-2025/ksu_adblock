@@ -40,13 +40,23 @@ class BootLockRace(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_cmd(self, name, action):
-        return subprocess.run(['sh', str(self.mod / 'scripts' / (name + '.sh')), action],
+    def run_cmd(self, name, *args):
+        return subprocess.run(['sh', str(self.mod / 'scripts' / (name + '.sh')), *args],
                               env=self.env, capture_output=True, text=True, timeout=10)
+
+    def prepare(self, name):
+        if name == 'pathlock':
+            if os.geteuid() != 0:
+                self.skipTest('pathlock validates root-owned configuration')
+            # Match the old fixture: there are no extra exclusions. Exercise
+            # the normal explicit setup rather than bypassing the new lock gate.
+            setup = self.run_cmd('pathlock', 'exclude-setup', '')
+            self.assertEqual(setup.returncode, 0, setup.stdout + setup.stderr)
 
     def test_disable_before_delayed_boot_and_manual_apply(self):
         for name in ('pathlock', 'splash'):
             with self.subTest(name=name):
+                self.prepare(name)
                 flag = self.data / (name + '.enable')
                 flag.touch()
                 self.assertEqual(self.run_cmd(name, 'disable').returncode, 0)
@@ -61,6 +71,7 @@ class BootLockRace(unittest.TestCase):
     def test_boot_holds_mutex_and_uninstall_unlock_fails_closed(self):
         for name, restore in (('pathlock', 'unlock'), ('splash', 'unlockall')):
             with self.subTest(name=name):
+                self.prepare(name)
                 ready, release = self.root / 'ready', self.root / 'release'
                 ready.unlink(missing_ok=True)
                 release.unlink(missing_ok=True)

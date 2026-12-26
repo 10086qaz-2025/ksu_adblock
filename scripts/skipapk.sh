@@ -12,7 +12,7 @@ PKG=io.ksuadblock.skip
 APK=$MODDIR/bin/skip/ksu-skip.apk
 # 包内 APK 的版本号。每次替换 APK 必须 +1，install 靠它判断要不要重装。
 # 1.1 = 2（加了「只在切前台 8 秒内动手」的时间窗）
-APKVER=13
+APKVER=14
 RULES=$DATA/skip_rules.txt
 # 走真实挂载点：/sdcard 与 /storage/emulated/0 是 FUSE 视图，
 # root 在个别 ROM 上写 FUSE 会失败或权限异常；/data/media/0 是底层真实路径
@@ -360,15 +360,13 @@ EOF
     echo "$APKVER" ;;
 
   log)
-    # 点击记录优先读 APK 写的 skip_hits.log（持久化，不会被 logcat 轮转清掉）；
-    # 没有这个文件（旧 APK）就退回读 logcat 的 KsuSkip tag。
-    if [ -s "$EXT/skip_hits.log" ]; then
-      tail -n 40 "$EXT/skip_hits.log"
+    _hits=$EXT/skip_hits.log
+    if [ -e "$_hits" ] || [ -L "$_hits" ]; then
+      [ -f "$_hits" ] && [ ! -L "$_hits" ] && tail -n 40 "$_hits" || exit 1
     else
-      _o=$(logcat -d -t 300 -s KsuSkip:I 2>/dev/null)
-      [ -n "$_o" ] || _o=$(logcat -d -t 300 2>/dev/null | grep -F KsuSkip | tail -n 40)
-      [ -n "$_o" ] || _o=$(logcat -d 2>/dev/null | grep -F KsuSkip | tail -n 40)
-      printf '%s\n' "$_o" | tail -n 40
+      # Legacy fallback: only actual click events, not connection or warning lines.
+      _o=$(logcat -d -t 300 -v tag -s KsuSkip:I 2>/dev/null) || exit 1
+      printf '%s\n' "$_o" | awk '/^I\/KsuSkip[[:space:]]*:[[:space:]]+已点击[[:space:]]/ { hits[n++%40]=$0 } END {for(i=(n>40?n-40:0);i<n;i++) print hits[i%40]}'
     fi
     ;;
 

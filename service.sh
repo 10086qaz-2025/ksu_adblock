@@ -6,14 +6,53 @@ MODDIR=${0%/*}
 DATA=/data/adb/ksu_adblock
 if [ -L "$DATA" ] || [ ! -d "$DATA" ]; then echo 'service: 数据目录状态未知，未启动自动服务' >&2; exit 1; fi
 _data_meta=$(stat -c '%u:%a' "$DATA" 2>/dev/null) || _data_meta=
-case "$_data_meta" in 0:[0-7][0145][0145]) : ;; *) echo 'service: 数据目录不可信，未启动自动服务' >&2; exit 1 ;; esac
+case "$_data_meta" in
+  0:[0-7][0145][0145]) : ;;
+  *)
+    # 目录权限比旧版更宽（常见 0775/0777）时不能直接退出：否则整个开机
+    # 挂载和守护都会被跳过。尝试收回组/其他用户写权限；仍不满足则保留
+    # 一条警告继续启动，不因此拒绝挂载 hosts。
+    _data_uid=${_data_meta%%:*}; _data_mode=${_data_meta#*:}
+    if [ "$_data_uid" = 0 ] && [ -n "$_data_mode" ]; then
+      chmod go-w "$DATA" 2>/dev/null
+      _data_meta=$(stat -c '%u:%a' "$DATA" 2>/dev/null) || _data_meta=
+    fi
+    case "$_data_meta" in
+      0:[0-7][0145][0145]) : ;;
+      *) echo 'service: 数据目录权限较宽，继续启动但建议收紧' >&2 ;;
+    esac ;;
+esac
 until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 5; done
 if ! sh "$MODDIR/post-fs-data.sh" reset >/dev/null 2>&1; then
   echo 'service: 启动安全计数状态未知，未覆盖旧数据' >&2
 fi
-# 沿用旧版 PID 清理行为；软重启可能仍有旧 worker 在运行，不能据此确认去重。
-# 完整修复需要统一进程身份和启动预约，不能仅靠 PID 文件判断。
-for _n in guard fgwatch learn stats skip appwatch observe; do rm -f $DATA/$_n.pid; done
+# 旧版开机无条件删全部 PID 文件：软重启/升级时旧 worker 还在跑并占着 daemon 锁，
+# 新 worker 抢不到锁退出且不会重写 PID，状态页于是永远显示「没在跑」，
+# 暂停到期也没人恢复（实机反馈）。现在逐个核对：只有「还是那个脚本的活进程」
+# 才保留记录；记录缺失/失效才删除。不是普通文件（符号链接/目录）保留并警告，不擅删。
+# 只读 /proc 判断，不向任何进程发信号。
+_pid_keep() { # <pid 数字> <脚本绝对路径>
+  _pk_pid=$1; _pk_path=$2
+  case "$_pk_pid" in ''|*[!0-9]*) return 1 ;; esac
+  [ -r "/proc/$_pk_pid/cmdline" ] || return 1
+  _pk_stat=; { IFS= read -r _pk_stat < "/proc/$_pk_pid/stat"; } 2>/dev/null || return 1
+  _pk_stat=${_pk_stat##*) }; set -f; set -- $_pk_stat; set +f
+  case "${1:-}" in Z|X|'') return 1 ;; esac
+  tr '\000' '\n' < "/proc/$_pk_pid/cmdline" 2>/dev/null | grep -qxF -e "$_pk_path"
+}
+for _n in guard fgwatch learn stats skip appwatch observe; do
+  _f=$DATA/$_n.pid
+  if [ -L "$_f" ] || { [ -e "$_f" ] && [ ! -f "$_f" ]; }; then
+    echo "service: $_n.pid 不是普通文件，保留未处理" >&2
+    continue
+  fi
+  [ -f "$_f" ] || continue
+  _p=; IFS= read -r _p < "$_f" 2>/dev/null || _p=
+  if _pid_keep "$_p" "$MODDIR/scripts/$_n.sh"; then
+    continue
+  fi
+  rm -f "$_f" 2>/dev/null || echo "service: 无法清理失效的 $_n.pid" >&2
+done
 # 旧预约可能属于仍在运行的 worker；不删除，也不凭文件名猜测归属。
 
 # 上次开机若停在「应用排除暂停」状态（paused 且没有 suspended），恢复完整规则。

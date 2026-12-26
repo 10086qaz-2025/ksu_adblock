@@ -7,6 +7,7 @@ MODDIR=${SELF%/scripts/*}
 DATA=${ADB_DATA:-/data/adb/ksu_adblock}
 mkdir -p "$DATA"
 . "$MODDIR/scripts/powerlib.sh"
+. "$MODDIR/scripts/daemon_lock.sh" 2>/dev/null
 GLOG=$DATA/guard.log
 spawned=0
 
@@ -21,10 +22,21 @@ alive() { # pid 文件 脚本名（如 fgwatch.sh）
   [ -r "/proc/$p/stat" ] || return 1; read -r st < "/proc/$p/stat" 2>/dev/null; st=${st##*) }; [ "${st%% *}" != Z ] || return 1
   grep -qa -- "/$2" "/proc/$p/cmdline" 2>/dev/null || return 1
 }
-gd_alive() { alive "$DATA/guard.pid" guard.sh; }
-fg_alive() { alive "$DATA/fgwatch.pid" fgwatch.sh; }
-lr_alive() { alive "$DATA/learn.pid" learn.sh; }
-st_alive() { alive "$DATA/stats.pid" stats.sh; }
+# pid 文件可能被软重启/升级清掉，而旧 worker 仍活着并占着 daemon 锁：
+# 先恢复真实 pid 记录再判断，否则状态永远显示「没在跑」，还会反复尝试启动、
+# 新 worker 抢不到锁又立刻退出（用户反馈的状态不更新、暂停到期不恢复）。
+# 恢复失败时不猜测；alive() 本身保持不变，仍只按 pid 文件与命令行核对。
+recover_pid() { # <pid 文件名> <脚本名> [必需参数]
+  command -v daemon_pid_find >/dev/null 2>&1 || return 1
+  command -v daemon_pid_write >/dev/null 2>&1 || return 1
+  _rcv=$(daemon_pid_find "$MODDIR/scripts/$2" "$3") || return 1
+  daemon_pid_write "$DATA/$1" "$_rcv" || return 1
+  return 0
+}
+gd_alive() { alive "$DATA/guard.pid" guard.sh || { recover_pid guard.pid guard.sh daemon && alive "$DATA/guard.pid" guard.sh; }; }
+fg_alive() { alive "$DATA/fgwatch.pid" fgwatch.sh || { recover_pid fgwatch.pid fgwatch.sh && alive "$DATA/fgwatch.pid" fgwatch.sh; }; }
+lr_alive() { alive "$DATA/learn.pid" learn.sh || { recover_pid learn.pid learn.sh daemon && alive "$DATA/learn.pid" learn.sh; }; }
+st_alive() { alive "$DATA/stats.pid" stats.sh || { recover_pid stats.pid stats.sh daemon && alive "$DATA/stats.pid" stats.sh; }; }
 nonblank() { [ -s "$1" ] || return 1; while IFS= read -r l; do [ -n "$l" ] && return 0; done < "$1"; return 1; }
 spawn() {
   if sh "$MODDIR/scripts/spawn.sh" "+$DATA/daemon.log" sh "$@" 9<&- >/dev/null 2>&1; then
@@ -83,8 +95,25 @@ ensure_all() {
     case "$_u:$_now" in
       :*|*:|*[!0-9:]*) : ;; # Unknown deadline: keep the user's pause.
       *) if [ "$_now" -ge "$_u" ]; then
-           glog "临时暂停到期，恢复拦截"
-           ADB_AUTOMATIC_RESUME=1 sh "$MODDIR/scripts/adblock.sh" unsuspend >/dev/null 2>&1
+           # 用户已关闭拦截（disabled）时绝不能再自动恢复挂载；否则会出现
+           # 「点了关闭，过一会儿又自己打开」（用户反馈）。
+           if [ -f "$DATA/disabled" ]; then
+             glog "临时暂停已到期，但拦截已关闭，未恢复"
+           else
+             glog "临时暂停到期，恢复拦截"
+             if ! ADB_AUTOMATIC_RESUME=1 sh "$MODDIR/scripts/adblock.sh" unsuspend >/dev/null 2>&1; then
+               # 恢复失败（例如挂载归属未知 / 应用排除前台状态未知）时状态没变，
+               # 模块页描述还写着「X 分钟后自动恢复」会误导。同一个到期时间只刷新一次，
+               # 避免每 60 秒都去数 17 万条规则更新描述。
+               glog "临时暂停到期但恢复未确认，保留暂停状态"
+               if [ "${_sus_desc_failed:-}" != "$_u" ]; then
+                 sh "$MODDIR/scripts/adblock.sh" status-desc >/dev/null 2>&1
+                 _sus_desc_failed=$_u
+               fi
+             else
+               _sus_desc_failed=
+             fi
+           fi
          fi ;;
     esac
   fi

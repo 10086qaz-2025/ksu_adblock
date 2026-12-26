@@ -17,9 +17,9 @@ kind() {
   else K=absent; fi
 }
 installed() {
-  packages=$(pm list packages 2>/dev/null) || return 1
-  [ -n "$packages" ] || return 1
+  packages=$(pm list packages "$PKG" 2>/dev/null) || return 1
   found=0
+  [ -n "$packages" ] || return 0
   while IFS= read -r line; do
     case "$line" in
       package:*) name=${line#package:}; case "$name" in ''|*[!a-zA-Z0-9_.]*) return 1;; esac
@@ -36,18 +36,19 @@ status() {
   kind "$F"; fk=$K
   kind "$M"; mk=$K
   mode=legacy; [ "$ik" = present ] && mode=independent
-  state=unknown; reason=legacy-policy
+  state=unknown
   if [ "$ik" = invalid ] || [ "$fk" = invalid ] || [ "$mk" = invalid ]; then reason=invalid-marker
   elif [ -e "$L" ] || [ -L "$L" ]; then reason=transaction-or-lock
-  elif [ "$mode" = independent ]; then
-    if [ ! -d "$DATA" ] || [ -L "$DATA" ] || [ ! -d "$EXT" ] || [ -L "$EXT" ] || [ ! -r "$EXT" ] || [ ! -x "$EXT" ]; then reason=directory-unavailable
-    elif [ "$fk" = present ] && [ "$mk" = present ]; then state=off; reason=markers-off
-    elif [ "$fk" = absent ] && [ "$mk" = absent ]; then
-      if ! installed; then reason=package-query-failed
-      elif [ "$found" != 1 ]; then reason=component-not-installed
-      else state=on; reason=policy-on; fi
+  elif [ ! -d "$DATA" ] || [ -L "$DATA" ] || [ ! -r "$DATA" ] || [ ! -x "$DATA" ]; then reason=directory-unavailable
+  elif ! installed; then reason=package-query-failed
+  elif [ "$found" != 1 ]; then reason=component-not-installed
+  elif [ ! -d "$EXT" ] || [ -L "$EXT" ] || [ ! -r "$EXT" ] || [ ! -x "$EXT" ]; then reason=directory-unavailable
+  elif [ "$mode" = legacy ]; then
+    if [ "$fk" = absent ]; then reason=legacy-ready
     else reason=inconsistent-markers; fi
-  fi
+  elif [ "$fk" = present ] && [ "$mk" = present ]; then state=off; reason=markers-off
+  elif [ "$fk" = absent ] && [ "$mk" = absent ]; then state=on; reason=policy-on
+  else reason=inconsistent-markers; fi
   printf 'state=%s\nmode=%s\nreason=%s\nindependent_marker=%s\ngesture_off=%s\napk_off=%s\n' "$state" "$mode" "$reason" "$ik" "$fk" "$mk"
 }
 # Publish without replacing any existing object, using a private directory on

@@ -113,6 +113,57 @@ class HostsBootDeliveryTest(unittest.TestCase):
                 self.run_action('boot-hosts', output='hosts-candidate-pending=1', success=False)
                 self.assertEqual(self.snapshot(self.manager), manager_before)
 
+    def simulate_manager_bind(self):
+        self.system.unlink()
+        os.link(self.manager, self.system)
+        self.mountinfo.write_text(self.mountinfo.read_text() +
+                                  f'2 1 8:2 /adb/modules/ksu_adblock/system/etc/hosts {self.system} ro - ext4 /dev/mock rw\n')
+        # Hard link simulates the retained inode; real bind mounts don't increase nlink.
+        stat = Path(self.env['PATH'].split(':')[0]) / 'stat'
+        real = shutil.which('stat')
+        stat.write_text(f'''#!/bin/sh
+if [ "$2" = %d:%i:%h ] && [ "$3" = '{self.system}' ]; then
+  v=$('{real}' -c %d:%i "$3") || exit 1; echo "$v:1"
+else exec '{real}' "$@"; fi
+''')
+        stat.chmod(0o755)
+
+    def test_stage_updates_the_disk_copy_not_the_live_inode(self):
+        self.simulate_manager_bind()
+        live = self.snapshot(self.system)
+        self.run_action('stage-hosts', output='hosts-staged-for-reboot=1')
+        self.assertEqual(self.snapshot(self.system), live)
+        self.assertEqual(self.manager.read_bytes(), self.full.read_bytes())
+        self.assertNotEqual(self.manager.stat().st_ino, live[0])
+
+    def test_blacklist_rebuild_automatically_stages_for_next_boot(self):
+        self.simulate_manager_bind()
+        live = self.snapshot(self.system)
+        (self.data / 'blacklist.txt').write_text('https://custom.example.test/path\n')
+        self.run_action('rebuild', output='hosts-staged-for-reboot=1', success=False)
+        self.assertIn(b'0.0.0.0 custom.example.test\n', self.manager.read_bytes())
+        self.assertEqual(self.manager.read_bytes(), self.full.read_bytes())
+        self.assertEqual(self.snapshot(self.system), live)
+
+    def test_queue_cancel_and_consume_off_at_clean_boot(self):
+        baseline = self.mountinfo.read_text()
+        self.simulate_manager_bind()
+        before = self.snapshot(self.manager)
+        request = self.data / 'hosts.off-next-boot'
+        disabled = self.data / 'disabled'
+        self.run_action('queue-hosts-off', output='hosts-off-next-boot=1')
+        self.assertTrue(request.is_file())
+        self.assertFalse(disabled.exists())
+        self.assertEqual(self.snapshot(self.manager), before)
+        self.run_action('cancel-hosts-off', output='hosts-off-next-boot=0')
+        self.assertFalse(request.exists())
+        self.run_action('queue-hosts-off', output='hosts-off-next-boot=1')
+        self.run_action('boot-hosts', output='hosts-boot-clean=1')
+        self.assertTrue(disabled.is_file())
+        self.assertFalse(request.exists())
+        self.assertEqual(self.manager.read_bytes(), CLEAN)
+        self.assertIn(RULE_B, self.full.read_bytes())
+
     def test_paused_suspended_or_disabled_boot_delivers_clean_hosts(self):
         full_before = self.snapshot(self.full)
         for kind in ('paused', 'suspended', 'disabled'):

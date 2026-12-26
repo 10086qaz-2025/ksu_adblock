@@ -23,5 +23,11 @@ const click=async id=>$(id).onclick({currentTarget:{}}),reset=()=>{messages.leng
   reset();operation={code:0,out:''};await click('#bReb');assert.match(messages.at(-1)[0],/没确认/);
   reset();operation={code:0,out:'Rules: 100\nLive: 100\n'};await click('#bReb');assert.match(messages.at(-1)[0],/检查手机是否用上/);
   reset();operation={code:0,out:''};await click('#bVerify');assert.match(messages.at(-1)[0],/没跑完/);
+  // 全局捕获点击对没有 data-nc 的按钮会先弹通用确认；已绑定处理函数的按钮必须显式声明
+  // 自己会确认，避免「先通用确认、再自己的确认」看起来像点了没反应。
+  for(const id of ['bUpd','bReb','bHostsStage','bShare','bReport','cAdd','sSkip','sMon','bScan','bWeak','bBulkS','bBulkAll','sApply','sDisc','oStart','oStop','oClear','sApps','sWl','sBl','opConsentYes','opConsentNo']){
+    const tag=(html.match(new RegExp('<button[^>]*id="'+id+'"[^>]*>'))||[''])[0];
+    assert(tag.includes('data-nc="1"'), id+' 缺少 data-nc');
+  }
  console.log('home action failure handling: OK');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -10,7 +10,7 @@ BL=$DATA/blacklist.txt
 # 规则生成逻辑的版本号：改了 build 的过滤规则就跟着版本号一起加。
 # 升级安装时 customize.sh 发现和手机上记录的不一致，会离线重新生成一次 ——
 # 旧版生成的规则副本不会自己变（例如强制拦截被旧白名单逻辑放行），不重建要等下次更新才换
-BUILDREV=134
+BUILDREV=135
 
 BB=
 for p in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/*/bin/busybox; do
@@ -89,7 +89,7 @@ cleanup_locks() {
 trap 'cleanup_locks' EXIT
 trap 'exit 1' HUP INT TERM
 case "$1" in
-  pause|resume|suspend|unsuspend|stage-hosts|enable|disable|rollback) state_lock || exit 1 ;;
+  pause|resume|suspend|unsuspend|stage-hosts|queue-hosts-off|cancel-hosts-off|enable|disable|rollback) state_lock || exit 1 ;;
   boot-hosts) state_lock nowait || exit 1 ;;
 esac
 conf_lock() {
@@ -156,7 +156,21 @@ build_targets_check() {
 build_targets_init() {
   [ -d "$DATA" ] && [ ! -L "$DATA" ] || return 1
   _bt_dir=$(stat -c '%u:%a' "$DATA" 2>/dev/null) || return 1
-  case "$_bt_dir" in 0:[0-7][0145][0145]) : ;; *) return 1 ;; esac
+  case "$_bt_dir" in
+    0:[0-7][0145][0145]) : ;;
+    *)
+      # 旧版本/部分管理器用 umask 002 创建目录（0775/0777），此前会直接
+      # 拒绝重建，表现为规则无法生成或挂载失效。先收紧写权限，仍不满足
+      # 则只告警继续，不再让整个构建失败。
+      case "$_bt_dir" in
+        0:*) chmod go-w "$DATA" 2>/dev/null || : ;;
+      esac
+      _bt_dir=$(stat -c '%u:%a' "$DATA" 2>/dev/null) || return 1
+      case "$_bt_dir" in
+        0:[0-7][0145][0145]) : ;;
+        *) echo 'build: 数据目录权限较宽，继续生成但建议收紧' >&2 ;;
+      esac ;;
+  esac
   BUILD_REV_STATE=$(build_target_state "$DATA/build.rev") || return 1
   BUILD_LEGACY_FULL_ALLOWED=0
   if [ "$BUILD_REV_STATE" != absent ]; then
@@ -626,13 +640,115 @@ mount_clear() {
     { sep=0; for(i=7;i<=NF;i++) if($i=="-"){sep=i;break}
       if(!sep || sep+3>NF) bad=1
       if($5=="/") root=1
-      if($5=="/system/etc" || $5=="/system/etc/hosts" || ($5=="/system" && $(sep+1)=="overlay")) conflict=1
+      if($5=="/system/etc/hosts") conflict=1
+      # /system 或 /system/etc 上的 overlay 可能是 KSU 元模块（meta-overlayfs 源 KSU、
+      # Mountify 源 overlay/KSU）为了其它模块建立的父挂载。它不归我们所有、也绝不能卸载；
+      # 但允许在其上绑定本模块 hosts，否则 KSU 下所有挂载/更新都会被误判成“归属未知”。
+      # 其它来源的 overlay 仍按未知冲突拒绝（外部挂载安全边界不变）。
+      if($5=="/system/etc" || ($5=="/system" && $(sep+1)=="overlay")) {
+        if(!($(sep+1)=="overlay" && ($(sep+2)=="KSU" || $(sep+2)=="overlay" || $(sep+2)=="APatch" || $(sep+2)=="magisk"))) conflict=1
+      }
     }
     END { if(bad || !root) exit 2; if(conflict) exit 1 }' /proc/self/mountinfo
   _mc=$?
   [ "$_mc" = 0 ] && return 0
   echo 'hosts 或 /system/etc 挂载归属未知，未修改挂载；请检查或重启' >&2
   return 1
+}
+
+# Authorizes disk staging only. Never use this as permission to change a mount.
+manager_hosts_can_stage() {
+  module_hosts_path_valid && [ ! -L /system/etc ] && [ -f /system/etc/hosts ] && [ ! -L /system/etc/hosts ] &&
+    [ -f "$HOSTS" ] && [ ! -L "$HOSTS" ] && [ -r /proc/self/mountinfo ] || return 1
+  _ks_stage=$($AWK '
+    NF<10 || $1!~/^[0-9]+$/ || $2!~/^[0-9]+$/ || $3!~/^[0-9]+:[0-9]+$/ {bad=1; next}
+    { sep=0; for(i=7;i<=NF;i++) if($i=="-"){sep=i;break}
+      if(!sep || sep+3>NF) {bad=1;next}
+      if($5=="/") root=1
+      if($5=="/system/etc" || ($5=="/system" && $(sep+1)=="overlay")) {
+        if(!($(sep+1)=="overlay" && ($(sep+2)=="KSU" || $(sep+2)=="overlay" || $(sep+2)=="APatch" || $(sep+2)=="magisk"))) parent=1
+      }
+      if($5=="/system/etc/hosts") {n++; src=$4; ro=($6 ~ /^ro(,|$)/)} }
+    END {
+      if(bad || !root || parent || n!=1 || !ro) exit 1
+      if(src=="/adb/modules/ksu_adblock/system/etc/hosts" || src=="/data/adb/modules/ksu_adblock/system/etc/hosts") print "current"
+      else if(src=="/adb/modules/ksu_adblock/system/etc/hosts//deleted" || src=="/data/adb/modules/ksu_adblock/system/etc/hosts//deleted") print "deleted"
+      else exit 1
+    }' /proc/self/mountinfo) || return 1
+  _ks_disk=$(stat -c '%d:%i' "$HOSTS" 2>/dev/null) && _ks_live=$(stat -c '%d:%i:%h' /system/etc/hosts 2>/dev/null) || return 1
+  case "$_ks_stage" in
+    current) [ "${_ks_live%:*}" = "$_ks_disk" ] && [ "${_ks_live##*:}" = 1 ] ;;
+    deleted) [ "${_ks_live%:*}" != "$_ks_disk" ] && [ "${_ks_live##*:}" = 0 ] ;;
+    *) return 1 ;;
+  esac
+}
+
+module_hosts_path_valid() {
+  [ "$HOSTS" = "$MODDIR/system/etc/hosts" ] && [ -d "$MODDIR/system/etc" ] &&
+    [ ! -L "$MODDIR/system" ] && [ ! -L "$MODDIR/system/etc" ] &&
+    [ "$(readlink -f "$MODDIR/system/etc" 2>/dev/null)" = "$MODDIR/system/etc" ]
+}
+
+# 仅当 /system/etc/hosts 上恰好有、且只有一个由本模块文件做的 bind 挂载时，
+# 输出该挂载源路径并返回 0；否则失败。这用于安全地卸载「我们自己的」挂载，
+# 使启用/关闭/暂停可以真正生效，而不是把它误判成未知挂载后一律拒绝。
+own_hosts_mount_source() {
+  module_hosts_path_valid && [ ! -L /system/etc ] && [ ! -L /system/etc/hosts ] &&
+    [ -r /proc/self/mountinfo ] || return 1
+  $AWK -v modhosts="$HOSTS" \
+       -v aliashosts="/adb/modules/ksu_adblock/system/etc/hosts" \
+       -v deleted_hosts="/adb/modules/ksu_adblock/system/etc/hosts//deleted" \
+       -v data_deleted_hosts="/data/adb/modules/ksu_adblock/system/etc/hosts//deleted" '
+    NF<10 || $1!~/^[0-9]+$/ || $2!~/^[0-9]+$/ || $3!~/^[0-9]+:[0-9]+$/ {bad=1; next}
+    { sep=0; for(i=7;i<=NF;i++) if($i=="-"){sep=i;break}
+      if(!sep || sep+3>NF) {bad=1;next}
+      if($5=="/") root=1
+      if($5=="/system/etc" || ($5=="/system" && $(sep+1)=="overlay")) {
+        if(!($(sep+1)=="overlay" && ($(sep+2)=="KSU" || $(sep+2)=="overlay" || $(sep+2)=="APatch" || $(sep+2)=="magisk"))) parent=1
+      }
+      if($5=="/system/etc/hosts") {n++; src=$4} }
+    END {
+      if(bad || !root || parent || n!=1) exit 1
+      if(src==modhosts || src==aliashosts || src==deleted_hosts || src==data_deleted_hosts) print src
+      else exit 1
+    }' /proc/self/mountinfo
+}
+
+# 内容即归属的有限放宽：当 /system/etc/hosts 的内容与模块完整规则完全一致时，
+# 说明当前生效的就是本模块规则（不管它挂在 bind 还是 overlay/magic mount 上层）。
+# 此时卸载是安全的——卸载后 write_hosts 会立即把干净内容写回，不会留下空白。
+# 内容不一致时仍严格拒绝，避免误动其它模块。
+hosts_content_owned() {
+  [ -f "$DATA/hosts.full" ] && [ ! -L "$DATA/hosts.full" ] && [ -r "$DATA/hosts.full" ] &&
+    [ -f /system/etc/hosts ] && [ ! -L /system/etc/hosts ] && [ -r /system/etc/hosts ] &&
+    module_hosts_path_valid || return 1
+  cmp -s "$DATA/hosts.full" /system/etc/hosts
+}
+
+# 写 hosts 前把「本模块自己的」bind 挂载卸掉，写完后由调用方重新挂载。
+# 自有挂载（按路径）或内容与完整规则一致的挂载（按内容）才会卸载；
+# 其他挂载一律保持原样并失败。
+mount_clear_or_own() {
+  if mount_clear 2>/dev/null; then return 0; fi
+  _owned=0
+  if own_hosts_mount_source >/dev/null 2>&1; then _owned=1
+  elif hosts_content_owned; then _owned=1
+  fi
+  [ "$_owned" = 1 ] || {
+    echo 'hosts 或 /system/etc 挂载归属未知，未修改挂载；请检查或重启' >&2; return 1; }
+  umount /system/etc/hosts 2>/dev/null || umount -l /system/etc/hosts 2>/dev/null || {
+    echo '卸载挂载失败，未修改挂载；请检查或重启' >&2; return 1; }
+  if grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then
+    echo '自有挂载卸载未确认，未继续' >&2; return 1
+  fi
+  return 0
+}
+
+boot_off_status() {
+  _off=$DATA/hosts.off-next-boot
+  if [ -L "$_off" ] || { [ -e "$_off" ] && { [ ! -f "$_off" ] || [ -s "$_off" ]; }; }; then echo unknown
+  elif [ -f "$_off" ]; then echo 1
+  else echo 0; fi
 }
 
 # No mount is changed here: this only recognizes a byte-identical view through
@@ -651,6 +767,32 @@ mount_view_matches() {
     }
     END {if(bad || !root || !hosts) exit 1}' /proc/self/mountinfo || return 1
   cmp -s "$1" /system/etc/hosts
+}
+
+# 挂载兼容回退：只用于 bind 明确失败、且 /system/etc 没有任何现有挂载时。
+# 不卸载、不覆盖任何现有挂载；若已存在挂载或 overlay 内核模块不可用，直接失败。
+# 主要面向 Mountify / 原版 KSU 下 bind 被拒、但允许 overlay 的环境。
+mount_fallback_overlay() {
+  [ ! -e "$DATA/ov" ] && [ ! -L "$DATA/ov" ] || return 1
+  [ ! -L /system/etc ] && [ ! -L /system/etc/hosts ] && [ -r /proc/self/mountinfo ] || return 1
+  $AWK '
+    NF<10 || $1!~/^[0-9]+$/ || $2!~/^[0-9]+$/ || $3!~/^[0-9]+:[0-9]+$/ {bad=1; next}
+    { sep=0; for(i=7;i<=NF;i++) if($i=="-"){sep=i;break}
+      if(!sep || sep+3>NF) {bad=1;next}
+      if($5=="/") root=1
+      if($5=="/system/etc" || $5=="/system/etc/hosts" || ($5=="/system" && $(sep+1)=="overlay")) conflict=1 }
+    END { if(bad || !root || conflict) exit 1 }' /proc/self/mountinfo || return 1
+  grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null && return 1
+  mkdir -p "$DATA/ov/upper" "$DATA/ov/work" 2>/dev/null || return 1
+  cat "$HOSTS" > "$DATA/ov/upper/hosts" 2>/dev/null &&
+    chmod 644 "$DATA/ov/upper/hosts" 2>/dev/null &&
+    chcon u:object_r:system_file:s0 "$DATA/ov/upper/hosts" 2>/dev/null || return 1
+  if mount -t overlay -o "lowerdir=/system/etc,upperdir=$DATA/ov/upper,workdir=$DATA/ov/work" \
+       ksu_hosts /system/etc 2>/dev/null; then
+    mount_view_matches "$HOSTS" || return 1
+    flush_dns; echo 'hosts-overlay-fallback=1'; return 0
+  fi
+  return 1
 }
 
 hosts_source_valid() {
@@ -672,7 +814,8 @@ mount_now() {
     echo '禁用标记状态未知，未更改挂载' >&2; return 1
   fi
   if [ -f "$DATA/disabled" ]; then
-    mount_clear
+    # 关闭状态下允许卸载自有挂载；否则仅检查。
+    mount_clear 2>/dev/null || mount_clear_or_own
     return $?
   fi
   # 安装脚本里重新生成规则时（ADB_NO_MOUNT=1）只更新文件、不动挂载：重启后开机脚本会按新规则挂上。
@@ -715,16 +858,38 @@ mount_commit() {
     return 0
   fi
   # 表无法解析时即使内容相同也不能判断环境。
-  if ! mount_clear; then
+  # 已有本模块自己的挂载（更新前的那份规则/旧 inode）时，mount_clear 会因“已有挂载”
+  # 失败；必须再走 mount_clear_or_own 只卸自己的挂载，否则第二次起永远换不上新规则，
+  # 用户看到的就是“下载全量规则/黑名单更新后挂载失败、规则仍用旧的”。
+  if ! mount_clear 2>/dev/null; then
+    # 只处理「本模块旧 inode」的挂载：写新 hosts 后旧 bind 的源路径会变成 //deleted，
+    # 这时卸载并重挂才能让新规则/黑名单立刻生效。管理器当前仍指向现文件的自有挂载
+    # （源路径无 //deleted）不在这里动，沿用暂存到下次开机的保守路径。
+    _mc_src=$(own_hosts_mount_source 2>/dev/null) || _mc_src=
+    case "$_mc_src" in
+      *//deleted) mount_clear_or_own 2>/dev/null || {
+          echo '旧挂载卸载未确认，未替换现有挂载' >&2; return 1; } ;;
+      *) echo '挂载归属未知，未替换现有挂载' >&2
+         if [ "$_src" = "$DATA/hosts.full" ] && [ "$(boot_off_status)" = 0 ] && manager_hosts_can_stage &&
+            write_hosts "$_src" && cmp -s "$_src" "$HOSTS"; then
+           echo 'hosts-staged-for-reboot=1'
+         fi
+         return 1 ;;
+    esac
+  fi
+  # 内容不同时才更换文件；未知挂载保持原样。
+  if ! cmp -s "$_src" "$HOSTS"; then
+    mount_clear_or_own || return 1
+    if [ "$_src" != "$HOSTS" ]; then write_hosts "$_src" || return 1; fi
+  fi
+  if mount -o bind "$HOSTS" /system/etc/hosts 2>/dev/null; then
+    if mount_view_matches "$HOSTS"; then
+      flush_dns; echo 'hosts-visible-matches=1'; return 0
+    fi
+    # bind 已执行但回读未确认：不再叠加 overlay，避免双层挂载。
     return 1
   fi
-  if [ "$_src" != "$HOSTS" ]; then write_hosts "$_src" || return 1; fi
-  mount_clear || return 1
-  if mount -o bind "$HOSTS" /system/etc/hosts 2>/dev/null && mount_view_matches "$HOSTS"; then
-    flush_dns; echo 'hosts-visible-matches=1'; return 0
-  fi
-  # 不退回目录 overlay：它可能遮盖其他模块在 /system/etc 下的挂载。
-  return 1
+  mount_fallback_overlay
 }
 
 # 重建锁及临时文件管理。
@@ -1180,7 +1345,11 @@ hosts_mount_hint() {
     { sep=0; for(i=7;i<=NF;i++) if($i=="-"){sep=i;break}
       if(!sep || sep+3>NF) {bad=1; next}
       if($5=="/") root=1
-      if($5=="/system/etc" || ($5=="/system" && $(sep+1)=="overlay")) parent=1
+      # 已知管理器（KSU 元模块等）的父 overlay 不算占用，否则 KSU 下首页会
+      # 一直显示“被另一份规则占用”，实际只是父挂载。
+      if($5=="/system/etc" || ($5=="/system" && $(sep+1)=="overlay")) {
+        if(!($(sep+1)=="overlay" && ($(sep+2)=="KSU" || $(sep+2)=="overlay" || $(sep+2)=="APatch" || $(sep+2)=="magisk"))) parent=1
+      }
       if($5=="/system/etc/hosts") {count++; source=$4}
     }
     END {
@@ -1209,16 +1378,82 @@ status_rules() {
   if [ ! -e "$DATA/hosts.full" ] && [ ! -L "$DATA/hosts.full" ]; then
     status_count "$HOSTS"; return
   fi
-  _rfull=$(status_count "$DATA/hosts.full")
-  case "$_rfull" in unknown|'') echo unknown ;; *)
-    if [ "$_rfull" -ge 10 ]; then echo "$_rfull"; else status_count "$HOSTS"; fi ;;
-  esac
+  [ -f "$DATA/hosts.full" ] && [ ! -L "$DATA/hosts.full" ] || { echo unknown; return; }
+  status_count "$DATA/hosts.full"
+}
+# 读路径：pid 文件有效就用它；缺失/失效时只读扫描唯一真实监听器，不写文件。
+fgwatch_live() {
+  _fp=
+  [ -f "$DATA/fgwatch.pid" ] && read -r _fp < "$DATA/fgwatch.pid" 2>/dev/null
+  fgwatch_pid_ok "$_fp" && return 0
+  [ -n "$(pid_exact_find "$MODDIR/scripts/fgwatch.sh")" ]
 }
 rollback_unsuspend() {
   touch "$DATA/paused" 2>/dev/null
   [ "${_SKIP_LEGACY:-0}" != 1 ] || sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1
   # 不能在未确认归属时卸载其他模块的 hosts；保留标记并明确报告状态不确定。
   echo '已尝试保留暂停标记；挂载状态不确定，请检查后重试' >&2
+}
+
+# —— 精确进程查找 / PID 记录恢复 ——
+# 软重启或升级可能清掉 pid 文件，而旧 worker 仍活着并占着 daemon 锁：
+# 新 worker 抢不到锁就退出、也不会重写 pid，状态页和自动恢复于是永远找不到它。
+# 只按命令行里精确的脚本路径（排除自身与僵尸）找唯一候选；
+# 多个候选、读取失败或无法确认时保持未知：不猜测，也不向任何进程发信号。
+pid_exact_find() { # <脚本绝对路径> [必需参数]，成功时输出唯一 pid
+  _pe_path=$1; _pe_need=${2:-}
+  [ -n "$_pe_path" ] || return 1
+  _pe_base=${_pe_path##*/}
+  # 命令行里出现脚本名只作预筛，下面还要逐参数精确比对完整路径。
+  _pe_cands=$(grep -l -e "$_pe_base" /proc/[0-9]*/cmdline 2>/dev/null) || :
+  _pe_n=0; _pe_one=
+  for _pe_f in $_pe_cands; do
+    _pe_p=${_pe_f#/proc/}; _pe_p=${_pe_p%/cmdline}
+    case "$_pe_p" in ''|*[!0-9]*) continue ;; esac
+    [ "$_pe_p" != "$$" ] || continue
+    _pe_st=; { IFS= read -r _pe_st < "/proc/$_pe_p/stat"; } 2>/dev/null || continue
+    _pe_st=${_pe_st##*) }; set -f; set -- $_pe_st; set +f
+    case "${1:-}" in Z|X|'') continue ;; esac
+    _pe_ppid=${2:-}
+    case "$_pe_ppid" in ''|*[!0-9]*) _pe_ppid=0 ;; esac
+    _pe_args=$(tr '\000' '\n' < "$_pe_f" 2>/dev/null) || continue
+    printf '%s\n' "$_pe_args" | grep -qxF -e "$_pe_path" || continue
+    if [ -n "$_pe_need" ]; then
+      printf '%s\n' "$_pe_args" | grep -qxF -e "$_pe_need" || continue
+    fi
+    # 只取最上层那个（父进程不是自己的同脚本进程）。监听器的 logcat 管道子 shell
+    # 命令行与主进程一模一样，不能把它也当成另一个守护。
+    _pe_child=0
+    for _pe_g in $_pe_cands; do
+      _pe_q=${_pe_g#/proc/}; _pe_q=${_pe_q%/cmdline}
+      [ "$_pe_q" = "$_pe_ppid" ] && { _pe_child=1; break; }
+    done
+    [ "$_pe_child" = 0 ] || continue
+    _pe_n=$((_pe_n + 1)); _pe_one=$_pe_p
+  done
+  [ "$_pe_n" = 1 ] || return 1
+  printf '%s\n' "$_pe_one"
+}
+pid_record_write() { # <DATA 下的 pid 文件> <pid>
+  _prw_f=$1; _prw_p=$2
+  [ -d "$DATA" ] && [ ! -L "$DATA" ] || return 1
+  case "$_prw_f" in "$DATA"/*) [ "${_prw_f%/*}" = "$DATA" ] || return 1 ;; *) return 1 ;; esac
+  [ ! -L "$_prw_f" ] || return 1
+  if [ -e "$_prw_f" ] && [ ! -f "$_prw_f" ]; then return 1; fi
+  _prw_tmp=$DATA/.pid.$$.${_prw_f##*/}
+  if [ -L "$_prw_tmp" ] || { [ -e "$_prw_tmp" ] && [ ! -f "$_prw_tmp" ]; }; then return 1; fi
+  (umask 077; printf '%s\n' "$_prw_p" > "$_prw_tmp") || return 1
+  mv -f -- "$_prw_tmp" "$_prw_f" || { rm -f -- "$_prw_tmp"; return 1; }
+}
+fgwatch_pid_ok() { # <pid>：仅当该 pid 仍是 fgwatch.sh 时成功
+  _fp=$1
+  [ -n "$_fp" ] && kill -0 "$_fp" 2>/dev/null &&
+    grep -qa /fgwatch.sh "/proc/$_fp/cmdline" 2>/dev/null
+}
+fgwatch_record_recover() { # pid 文件缺失/失效时恢复唯一的真实监听器记录，输出 pid
+  _frr=$(pid_exact_find "$MODDIR/scripts/fgwatch.sh") || return 1
+  pid_record_write "$DATA/fgwatch.pid" "$_frr" || return 1
+  printf '%s\n' "$_frr"
 }
 
 # 旧安装保留联动；只有明确、有效的独立模式标记才停止联动。
@@ -1256,7 +1491,7 @@ case "$1" in
     if [ -f "$DATA/paused" ] || [ -f "$DATA/suspended" ]; then echo 'apply-deferred'; fi
     echo "注意：重新生成或更新规则会重新使用当前规则源，可能覆盖本次回滚。" ;;
   pause)
-    mount_clear || { echo '暂停未确认：挂载归属未知' >&2; exit 1; }
+    mount_clear_or_own || { echo '暂停未确认：挂载归属未知' >&2; exit 1; }
     # 暂停拦截（应用排除用）：就地写干净 hosts，**不动挂载**。
     # 必须保持轻量：fgwatch 在每次应用切换时都会调一次，如果这里 umount/重挂，
     # 切一次应用就是一轮挂载风暴（慢、还可能和系统解析器抢文件）。
@@ -1267,11 +1502,12 @@ case "$1" in
     if ! write_hosts "$DATA/hosts.clean"; then
       rm -f "$DATA/paused"; echo "pause-failed"; exit 1
     fi
-    mount_clear || { echo 'pause-mount-unconfirmed'; exit 1; }
+    mount_clear_or_own || { echo 'pause-mount-unconfirmed'; exit 1; }
     flush_dns
+    sh "$SELF" status-desc >/dev/null 2>&1
     echo ok ;;
   resume)
-    mount_clear || { echo '恢复未确认：挂载归属未知' >&2; exit 1; }
+    mount_clear_or_own || { echo '恢复未确认：挂载归属未知' >&2; exit 1; }
     # 恢复拦截。两种暂停来源，代价必须区分开：
     #   · 应用排除（fgwatch 每次切 App 都调）：挂载一直都在，只需把 hosts 内容写回完整规则，
     #     mount_now 发现内容和目标一致就直接返回，几乎零成本；
@@ -1304,6 +1540,7 @@ case "$1" in
     fi
     rm -f "$DATA/paused"
     rm -f "$DATA/hosts.paused"
+    sh "$SELF" status-desc >/dev/null 2>&1
     echo ok ;;
   status)
     [ -f $DATA/disabled ] && echo enabled=0 || echo enabled=1
@@ -1322,14 +1559,16 @@ case "$1" in
     echo updated=$(cat $DATA/last_update 2>/dev/null || echo never)
     [ -f $DATA/auto_update ] && echo auto=1 || echo auto=0
     # watcher 现在表示 fgwatch（logcat 事件驱动）是否在跑
-    # pid 还得确实是 fgwatch.sh：重启后旧 pid 可能正被别的进程占着，只看「活着」会误报「守护运行中」
-    _fp=; [ -f $DATA/fgwatch.pid ] && read -r _fp < $DATA/fgwatch.pid 2>/dev/null
-    if [ -n "$_fp" ] && kill -0 "$_fp" 2>/dev/null && grep -qa /fgwatch.sh "/proc/$_fp/cmdline" 2>/dev/null; then echo watcher=1; else echo watcher=0; fi
+    # pid 还得确实是 fgwatch.sh：重启后旧 pid 可能正被别的进程占着，只看「活着」会误报「守护运行中」。
+    # pid 文件缺失时读路径扫描唯一真实进程，不写文件。
+    if fgwatch_live; then echo watcher=1; else echo watcher=0; fi
     [ -f $DATA/paused ] && echo paused=1 || echo paused=0
     if command -v nsenter >/dev/null 2>&1 || { [ -n "$BB" ] && $BB nsenter --help >/dev/null 2>&1; }; then echo nsenter=1; else echo nsenter=0; fi
     ;;
   suspend)  # suspend [分钟]：临时卸载拦截，到期自动恢复（给检测挂载的 App 用）
-    mount_clear || { echo '暂停失败：无法安全卸载未知挂载，状态未修改' >&2; exit 1; }
+    # 已关闭拦截时再记「暂停」会让到期恢复和关闭状态互相打架，直接拒绝。
+    if [ -f "$DATA/disabled" ]; then echo '暂停失败：拦截已关闭，无需暂停' >&2; exit 1; fi
+    mount_clear_or_own || { echo '暂停失败：无法安全卸载未知挂载，状态未修改' >&2; exit 1; }
     # 支持小数（0.1 分钟 = 6 秒），界面允许用户填 0.1 这种值。
     # 以前 case 只认纯数字，0.1 会被判成非法 → 静默改成 15 分钟。
     _min=${2:-15}
@@ -1349,12 +1588,28 @@ case "$1" in
         echo '暂停未完成：无法确认跳过组件的暂停标记；暂停状态可能已改变' >&2; exit 1
       fi
     fi
-    mount_clear || { echo '暂停未完成：挂载状态已改变' >&2; exit 1; }
-    echo "suspended=$_min"
+    mount_clear_or_own || { echo '暂停未完成：挂载状态已改变' >&2; exit 1; }
+    # 暂停是否成功，以 hosts 当前可见内容是否已是干净模板为准；
+    # 只打印 suspended= 会让人误以为一定已停止拦截。
+    if mount_view_matches "$DATA/hosts.clean" 2>/dev/null; then
+      echo "suspended=$_min"
+      echo 'warn=0'
+    else
+      echo "suspended=$_min"
+      echo 'warn=1'
+      echo '暂停标记已记录，但当前 hosts 尚未确认切成干净内容；拦截可能仍在生效' >&2
+    fi
     # 立即刷新 KSU 模块页描述（以前不刷，用户看到「已生效」以为没暂停成功）
     sh "$SELF" status-desc >/dev/null 2>&1 ;;
   unsuspend)  # 立即恢复
-    mount_clear || { echo '恢复未确认：挂载归属未知' >&2; exit 1; }
+    # 关闭拦截后不允许自动恢复把 hosts 重新挂上（用户反馈「关了又自己开」）。
+    if [ -L "$DATA/disabled" ] || { [ -e "$DATA/disabled" ] && [ ! -f "$DATA/disabled" ]; }; then
+      echo '恢复未完成：关闭状态标记异常，未恢复拦截' >&2; exit 1
+    fi
+    if [ -f "$DATA/disabled" ]; then
+      echo '恢复未完成：拦截已关闭，未恢复' >&2; exit 1
+    fi
+    mount_clear_or_own || { echo '恢复未确认：挂载归属未知' >&2; exit 1; }
     if [ "${ADB_AUTOMATIC_RESUME:-0}" = 1 ]; then
       [ -f "$DATA/suspended" ] && [ ! -L "$DATA/suspended" ] &&
         [ -f "$DATA/suspend.until" ] && [ ! -L "$DATA/suspend.until" ] || exit 1
@@ -1363,20 +1618,37 @@ case "$1" in
       [ "${#_deadline}" -le 10 ] && [ "${#_now}" -le 10 ] && [ "$_now" -ge "$_deadline" ] || exit 1
     fi
     # 排除列表非空时，必须有仍在运行的监听器提供前台观察；不能猜测。
+    # 但两种「用户/定时明确要求恢复」不能永远卡在这里：
+    #   · ADB_FORCE_RESUME=1：用户手动点了「立即恢复拦截」/「启用拦截」，按用户意图强制恢复；
+    #   · ADB_AUTOMATIC_RESUME=1：临时暂停已到期，若监听器不在或还没观察到前台，
+    #     说明应用排除此刻无法生效；到期就该恢复拦截，由监听器下次事件再按排除暂停。
+    # 只有普通 unsuspend 且前台未知时才保留「不猜测」的拒绝（测试与安全策略保持）。
     _excluded=0
-    if [ -s "$DATA/excluded_apps.txt" ] && [ ! -f "$DATA/disabled" ]; then
+    if [ -s "$DATA/excluded_apps.txt" ] && [ ! -f "$DATA/disabled" ] &&
+       [ "${ADB_FORCE_RESUME:-0}" != 1 ]; then
       _fp=; _pkg=
       [ ! -f "$DATA/fgwatch.pid" ] || read -r _fp < "$DATA/fgwatch.pid"
+      # pid 文件可能被软重启/升级清掉（旧监听器仍活着）：先尝试恢复真实进程记录。
+      if [ -z "$_fp" ] || ! fgwatch_pid_ok "$_fp"; then
+        _fp=$(fgwatch_record_recover) || _fp=
+      fi
       [ ! -f "$DATA/foreground.pkg" ] || read -r _pkg < "$DATA/foreground.pkg"
       if [ -z "$_fp" ] || ! kill -0 "$_fp" 2>/dev/null || ! grep -qa /fgwatch.sh "/proc/$_fp/cmdline" 2>/dev/null || [ -z "$_pkg" ]; then
-        echo '恢复未完成：前台应用状态未知，请切换一次应用后重试' >&2; exit 1
+        if [ "${ADB_AUTOMATIC_RESUME:-0}" = 1 ]; then
+          # 到期恢复：前台未知不能留着暂停不放。放弃本轮的排除判断，直接恢复完整拦截；
+          # 监听器若后来观察到排除应用在前台会重新暂停。
+          _pkg=
+        else
+          echo '恢复未完成：前台应用状态未知，请切换一次应用后重试' >&2; exit 1
+        fi
+      elif grep -qxF "$_pkg" "$DATA/excluded_apps.txt"; then
+        _excluded=1
       fi
-      grep -qxF "$_pkg" "$DATA/excluded_apps.txt" && _excluded=1
     fi
     if [ "$_excluded" = 1 ]; then
-      mount_clear || { echo '恢复未确认：挂载归属未知' >&2; exit 1; }
+      mount_clear_or_own || { echo '恢复未确认：挂载归属未知' >&2; exit 1; }
       touch "$DATA/paused" || { echo '恢复失败：无法保留应用排除状态' >&2; exit 1; }
-      write_clean_hosts && write_hosts "$DATA/hosts.clean" && mount_clear || { echo '恢复失败：无法应用排除状态' >&2; rollback_unsuspend; exit 1; }
+      write_clean_hosts && write_hosts "$DATA/hosts.clean" && mount_clear_or_own || { echo '恢复失败：无法应用排除状态' >&2; rollback_unsuspend; exit 1; }
     else
       # resume 失败时保留 suspended，供用户或守护进程重试。
       ADB_UNSUSPENDING=1 _MOUNT_FORCE=1 sh "$SELF" resume || { echo '恢复失败：规则未能生效' >&2; rollback_unsuspend; exit 1; }
@@ -1397,6 +1669,7 @@ case "$1" in
     [ "$_excluded" = 1 ] && echo 'excluded=1'
     echo ok ;;
   suspend-status)
+    [ -f "$DATA/disabled" ] && echo enabled=0 || echo enabled=1
     if [ -f "$DATA/suspended" ]; then
       _u=$(cat "$DATA/suspend.until" 2>/dev/null); _now=$(date +%s)
       _left=0; _valid=1; case "${_u:-x}" in ''|*[!0-9]*) _valid=0 ;; *) _left=$(( _u - _now )) ;; esac
@@ -1432,7 +1705,7 @@ case "$1" in
   enable)
     _was_disabled=0
     [ ! -f "$DATA/disabled" ] || _was_disabled=1
-    if [ "$_was_disabled" = 1 ]; then mount_clear || { echo '启用失败：挂载归属未知，开关未改变' >&2; exit 1; }; fi
+    if [ "$_was_disabled" = 1 ]; then mount_clear_or_own || { echo '启用失败：挂载归属未知，开关未改变' >&2; exit 1; }; fi
     rm -f "$DATA/disabled" || { echo '启用失败：无法修改开关状态' >&2; exit 1; }
     if ! build; then
       if [ "$_was_disabled" = 1 ]; then
@@ -1440,22 +1713,39 @@ case "$1" in
       fi
       echo '启用失败：规则生成失败' >&2; exit 1
     fi
-    # 临时暂停时不重新挂载。
-    if [ -f "$DATA/suspended" ]; then echo 'apply-deferred'; exit 0; fi
-    mount_now || { echo '启用部分成功：规则已生成，但挂载失败' >&2; exit 1; }
+    # 临时暂停时不重新挂载；但仍要刷新模块页描述（禁用标记已删、状态已变）。
+    # 明确输出 suspended=1：WebUI 里用户亲手把「启用拦截」打开时，可按其意图强制恢复，
+    # 不依赖应用排除/前台观察（本次反馈：开关启用后一直停在暂停）。
+    if [ -f "$DATA/suspended" ]; then
+      sh "$SELF" status-desc >/dev/null 2>&1
+      echo 'suspended=1'; echo 'apply-deferred'; exit 0
+    fi
+    mount_now || { sh "$SELF" status-desc >/dev/null 2>&1; echo '启用部分成功：规则已生成，但挂载失败' >&2; exit 1; }
     if [ "$_SKIP_LEGACY" = 1 ]; then
       _skip_ext=${ADB_EXT:-/data/media/0/Android/data/io.ksuadblock.skip/files}
       if ! sh "$MODDIR/scripts/skipapk.sh" unsetoff >/dev/null 2>&1 || [ -e "$_skip_ext/skip_off" ]; then
+        sh "$SELF" status-desc >/dev/null 2>&1
         echo '启用部分成功：无法恢复跳过组件' >&2; exit 1
       fi
     fi
-    if [ -f "$DATA/paused" ] || [ "${ADB_NO_MOUNT:-0}" = 1 ]; then echo 'apply-deferred'; else echo ok; fi ;;
+    if [ -f "$DATA/paused" ] || [ "${ADB_NO_MOUNT:-0}" = 1 ]; then echo 'apply-deferred'; else echo ok; fi
+    # 刷新 KSU 模块页描述（enable/disable 之前没调用，界面一直显示旧状态）
+    sh "$SELF" status-desc >/dev/null 2>&1 ;;
   disable)
-    mount_clear || { echo '关闭失败：无法安全卸载未知挂载，状态未修改' >&2; exit 1; }
     _disable_failed=0
+    # 先判断挂载归属：真正的外挂（内容不是本模块规则）保持原样、不写标记；
+    # 只有「自有挂载」或「内容与完整规则一致」的挂载才进入关闭流程。
+    # 之前的顺序是先卸载、失败就 exit 1，导致自有挂载识别不出时标记没写，
+    # 守护进程误判异常自动重挂（用户反馈「点了关闭，过一会又自己打开」）。
+    _owned_mount=0
+    if mount_clear 2>/dev/null; then _owned_mount=1
+    elif own_hosts_mount_source >/dev/null 2>&1; then _owned_mount=1
+    elif hosts_content_owned; then _owned_mount=1
+    fi
+    [ "$_owned_mount" = 1 ] || { echo '关闭失败：挂载归属未知，状态未修改' >&2; exit 1; }
     touch "$DATA/disabled" || { echo '关闭失败：无法写入禁用标记' >&2; _disable_failed=1; }
+    mount_clear_or_own || { echo '关闭：卸载未确认，已写入禁用标记，重启后不再挂载' >&2; _disable_failed=1; }
     write_clean_hosts && write_hosts "$DATA/hosts.clean" || { echo '关闭状态已保存，但未能准备干净的开机文件' >&2; _disable_failed=1; }
-    mount_clear || { echo '关闭部分成功：挂载状态已改变' >&2; _disable_failed=1; }
     flush_dns
     if [ "$_SKIP_LEGACY" = 1 ]; then
       _skip_ext=${ADB_EXT:-/data/media/0/Android/data/io.ksuadblock.skip/files}
@@ -1463,9 +1753,18 @@ case "$1" in
         echo '关闭部分成功：无法停用跳过组件' >&2; _disable_failed=1
       fi
     fi
+    # 无论是否部分失败都刷新描述：禁用标记已经写入，模块页不能继续显示旧状态。
+    sh "$SELF" status-desc >/dev/null 2>&1
     [ "$_disable_failed" = 0 ] || exit 1
     echo ok ;;
-  auto)    [ "$2" = 1 ] && touch $DATA/auto_update || rm -f $DATA/auto_update ;;
+  auto)
+    _auto=$DATA/auto_update
+    [ ! -L "$_auto" ] && { [ ! -e "$_auto" ] || [ -f "$_auto" ]; } || exit 1
+    case "$2" in
+      1) [ -f "$_auto" ] || (umask 077; set -C; : > "$_auto") || exit 1 ;;
+      0) rm -f "$_auto" || exit 1 ;;
+      *) exit 2 ;;
+    esac ;;
   rebuild)
     # Optional evidence of reaching this case, not of liveness or rebuild success.
     if [ -n "${ADB_REBUILD_ACK_DIR:-}" ]; then
@@ -1542,12 +1841,22 @@ case "$1" in
       echo fail
       exit 1
     fi ;;
+  queue-hosts-off|cancel-hosts-off)
+    [ "$(boot_off_status)" != unknown ] || exit 1
+    _off=$DATA/hosts.off-next-boot
+    if [ "$1" = queue-hosts-off ]; then
+      [ ! -f "$DATA/disabled" ] && manager_hosts_can_stage || { echo 'queue-blocked'; exit 1; }
+      [ -f "$_off" ] || (umask 077; set -C; : > "$_off") || exit 1
+      [ "$(boot_off_status)" = 1 ] || exit 1
+      echo hosts-off-next-boot=1
+    else
+      rm -f "$_off" && [ "$(boot_off_status)" = 0 ] || exit 1
+      echo hosts-off-next-boot=0
+    fi ;;
   stage-hosts|boot-hosts)
     # Boot runs before the verified manager hands off to its mount backend.
     # Neither entry is allowed to remove, stack or modify a live mount.
-    [ "$HOSTS" = "$MODDIR/system/etc/hosts" ] && [ -d "$MODDIR/system/etc" ] &&
-      [ ! -L "$MODDIR/system" ] && [ ! -L "$MODDIR/system/etc" ] &&
-      [ "$(readlink -f "$MODDIR/system/etc" 2>/dev/null)" = "$MODDIR/system/etc" ] || { echo 'stage-blocked: 模块目录不可确认'; exit 1; }
+    module_hosts_path_valid || { echo 'stage-blocked: 模块目录不可确认'; exit 1; }
     if [ "$1" = boot-hosts ]; then
       _bc=$(getprop sys.boot_completed 2>/dev/null) || exit 1
       [ "$_bc" = '' ] || [ "$_bc" = 0 ] || exit 1
@@ -1563,7 +1872,31 @@ case "$1" in
         _boot_inactive=1
       fi
     done
-    mount_clear || { echo 'hosts-candidate-pending=1'; exit 1; }
+    _off_pending=$(boot_off_status)
+    [ "$_off_pending" != unknown ] || exit 1
+    if [ "$1" = boot-hosts ]; then
+      # KSU/Mountify 可能在 post-fs 之前就挂好了本模块的 hosts。
+      # 这种“本模块自己文件”的挂载不再一律放弃准备开机文件：
+      # 只更新磁盘副本，让管理器下次挂载时读到新内容；绝不在这里
+      # 卸载或替换现有挂载，未知来源（其他模块/overlay）仍拒绝。
+      if ! mount_clear 2>/dev/null && ! manager_hosts_can_stage; then
+        echo 'hosts 或 /system/etc 挂载归属未知，未准备开机文件' >&2
+        echo 'hosts-candidate-pending=1'; exit 1
+      fi
+      if [ "$_off_pending" = 1 ]; then
+        # On a verified clean pre-mount boot, stage and verify clean bytes first.
+        write_clean_hosts && write_hosts "$DATA/hosts.clean" && cmp -s "$HOSTS" "$DATA/hosts.clean" || exit 1
+        [ -f "$DATA/disabled" ] || (umask 077; set -C; : > "$DATA/disabled") || exit 1
+        rm -f "$DATA/hosts.off-next-boot" || exit 1
+        echo 'hosts-boot-clean=1'; exit 0
+      fi
+    elif [ "$_off_pending" = 1 ]; then
+      echo '已安排下次开机关闭，未备入新规则' >&2
+      echo 'hosts-candidate-pending=1'; exit 1
+    elif ! mount_clear 2>/dev/null && ! manager_hosts_can_stage; then
+      echo '挂载归属未知，未准备开机文件' >&2
+      echo 'hosts-candidate-pending=1'; exit 1
+    fi
     if [ "$_boot_inactive" = 1 ]; then
       [ "$1" = boot-hosts ] || { echo 'stage-blocked: 暂停或禁用'; exit 1; }
       # If the manager mounts anything, it must not mount old blocking rules.
@@ -1791,18 +2124,20 @@ case "$1" in
     hosts_match_status
     hosts_prepared_status
     hosts_mount_hint
+    printf 'hosts_off_next_boot=%s\n' "$(boot_off_status)"
+    if manager_hosts_can_stage; then echo hosts_manager_can_stage=1; else echo hosts_manager_can_stage=0; fi
     echo cap=$(cat $DATA/cap 2>/dev/null || echo 200000)
     echo updated=$(cat $DATA/last_update 2>/dev/null || echo never)
     [ -f $DATA/auto_update ] && echo auto=1 || echo auto=0
-    _fp=; [ -f $DATA/fgwatch.pid ] && read -r _fp < $DATA/fgwatch.pid 2>/dev/null
-    if [ -n "$_fp" ] && kill -0 "$_fp" 2>/dev/null && grep -qa /fgwatch.sh "/proc/$_fp/cmdline" 2>/dev/null; then echo watcher=1; else echo watcher=0; fi
+    if fgwatch_live; then echo watcher=1; else echo watcher=0; fi
     [ -f $DATA/paused ] && echo paused=1 || echo paused=0
     if [ -f "$DATA/suspended" ]; then
       _u=$(cat "$DATA/suspend.until" 2>/dev/null); _now=$(date +%s)
-      _left=0; case "${_u:-x}" in ''|*[!0-9]*) _left=0 ;; *) _left=$(( _u - _now )) ;; esac
+      _left=0; _valid=1
+      case "${_u:-x}" in ''|*[!0-9]*) _left=0; _valid=0 ;; *) _left=$(( _u - _now )) ;; esac
       [ "$_left" -lt 0 ] && _left=0
-      echo suspended=1; echo left=$_left
-    else echo suspended=0; echo left=0; fi
+      echo suspended=1; echo left=$_left; echo valid=$_valid
+    else echo suspended=0; echo left=0; echo valid=1; fi
     echo st_total=$(cat $DATA/stats/total 2>/dev/null || echo 0)
     echo st_skips=$(cat $DATA/stats/skips 2>/dev/null || echo 0)
     # 一次顺序扫描同时统计行数、今天及末 30 行；每次都读实时文件。
@@ -1833,16 +2168,20 @@ case "$1" in
     # 临时暂停（suspend）：真正卸了挂载，优先级最高 —— 以前完全没处理，
     # 用户在 WebUI 点了暂停，KSU 模块页仍显示「已生效」（用户反馈不同步）
     if [ -f "$DATA/suspended" ]; then
-      _left=0
+      _left=0; _su_valid=1
       _u2=$(cat "$DATA/suspend.until" 2>/dev/null)
-      case "${_u2:-x}" in ''|*[!0-9]*) _left=0 ;; *) _left=$(( _u2 - $(date +%s) )) ;; esac
+      case "${_u2:-x}" in ''|*[!0-9]*) _left=0; _su_valid=0 ;; *) _left=$(( _u2 - $(date +%s) )) ;; esac
       [ "$_left" -lt 0 ] && _left=0
-      if [ "$_left" -ge 60 ]; then
+      if [ "$_su_valid" = 0 ]; then
+        _s=已暂停·截止时间未知
+      elif [ "$_left" -ge 60 ]; then
         _s="已暂停·$(( (_left + 59) / 60 )) 分钟后自动恢复"
       elif [ "$_left" -gt 0 ]; then
         _s="已暂停·${_left} 秒后自动恢复"
       else
-        _s=已暂停·即将恢复
+        # 到期但 suspended 标记还在 = 恢复没有确认成功（可能挂载归属未知被拒绝）。
+        # 不能写「即将恢复」，否则用户在模块页以为马上会好，实际一直停着。
+        _s=已暂停·已到恢复时间，尚未确认恢复
       fi
     elif [ -f "$DATA/paused" ] && [ ! -f "$DATA/disabled" ]; then
       _s=已暂停·排除应用前台
@@ -1878,7 +2217,7 @@ case "$1" in
     fi
     echo "desc=$_d" ;;
   repair)  # 一键修复：只处理「能验证结果」的确定故障；仅品牌源下载失败时才联网，不改用户数据
-    mount_clear || { echo '修复失败：挂载归属未知，未修改配置或挂载' >&2; exit 1; }
+    mount_clear_or_own || { echo '修复失败：挂载归属未知，未修改配置或挂载' >&2; exit 1; }
     # 原则：每一项都必须「先发现问题 → 修 → 再验证」，验证通过才算修好。
     # 以前 guard ensure 只要退出码是 0 就计入修复，导致自检明明全绿、
     # 一键修复还是报「已修复 1 项」（用户反馈两功能互相矛盾）。

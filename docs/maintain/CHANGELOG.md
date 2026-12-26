@@ -2,6 +2,17 @@
 
 完整逐版记录已归档到 `docs/archive/`，这里只保留对使用与维护有意义的条目。
 
+## v3.9.171 测试版
+
+- **KSU/Mountify 挂载**：放行 meta-overlayfs（源 `KSU`）与 Mountify（源 `overlay`/`KSU`/`APatch`/`magisk`）在 `/system`、`/system/etc` 的父 overlay，只在其上 bind hosts，不卸载它；未知来源 overlay 仍按冲突拒绝。更新时若已有本模块旧 inode 的 bind（源路径 `//deleted`），先卸载再重挂；其它自有挂载仍只暂存到下次开机，提示“新规则已备好，下次完整开机后生效”。这解决 KSU 下“下载全量规则/黑名单后挂载失败仍用旧规则”。
+- **暂停恢复**：用户点“立即恢复拦截”或打开“启用拦截”时强制结束临时暂停，不再被“应用排除前台未知”永久拒绝；到期自动恢复也不再卡在未知前台，监听器后续观察到排除应用会再暂停。`disabled` 时仍禁止 `suspend/unsuspend`，到期未恢复不再显示“即将自动恢复”。
+- **进程记录恢复**：`daemon_lock.sh` 新增按完整命令行唯一匹配恢复 pid；`guard/fgwatch/stats/learn/adblock` 在 pid 文件缺失或失效时只恢复唯一真实进程，不猜测、不发信号。`service.sh` 不再无条件删除全部 pid 文件，只清理失效记录。
+- **旧 WebView**：替换 `??`、`Object.fromEntries`、`globalThis`、`padStart`、`Object.hasOwnProperty` 等写法；22 个已绑定处理函数的按钮补 `data-nc="1"`，避免全局通用确认与按钮自己的确认叠加，看起来“点了没反应”。
+- **数据目录权限**：`customize.sh`、`post-fs-data.sh`、`service.sh` 对 0775/0777 数据与模块目录先尝试 `chmod go-w`，仍不满足只告警继续，不再让安装/开机整体退出；并恢复 `module.prop` 缺失 id 时从备份自愈。
+- **反馈诊断**：`report.sh` 只输出“可发现/未发现/未知”及关闭标记，不泄露 pid、命令行、路径、包名或网址；`status-desc` 过期文案改为“已到恢复时间，尚未确认恢复”，截止时间损坏写“未知”。
+- **隔离验证**：全量 Python 测试 595 项通过；全部 JavaScript 测试、WebUI DOM 与布局审计通过；全部 shell 脚本 `sh -n` 通过；`git diff --check` 干净。**未做 Android 真机验证**。
+- **已知限制与后续规划（沿用历史审计）**：李跳跳复杂触发条件、GKD 原生订阅不支持，仍需官方 GKD 或等价真机样本；各厂商 bind/overlay 挂载与页面卡顿仍需设备实测；应用排除是全局临时暂停，不是逐 UID 隔离；防火墙在旧记录无法确认时保持冻结；路径锁定旧记录、XGuard 的按源缓存回滚/命中排行等未等价实现；临时 root 的持久性取决于管理器和设备，不应为验证直接重启。测试版继续不推送正式版自动更新通道。
+
 ## v3.9.129 测试版
 
 - 首页状态必须确认已挂载才显示生效；确认弹窗后修复流程继续执行。

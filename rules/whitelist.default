@@ -205,3 +205,11 @@ installer-drcn.hispace.dbankcloud.eu
 installer-drcn.hispace.hihonorcloud.cn
 installer-drcn.hispace.hihonorcloud.com
 installer-drcn.hispace.hihonorcloud.eu
+# 小米云服务/云备份：HageZi 小米品牌源会拦截这些接口，导致云备份、同步失败。
+# 只豁免云服务 API 与其上级域，不放开广告/统计域名（ad.xiaomi.com 等仍拦截）。
+api.micloud.xiaomi.net
+api.g.micloud.xiaomi.net
+findapi.micloud.xiaomi.net
+statusapi.micloud.xiaomi.net
+micloud.xiaomi.net
+*.micloud.xiaomi.net

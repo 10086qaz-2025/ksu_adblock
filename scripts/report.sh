@@ -119,6 +119,35 @@ _guard_summary() {
   case "$_summary" in *[!0-9'|'\ :无-]*|'') echo 未知 ;; *) echo "$_summary" ;; esac
 }
 # 界面只传固定事件编码。二次白名单映射后输出，不接受任意提示原文。
+# 只读发现真实守护进程：pid 文件被清掉时报告过去只剩「未知」，看不出
+# 旧进程其实还在。按命令行精确比对脚本路径，只输出「进程可发现 / 未发现 / 未知」，
+# 不输出 pid、命令行、路径、包名或网址。
+_daemon_scan() { # <脚本文件名>
+  _ds_path=$MODDIR/scripts/$1
+  _ds_cands=$(grep -l -e "$1" /proc/[0-9]*/cmdline 2>/dev/null); _ds_rc=$?
+  case "$_ds_rc" in 0|1) ;; *) echo 未知; return ;; esac
+  _ds_n=0
+  for _ds_f in $_ds_cands; do
+    _ds_p=${_ds_f#/proc/}; _ds_p=${_ds_p%/cmdline}
+    case "$_ds_p" in ''|*[!0-9]*) continue ;; esac
+    [ "$_ds_p" != "$$" ] || continue
+    _ds_st=; { IFS= read -r _ds_st < "/proc/$_ds_p/stat"; } 2>/dev/null || continue
+    _ds_st=${_ds_st##*) }; set -f; set -- $_ds_st; set +f
+    case "${1:-}" in Z|X|'') continue ;; esac
+    _ds_args=$(tr '\000' '\n' < "$_ds_f" 2>/dev/null) || continue
+    printf '%s\n' "$_ds_args" | grep -qxF -e "$_ds_path" || continue
+    _ds_n=$((_ds_n + 1))
+  done
+  [ "$_ds_n" -gt 0 ] && echo "进程可发现（$_ds_n 个候选，仅瞬时）" || echo 未发现
+}
+# 截止时间与是否已到期（只有数字秒，不输出其他内容）
+_suspend_deadline() {
+  _sd_now=$(date +%s)
+  [ -f "$DATA/suspended" ] || { echo 无; return; }
+  _sd_u=$(cat "$DATA/suspend.until" 2>/dev/null) || { echo 未知; return; }
+  case "$_sd_u" in ''|*[!0-9]*|????????????*) echo 未知; return ;; esac
+  if [ "$_sd_now" -ge "$_sd_u" ]; then echo 已到期; else echo 未到期; fi
+}
 _ui_diagnostic() {
   case "${UI_DIAG_STATE:-unavailable}" in
     disabled) echo '  用户已关闭操作记录'; return ;;
@@ -308,6 +337,28 @@ _report=$({
   fi
   echo "  hosts.full 与系统 hosts 内容比较 = $_compare（未知含读取错误）"
   echo "  挂载归属 = 未确认（内容相同不能证明所有权）"
+  # 挂载源诊断（脱敏）：只报「是否本模块路径 / 是否 //deleted / 是否只读」，
+  # 不输出无关模块的完整 source 路径。这是定位「关不掉、暂停无效」的关键——
+  # KSU magic mount 的挂载源是 ...hosts//deleted（旧 inode），过去没记录，
+  # 导致日志看不出问题点。
+  _mnt_src=未知
+  if [ -r /proc/self/mountinfo ]; then
+    _mnt_src=$(awk '
+      NF<10 || $1 !~ /^[0-9]+$/ || $2 !~ /^[0-9]+$/ || $3 !~ /^[0-9]+:[0-9]+$/ {bad=1; next}
+      { sep=0; for(i=7;i<=NF;i++) if($i=="-"){sep=i;break}
+        if(!sep || sep+3>NF) {bad=1;next}
+        if($5=="/system/etc/hosts") {n++; src=$4; ro=($6 ~ /^ro(,|$)/)} }
+      END {
+        if(bad || n!=1) exit 1
+        own=0; deleted=0
+        if(src ~ /\/adb\/modules\/ksu_adblock\/system\/etc\/hosts\/\/deleted$/ ||
+           src ~ /\/data\/adb\/modules\/ksu_adblock\/system\/etc\/hosts\/\/deleted$/) { own=1; deleted=1 }
+        else if(src ~ /\/adb\/modules\/ksu_adblock\/system\/etc\/hosts$/ ||
+                src ~ /\/data\/adb\/modules\/ksu_adblock\/system\/etc\/hosts$/) { own=1 }
+        printf "本模块=%s 已删除源=%s 只读=%s", (own?"是":"否"), (deleted?"是":"否"), (ro?"是":"否")
+      }' /proc/self/mountinfo 2>/dev/null) || _mnt_src=未知
+  fi
+  echo "  挂载源（脱敏） = $_mnt_src"
   echo
   echo "【开关与状态】"
   for f in disabled paused suspended auto_update enabled \
@@ -317,6 +368,8 @@ _report=$({
   _until=$(cat "$DATA/suspend.until" 2>/dev/null) || _until=未知
   case "$_until" in ''|*[!0-9]*|????????????*) _until=未知 ;; esac
   echo "  暂停截止 = $_until"
+  echo "  暂停是否到期 = $(_suspend_deadline)（到期不代表已恢复）"
+  echo "  拦截关闭标记 = $(_presence "$DATA/disabled")"
   echo "【防火墙诊断】（仅检查旧文件，不读取配置或修改规则）"
   echo "  旧启用标记 = $(_presence "$DATA/firewall.enable")"
   echo "  旧配置 = $(_presence "$DATA/firewall.conf")"
@@ -419,6 +472,11 @@ _report=$({
          fi ;;
     esac
   done
+  echo
+  # 只读扫描：进程记录被清掉时仍可判断旧 worker 是否还在（只报可发现/未发现）。
+  echo "  进程记录缺失时的只读可见性 guards = $(_daemon_scan guard.sh)"
+  echo "  进程记录缺失时的只读可见性 watcher = $(_daemon_scan fgwatch.sh)"
+  echo "  进程记录缺失时的只读可见性 stats = $(_daemon_scan stats.sh)"
   echo
   echo "【历史占用】（判断是否规则过多）"
   echo "  hosts.full = $(_sz "$DATA/hosts.full")KB"

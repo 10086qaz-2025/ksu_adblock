@@ -106,6 +106,37 @@ class ResumeConflicts(unittest.TestCase):
         self.assertIn('状态锁', result.stderr)
         self.assertTrue((self.data / 'suspended').exists())
 
+    def test_forced_user_resume_ignores_unknown_foreground(self):
+        # 用户点「立即恢复拦截」= 明确要求恢复；排除列表在前台状态未知时不能永远卡住。
+        self.suspended()
+        (self.data / 'excluded_apps.txt').write_text('com.example.app\n')
+        result = self.run_ab('unsuspend', ADB_FORCE_RESUME='1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.data / 'suspended').exists())
+        self.assertFalse((self.data / 'paused').exists())
+        self.assertIn('module.example', self.live.read_text())
+
+    def test_expired_automatic_resume_ignores_unknown_foreground(self):
+        # 到期自动恢复：前台未知不能一直保持暂停；恢复完整拦截，等监听器下次事件。
+        self.suspended()
+        (self.data / 'excluded_apps.txt').write_text('com.example.app\n')
+        result = self.run_ab('unsuspend', ADB_AUTOMATIC_RESUME='1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.data / 'suspended').exists())
+        self.assertTrue((self.data / 'paused').exists() == False)
+
+    def test_expired_automatic_resume_keeps_exclusion_when_watcher_reports(self):
+        self.suspended()
+        (self.data / 'excluded_apps.txt').write_text('com.example.app\n')
+        (self.data / 'foreground.pkg').write_text('com.example.app\n')
+        (self.data / 'fgwatch.pid').write_text(str(os.getpid()) + '\n')
+        (self.root / 'fgwatch-cmdline').write_text('/scripts/fgwatch.sh\n')
+        result = self.run_ab('unsuspend', ADB_AUTOMATIC_RESUME='1')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.data / 'suspended').exists())
+        self.assertTrue((self.data / 'paused').exists())
+        self.assertNotIn('module.example', self.live.read_text())
+
     def test_excluded_foreground_keeps_clean_paused_state(self):
         self.suspended()
         (self.data / 'excluded_apps.txt').write_text('com.example.app\n')

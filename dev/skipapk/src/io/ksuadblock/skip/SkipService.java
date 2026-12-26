@@ -70,7 +70,7 @@ public class SkipService extends AccessibilityService {
     private Map<String, String> coordCache = new HashMap<>();
     // 「跳过」虽然不能作为任意子串匹配，但应保留包名以启用安全的跳过按钮识别。
     private Set<String> skipPackages = new HashSet<>();
-    private Set<String> pairPackages = new HashSet<>();
+    private Map<String, List<PairRule>> pairRules = new HashMap<>();
     private RulesReloader<RuleStamp, RuleSnapshot> rulesReloader;
     private static final long RULES_RETRY_MS = 1000;
     private File rulesFile;
@@ -134,12 +134,14 @@ public class SkipService extends AccessibilityService {
             if (now0 - fgSince > ACT_WINDOW_MS) return;
             List<String> kws = kwCache.get(pkg);
             String coord = coordCache.get(pkg);
+            List<PairRule> prules = pairRules.get(pkg);
             if ((kws == null || kws.isEmpty()) && coord == null && !skipPackages.contains(pkg)
-                    && !pairPackages.contains(pkg)) return;
+                    && (prules == null || prules.isEmpty())) return;
             // 配对规则不能因页面上出现任意“跳过广告”就绕开其触发条件。
             Hit hit = useUnpairedRules(kws != null && !kws.isEmpty(), coord != null,
                     skipPackages.contains(pkg)) ? find(root, pkg, kws) : null;
-            if (hit == null && pairPackages.contains(pkg)) hit = findPair(root, pkg);
+            List<PairRule> rules = prules;
+            if (hit == null && rules != null) hit = findPair(root, pkg, rules);
             if (hit != null) {
                 try {
                     if (allowed(pkg, hit) && tap(hit)) {
@@ -155,13 +157,47 @@ public class SkipService extends AccessibilityService {
         }
     }
 
-    /** Versioned records are deliberately a single supported literal pair, not a selector language. */
-    static String parsePair(String line) {
+    /** 成对规则：先出现 marker（条件控件），再点击 target（动作控件）。 */
+    static final class PairRule {
+        final String pkg, marker, target;
+        PairRule(String pkg, String marker, String target) {
+            this.pkg = pkg; this.marker = marker; this.target = target;
+        }
+    }
+    private static final java.util.regex.Pattern PAIR_NAME =
+            java.util.regex.Pattern.compile("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$");
+
+    /** 解析 #PAIRv1|包名|条件文字或@resourceId|动作文字或@resourceId。 */
+    static PairRule parsePairRule(String line) {
         String[] fields = line.split("\\|", -1);
-        if (fields.length != 4 || !fields[0].equals("#PAIRv1")
-                || !fields[1].matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
-                || !fields[2].equals("开屏广告") || !fields[3].equals("跳过")) return null;
-        return fields[1];
+        if (fields.length != 4 || !fields[0].equals("#PAIRv1") || !PAIR_NAME.matcher(fields[1]).matches())
+            return null;
+        String marker = fields[2].trim(), target = fields[3].trim();
+        if (marker.isEmpty() || target.isEmpty() || marker.length() > 48 || target.length() > 48)
+            return null;
+        if (marker.contains("|") || target.contains("|") || marker.contains("&") || target.contains("&"))
+            return null;
+        for (String b : BLOCK)
+            if (marker.contains(b) || target.contains(b)) return null;
+        String ml = marker.toLowerCase(), tl = target.toLowerCase();
+        boolean adMarker = ml.contains("广告") || ml.contains("廣告") || ml.contains("开屏")
+                || ml.contains("splash") || ml.contains("ad_") || ml.equals("ad");
+        if (WIDE_WORDS.contains(ml) && !adMarker) return null;
+        if (WIDE_WORDS.contains(tl) && !(tl.equals("关闭") || tl.equals("close") || tl.equals("取消")
+                || tl.equals("跳过") || tl.equals("跳過"))) return null;
+        // 条件文字同样是裸「跳过/skip」时没有触发语义，拒绝。
+        if (marker.equalsIgnoreCase("skip") || marker.equals("跳过") || marker.equals("跳過")) return null;
+        if (target.equalsIgnoreCase("skip") || target.equals("跳过")) {
+            if (!(marker.equals("开屏广告") || marker.contains("广告")
+                    || marker.toLowerCase().contains("splash") || marker.toLowerCase().contains("ad_")))
+                return null;
+        }
+        return new PairRule(fields[1], marker, target);
+    }
+    /** Compatibility wrapper for older callers/tests; only recognizes the original literal pair. */
+    static String parsePair(String line) {
+        PairRule r = parsePairRule(line);
+        return r != null && r.marker.equals("开屏广告") && r.target.equals("跳过") ? r.pkg : null;
     }
 
     static boolean pairDecision(int markers, int candidates, boolean safe, boolean local) {
@@ -172,21 +208,32 @@ public class SkipService extends AccessibilityService {
         return keywords || coordinates || skipPackage;
     }
 
-    private static final class PairScan {
-        int markers, candidates;
-        Hit candidate;
-        AccessibilityNodeInfo marker;
+    private Hit findPair(AccessibilityNodeInfo root, String pkg, List<PairRule> rules) {
+        for (PairRule rule : rules) {
+            PairScan scan = new PairScan(rule);
+            scanPair(root, pkg, scan);
+            boolean local = scan.markers == 1 && scan.candidates == 1 && scan.candidate != null
+                    && scan.marker != null && sharesLocalAncestor(scan.marker, scan.candidate.node);
+            if (scan.marker != null) scan.marker.recycle();
+            if (pairDecision(scan.markers, scan.candidates, scan.candidate != null, local)) return scan.candidate;
+            if (scan.candidate != null) scan.candidate.node.recycle();
+        }
+        return null;
     }
 
-    private Hit findPair(AccessibilityNodeInfo root, String pkg) {
-        PairScan scan = new PairScan();
-        scanPair(root, pkg, scan);
-        boolean local = scan.markers == 1 && scan.candidates == 1 && scan.candidate != null
-                && scan.marker != null && sharesLocalAncestor(scan.marker, scan.candidate.node);
-        if (scan.marker != null) scan.marker.recycle();
-        if (pairDecision(scan.markers, scan.candidates, scan.candidate != null, local)) return scan.candidate;
-        if (scan.candidate != null) scan.candidate.node.recycle();
-        return null;
+    private static final class PairScan {
+        final PairRule rule; int markers, candidates; Hit candidate; AccessibilityNodeInfo marker;
+        PairScan(PairRule rule) { this.rule = rule; }
+    }
+
+    private static boolean pairField(String text, String desc, String id, String target) {
+        String want = target.startsWith("@") ? target.substring(1) : target;
+        if (target.startsWith("@"))
+            return id != null && (id.equals(want) || id.endsWith("/" + want));
+        if ((text != null && text.trim().equalsIgnoreCase(want))
+                || (desc != null && desc.trim().equalsIgnoreCase(want))) return true;
+        // 李跳跳常把 id/action 写成资源 ID（如 iv_close / close_btn），也允许按后缀匹配。
+        return id != null && !want.contains(" ") && (id.equals(want) || id.endsWith("/" + want));
     }
 
     private void scanPair(AccessibilityNodeInfo node, String pkg, PairScan scan) {
@@ -195,8 +242,8 @@ public class SkipService extends AccessibilityService {
         boolean visible = node.isVisibleToUser() && !node.isEditable();
         String text = visible ? s(node.getText()) : "";
         String desc = visible ? s(node.getContentDescription()) : "";
-        if (visible && (text.equals("开屏广告") || desc.equals("开屏广告"))
-                && !hasUnsafeAncestor(node, pkg)) {
+        String id = visible ? s(node.getViewIdResourceName()) : "";
+        if (visible && pairField(text, desc, id, scan.rule.marker) && !hasUnsafeAncestor(node, pkg)) {
             boolean safe = true;
             for (String b : BLOCK) if (text.contains(b) || desc.contains(b)) safe = false;
             if (safe) {
@@ -206,7 +253,7 @@ public class SkipService extends AccessibilityService {
         }
         int count = node.getChildCount();
         if (visible && node.isClickable() && count == 0
-                && (text.equals("跳过") || desc.equals("跳过"))) {
+                && pairField(text, desc, id, scan.rule.target)) {
             // Count even unsafe or disabled matches: ambiguity must fail closed.
             scan.candidates++;
             boolean safe = node.isEnabled() && !hasUnsafeAncestor(node, pkg);
@@ -432,21 +479,26 @@ public class SkipService extends AccessibilityService {
         final Map<String, List<String>> keywords = new HashMap<>();
         final Map<String, String> coordinates = new HashMap<>();
         final Set<String> skips = new HashSet<>();
-        final Set<String> pairs = new HashSet<>();
+        final Map<String, List<PairRule>> pairs = new HashMap<>();
     }
 
     private RuleSnapshot parseRules(BufferedReader br) throws java.io.IOException {
         RuleSnapshot result = new RuleSnapshot();
         Map<String, List<String>> keywords = result.keywords;
         Map<String, String> coordinates = result.coordinates;
-        Set<String> skips = result.skips, pairs = result.pairs;
+        Set<String> skips = result.skips;
+        Map<String, List<PairRule>> pairs = result.pairs;
             String line;
             while ((line = br.readLine()) != null) {
                 line = line.trim();
                 if (line.isEmpty()) continue;
                 if (line.startsWith("#")) {
-                    String pairPkg = parsePair(line);
-                    if (pairPkg != null) pairs.add(pairPkg);
+                    PairRule pair = parsePairRule(line);
+                    if (pair != null) {
+                        List<PairRule> list = pairs.get(pair.pkg);
+                        if (list == null) { list = new ArrayList<>(); pairs.put(pair.pkg, list); }
+                        list.add(pair);
+                    }
                     continue;
                 }
                 int i = line.indexOf('|');
@@ -509,7 +561,7 @@ public class SkipService extends AccessibilityService {
             RulesReloader.Result result = rulesReloader.check(SystemClock.elapsedRealtime());
             RuleSnapshot snapshot = rulesReloader.snapshot();
             kwCache = snapshot.keywords; coordCache = snapshot.coordinates;
-            skipPackages = snapshot.skips; pairPackages = snapshot.pairs;
+            skipPackages = snapshot.skips; pairRules = snapshot.pairs;
             if (result == RulesReloader.Result.LOADED)
                 ProcessStatus.result(this, ProcessStatus.Load.SUCCESS);
             else if (result == RulesReloader.Result.UNCHANGED)

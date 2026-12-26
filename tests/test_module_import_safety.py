@@ -136,6 +136,16 @@ class ImportSafety(unittest.TestCase):
         self.assertIn('m1.example', self.output.read_text())
         self.assertIn('r1.example', self.output.read_text())
 
+    def test_uninstalled_xguard_residue_is_not_listed(self):
+        # XGuard 已卸载时，残留的 /data/adb/xguard/shield/hosts 不再列为来源，
+        # 避免「每次查找都有残留、删不掉」的误解。
+        runtime = self.root / 'shadow-adb/xguard/shield/hosts'
+        runtime.parent.mkdir(parents=True)
+        runtime.write_text(''.join(f'r{i}.example\n' for i in range(10)))
+        r = self.run_import('scan')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn('xguard:runtime', r.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -18,6 +18,7 @@ class MountHintTest(unittest.TestCase):
             live.touch(); hosts.touch()
             helper = helper.replace('/proc/self/mountinfo', str(probe))
             helper = helper.replace('"/system/etc/hosts"', f'"{live}"').replace(' /system/etc/hosts ', f' {live} ')
+            helper = helper.replace('"/system/etc"', f'"{live.parent}"')
             script = '''stat() {
               if [ "$3" = "$HOSTS" ]; then echo 4:20; else echo "$LIVE_ID"; fi
             }
@@ -34,6 +35,9 @@ class MountHintTest(unittest.TestCase):
                 (row(module + '//deleted'), '4:21:0', 'unknown'),
                 (root_row + 'bad row\n', '4:21:0', 'unknown'),
                 (root_row, '4:21:0', 'none'),
+                (root_row + f'2 1 0:2 / {live.parent} rw - overlay KSU rw\n', '4:21:0', 'none'),
+                (root_row + f'2 1 0:2 / {live.parent} rw - overlay foreign rw\n', '4:21:0', 'occupied'),
+                (root_row + f'2 1 0:2 / {live.parent} rw - tmpfs KSU rw\n', '4:21:0', 'occupied'),
             ]
             for table, stat_result, kind in tests:
                 with self.subTest(kind=kind, stat=stat_result, table=table):

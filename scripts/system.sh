@@ -491,7 +491,7 @@ analytics_on() {
 }
 
 case "$1" in
-  off|on|miui-off|miui-on|analytics-off|analytics-on|xsof-off|xsof-on|xsof-purge|reapply)
+  off|on|miui-off|miui-on|analytics-off|analytics-on|xsof-off|xsof-on|xsof-purge|reapply|forget-legacy)
     system_lock || exit 1 ;;
 esac
 
@@ -532,6 +532,12 @@ case "$1" in
     echo theme_ad_comp=$_tc
     echo analytics=$_ana
     _n=$(grep -c . "$ST" 2>/dev/null); echo applied=${_n:-0}
+    # 旧格式（无原值）记录只能备份后重新记录，不能还原；标记出来供界面提供入口。
+    if grep -q -E '^(miui:[A-Za-z0-9_]+|xsof:[A-Za-z0-9_./]+|analytics:off|pm:[^:]+)$' "$ST" 2>/dev/null; then
+      echo old_record_format=1
+    else
+      echo old_record_format=0
+    fi
     xsof_status
     ;;
   off)
@@ -569,6 +575,32 @@ case "$1" in
   xsof-status) xsof_status ;;
   xsof-one)  _xsof_one "$2" ;;
   analytics-on)  analytics_on ;;
+  forget-legacy)
+    # 旧版只记录“改过”，没有保存原值，无法还原也无法安全复用。
+    # 唯一安全的处理是：原样备份旧记录，然后只把这些未知行从活动账本移走，
+    # 新格式带原值的记录必须保留。绝不猜测旧原值，也不修改系统组件。
+    _bk_dir=$DATA/system_applied.legacy-backup
+    _bk=$_bk_dir/system_applied.$(date +%Y%m%d-%H%M%S).$$.txt
+    [ -f "$ST" ] && [ ! -L "$ST" ] || { echo 'fail=状态记录不存在或不可信'; exit 1; }
+    mkdir -p "$_bk_dir" && [ ! -L "$_bk_dir" ] || { echo 'fail=备份目录不可用'; exit 1; }
+    (umask 077; set -C; cp -p "$ST" "$_bk") || { echo 'fail=旧记录备份失败，未改动'; exit 1; }
+    cmp -s "$ST" "$_bk" || { echo 'fail=备份校验失败，未改动'; exit 1; }
+    # 新格式带原值的行形如 miui:KEY:ORIG、xsof:ORIG:COMP、analytics:enable:N、
+    # analytics:suspend、pm:COMP:ORIG，全部保留；旧格式（无原值）才移走。
+    awk '
+      function known_original(line) {
+        if (line ~ /^miui:[A-Za-z0-9_]+:(absent|ON|OFF|true|false)$/) return 1
+        if (line ~ /^xsof:(default|enabled):[A-Za-z0-9_.\/]+$/) return 1
+        if (line == "analytics:suspend") return 1
+        if (line ~ /^analytics:enable:[01]$/) return 1
+        if (line ~ /^pm:[A-Za-z0-9_.]+\/[A-Za-z0-9_.]+:(default|enabled|disabled)$/) return 1
+        return 0
+      }
+      { if (known_original($0)) print }' "$ST" > "$_lock/state" || {
+      echo 'fail=无法整理旧记录，未改动'; exit 1; }
+    mv -fT "$_lock/state" "$ST" || { echo 'fail=旧记录账本替换失败，备份保留'; exit 1; }
+    echo "legacy_backup=$_bk"
+    exit 0 ;;
   reapply)
     # 开机重跑：只重跑用户已经开过的项，没开过的不碰
     _any=0; _reapply_fail=0

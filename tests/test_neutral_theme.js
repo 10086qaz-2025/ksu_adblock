@@ -2,7 +2,6 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const html=fs.readFileSync(path.join(__dirname,'../webroot/index.html'),'utf8');
 assert(html.includes('--ac:#202124; --on-ac:#FFFFFF'));
 assert(html.includes('--ac:#E8EAED; --on-ac:#141518'));
-assert(html.includes('html[data-skin="aurora"]'));
 assert(html.includes(':focus-visible'));
 function rgb(s){return s.match(/../g).map(v=>parseInt(v,16)/255)}
 function lum(a){return a.map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((v,x,i)=>v+x*[.2126,.7152,.0722][i],0)}

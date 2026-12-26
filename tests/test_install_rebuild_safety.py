@@ -180,3 +180,35 @@ class InstallRebuildSafety(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class InstallDirectoryCompatibility(unittest.TestCase):
+    def test_writable_group_data_dir_is_installed_not_aborted(self):
+        # 旧版本从不因 data 目录 0775/0777 而失败；142 后新增硬校验曾导致 KSU 报安装失败。
+        import shutil
+        root = Path(__file__).resolve().parents[1]
+        for mode in (0o775, 0o777):
+            with self.subTest(mode=oct(mode)), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                module = base / 'module'
+                data = base / 'data'
+                (module / 'scripts').mkdir(parents=True)
+                (module / 'rules').mkdir()
+                (module / 'system/etc').mkdir(parents=True)
+                shutil.copy(root / 'customize.sh', module / 'customize.sh')
+                shutil.copy(root / 'rules/sources.default', module / 'rules/sources.default')
+                (module / 'module.prop').write_text('id=test\n')
+                (module / 'system/etc/hosts').write_text('127.0.0.1 localhost\n')
+                (module / 'scripts/adblock.sh').write_text('#!/bin/sh\nexit 0\n')
+                (module / 'scripts/pathlock.sh').write_text('#!/bin/sh\nexit 0\n')
+                (module / 'scripts/firewall_managed.sh').write_text('#!/bin/sh\nexit 0\n')
+                data.mkdir()
+                data.chmod(mode)
+                env = dict(os.environ, ADB_DATA=str(data), MODPATH=str(module),
+                           KSU='', APATCH='', MAGISK_VER='')
+                result = subprocess.run(['sh', '-c', 'ui_print() { :; }; set_perm() { :; }; '
+                                         'set_perm_recursive() { :; }; . "$MODPATH/customize.sh"'],
+                                        env=env, text=True, capture_output=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                # 安装成功并尽量收紧其他用户写权限（原文件内容不动）。
+                self.assertEqual(data.stat().st_mode & 0o022, 0)

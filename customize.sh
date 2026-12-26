@@ -2,13 +2,30 @@ SKIPUNZIP=0
 # 安装日志：模块在 KSU 里"消失"多半是安装脚本某一步失败/超时，
 # 把关键步骤记下来，下次能直接定位而不是靠猜。
 DATA_DIR=${ADB_DATA:-/data/adb/ksu_adblock}
+_pl_install_kind=existing
+if [ ! -L "$DATA_DIR" ] && [ ! -e "$DATA_DIR" ]; then _pl_install_kind=fresh; fi
 if [ -L "$DATA_DIR" ] || { [ -e "$DATA_DIR" ] && [ ! -d "$DATA_DIR" ]; }; then
   ui_print '! 数据目录不可信，已停止安装，未修改该目录'
   exit 1
 fi
 mkdir -p "$DATA_DIR" 2>/dev/null || { ui_print '! 无法访问数据目录'; exit 1; }
 _dmeta=$(stat -c '%u:%a' "$DATA_DIR" 2>/dev/null) || _dmeta=
-case "$_dmeta" in 0:[0-7][0145][0145]) : ;; *) ui_print '! 数据目录所有者或权限不可信，已停止安装'; exit 1 ;; esac
+case "$_dmeta" in
+  0:[0-7][0145][0145]) : ;;
+  *)
+    # 不少管理器/旧版本会用 umask 002 或 000 创建数据目录（0775/0777）。
+    # 旧版（142 前）没有这项校验也一直能安装；这里先收回其他用户写权限，
+    # 无法修正时只警告并继续，不能再让整个安装以 exit 1 失败。
+    _duid=${_dmeta%%:*}; _dmode=${_dmeta#*:}
+    if [ "$_duid" = 0 ] && [ -n "$_dmode" ]; then
+      chmod go-w "$DATA_DIR" 2>/dev/null
+      _dmeta=$(stat -c '%u:%a' "$DATA_DIR" 2>/dev/null) || _dmeta=
+    fi
+    case "$_dmeta" in
+      0:[0-7][0145][0145]) : ;;
+      *) ilog "数据目录权限 ${_dmeta:-未知} 未修正到私有值，继续安装（不改动现有内容）" ;;
+    esac ;;
+esac
 # 原有 install.log 可能是用户文件或链接，保留不动。只追加可识别的私有新日志。
 _ILOG=$DATA_DIR/install.log.v2; _ILOG_OK=0
 if [ ! -e "$_ILOG" ] && [ ! -L "$_ILOG" ]; then
@@ -21,10 +38,10 @@ if [ ! -L "$_ILOG" ] && [ -f "$_ILOG" ] && [ -r "$_ILOG" ] &&
   case "$_ilog_size" in ''|*[!0-9]*|???????*) : ;; *) [ "$_ilog_size" -le 1048576 ] && _ILOG_OK=1 ;; esac
 fi
 ilog() { [ "$_ILOG_OK" = 1 ] && echo "[$(date '+%F %T')] $*" >> "$_ILOG" 2>/dev/null || :; }
-ilog "=== 开始安装 v3.9.159 测试版 ==="
+ilog "=== 开始安装 v3.9.171 测试版 ==="
 ilog "MODPATH=$MODPATH KSU=$KSU APATCH=$APATCH MAGISK=$MAGISK_VER"
 ui_print "========================================"
-ui_print " 净网 · 去广告  v3.9.159 测试版"
+ui_print " 净网 · 去广告  v3.9.171 测试版"
 ui_print " 一站式：域名拦截 + 开屏跳过 + 缓存锁定"
 ui_print "        + 系统监控屏蔽 + 组件上传拦截"
 ui_print ""
@@ -38,6 +55,15 @@ if [ "$APATCH" = true ]; then ui_print "- 管理器：APatch / FolkPatch"
 elif [ "$KSU" = true ]; then ui_print "- 管理器：KernelSU"
 elif [ -n "$MAGISK_VER" ]; then ui_print "- 管理器：Magisk $MAGISK_VER"
 else ui_print "- 管理器：未识别（按通用模块方式安装）"; fi
+# Snapshot the distinct active rules before the manager promotes the staged
+# module. If the manager installs in-place or the old rules cannot be read,
+# do not pass the incoming defaults off as the user's previous configuration.
+if ADB_DATA="$DATA_DIR" sh "$MODPATH/scripts/pathlock.sh" exclude-install /data/adb/modules/ksu_adblock "$_pl_install_kind"; then
+  ilog '路径锁定排除名单已确认'
+else
+  ui_print '! 未能确认旧路径锁定排除名单；保留现有锁定和记录，暂不新增锁定。请在 WebUI 核查排除名单。'
+  ilog '路径锁定排除名单未确认；不自动采用包内默认值'
+fi
 queue_rebuild_pending() {
   _qp=$DATA_DIR/rebuild.pending; _qv=$1
   case "$_qv" in missing) : ;; ''|*[!0-9]*|???????????*) return 1 ;; esac

@@ -15,10 +15,110 @@ DONE=$DATA/pathlock_done.txt
 EN=$DATA/pathlock.enable
 PENDING=$DATA/pathlock.pending
 LOCK=$DATA/pathlock.lock
+DEFAULT_EXCLUDE=$MODDIR/rules/pathlock.exclude.txt
+EXCLUDE=$DATA/pathlock.exclude.txt
+EXCLUDE_HEADER='# netclean-pathlock-exclude-v1'
+
+# Check components from the root before opening a file under any of them.
+plain_dir() (
+  case "$1" in /*) ;; *) return 1 ;; esac
+  set -f; IFS=/; set -- ${1#/}; unset IFS
+  _dir=
+  for _part do
+    case "$_part" in .|..) return 1 ;; esac
+    _dir=$_dir/$_part
+    [ ! -L "$_dir" ] && [ -d "$_dir" ] || return 1
+  done
+)
+
+trusted_dir() {
+  plain_dir "$1" || return 1
+  case "$(stat -c '%u:%a' "$1" 2>/dev/null)" in 0:[0-7][0145][0145]) return 0 ;; esac
+  return 1
+}
+
+exclude_text() {
+  [ ! -L "$1" ] && [ -f "$1" ] && [ -r "$1" ] || return 1
+  case "$(stat -c '%u:%a:%h' "$1" 2>/dev/null)" in 0:[0-7][0145][0145]:1) ;; *) return 1 ;; esac
+  _xs=$(stat -c %s "$1" 2>/dev/null) || return 1
+  case "$_xs" in ''|*[!0-9]*|??????*) return 1 ;; esac
+  [ "$_xs" -le 32768 ] || return 1
+  LC_ALL=C tr -d '\000' < "$1" | cmp -s "$1" -
+}
+
+# 4 = genuinely absent; 1 = unknown or unsafe. Neither can be used to lock.
+exclude_ready() {
+  if [ ! -e "$DATA" ] && [ ! -L "$DATA" ]; then
+    plain_dir "${DATA%/*}" && [ -x "${DATA%/*}" ] || return 1
+    return 4
+  fi
+  trusted_dir "$DATA" && [ -x "$DATA" ] || return 1
+  [ -L "$EXCLUDE" ] || [ -e "$EXCLUDE" ] || return 4
+  exclude_text "$EXCLUDE" &&
+    [ "$(stat -c '%a' "$EXCLUDE" 2>/dev/null)" = 600 ] &&
+    [ "$(head -n 1 "$EXCLUDE" 2>/dev/null)" = "$EXCLUDE_HEADER" ]
+}
+
+# Called only under the pathlock mutex. Setup/migration never replaces an
+# existing pathname; an edit can replace only a verified managed file.
+exclude_publish() {
+  exclude_text "$1" || return 1
+  (umask 077; set -C; { printf '%s\n' "$EXCLUDE_HEADER" && cat "$1"; } > "$LOCK/exclude.new") &&
+    exclude_text "$LOCK/exclude.new" || return 1
+  exclude_ready; _xr=$?
+  case "$2:$_xr" in
+    create:4) ln -T "$LOCK/exclude.new" "$EXCLUDE" && rm "$LOCK/exclude.new" ;;
+    edit:0) mv -fT "$LOCK/exclude.new" "$EXCLUDE" ;;
+    *) return 1 ;;
+  esac
+}
+
+exclude_install() {
+  exclude_ready; _xr=$?
+  case "$_xr" in 0) return 0 ;; 4) ;; *) return 1 ;; esac
+  _old=${1:-}
+  # The incoming installation may already contain newly extracted files. A
+  # distinguishable active module, not the incoming directory, is the source.
+  case "$_old" in /*/ksu_adblock) ;; *) return 1 ;; esac
+  [ "$_old" != "$MODDIR" ] && trusted_dir "${_old%/*}" && [ -x "${_old%/*}" ] || return 1
+  if [ -e "$_old" ] || [ -L "$_old" ]; then
+    trusted_dir "$_old" && trusted_dir "$_old/rules" && trusted_dir "$_old/scripts" || return 1
+    _old_id=$(stat -c '%d:%i' "$_old" 2>/dev/null) &&
+      _new_id=$(stat -c '%d:%i' "$MODDIR" 2>/dev/null) && [ "$_old_id" != "$_new_id" ] || return 1
+    # Only migrate versions that actually used the module copy as their live
+    # list. After this feature ships, that copy is just an installation seed.
+    exclude_text "$_old/scripts/pathlock.sh" &&
+      grep -qxF 'EXCLUDE=$MODDIR/rules/pathlock.exclude.txt' "$_old/scripts/pathlock.sh" || return 1
+    exclude_publish "$_old/rules/pathlock.exclude.txt" create
+  else
+    [ "$2" = fresh ] && trusted_dir "$MODDIR/rules" || return 1
+    for _legacy in "$USERLIST" "$DONE" "$EN" "$PENDING"; do
+      [ ! -e "$_legacy" ] && [ ! -L "$_legacy" ] || return 1
+    done
+    exclude_publish "$DEFAULT_EXCLUDE" create
+  fi
+}
+
+exclude_save() {
+  [ "${#1}" -le 43692 ] || return 1
+  case "$1" in *[!A-Za-z0-9+/=]*) return 1 ;; esac
+  (umask 077; set -C; printf '%s' "$1" | base64 -d > "$LOCK/exclude.input") || return 1
+  _roundtrip=$(base64 < "$LOCK/exclude.input") || return 1
+  [ "$(printf '%s' "$_roundtrip" | tr -d '\n')" = "$1" ] || return 1
+  exclude_publish "$LOCK/exclude.input" "$2" && echo saved
+}
 
 case "$1" in
-  enable|disable|apply|applyall|bootapply|lockapps|unlock|clear|add)
-    [ ! -L "$DATA" ] && mkdir -p "$DATA" || exit 1
+  enable|disable|apply|applyall|bootapply|lockapps|unlock|clear|add|exclude-install|exclude-save|exclude-setup)
+    if [ ! -e "$DATA" ] && [ ! -L "$DATA" ]; then
+      plain_dir "${DATA%/*}" && (umask 077; mkdir "$DATA") || exit 1
+    fi
+    trusted_dir "$DATA" || exit 1
+    ;;
+esac
+case "$1" in
+  enable|disable|apply|applyall|bootapply|lockapps|unlock|clear|add|status)
+    if [ -e "$DATA" ] || [ -L "$DATA" ]; then trusted_dir "$DATA" || exit 1; fi
     for _pl_file in "$USERLIST" "$DONE" "$EN" "$PENDING"; do
       if [ -L "$_pl_file" ] || { [ -e "$_pl_file" ] && [ ! -f "$_pl_file" ]; }; then
         echo 'pathlock: 状态文件不可信，未执行' >&2; exit 1
@@ -89,16 +189,11 @@ all_paths() {
   cat "$LIST" "$USERLIST" 2>/dev/null | sed 's/#.*//' \
     | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -vE '^$' | sort -u
 }
-# 排除名单：用户可编辑 rules/pathlock.exclude.txt，每行一个包名或路径片段，
-# 命中的路径「不再锁」（例如夸克网盘，锁它的 files/download 会导致下载失效）。
-EXCLUDE=$MODDIR/rules/pathlock.exclude.txt
+# 数据目录中的排除名单是唯一生效名单；失败不能回退成更宽的锁定范围。
 filter_excluded() {
-  if [ -s "$EXCLUDE" ]; then
-    $AWK 'NR==FNR{ gsub(/\r/,""); if($0!="" && $0 !~ /^#/) ex[++n]=$0; next }
-                      { for(i=1;i<=n;i++) if(index($0,ex[i])>0) next; print }' "$EXCLUDE" -
-  else
-    cat
-  fi
+  exclude_ready || return 1
+  $AWK 'FILENAME != "-" { if(FNR>1){gsub(/\r/,""); if($0!="" && $0 !~ /^#/) ex[++n]=$0} next }
+        { for(i=1;i<=n;i++) if(index($0,ex[i])>0) next; print }' "$EXCLUDE" -
 }
 paths() { all_paths | filter_excluded; }
 
@@ -230,6 +325,9 @@ lockapps() {
 }
 
 _pl_unreadable=0
+require_exclusions() {
+  exclude_ready || { echo '排除名单未确认，已阻止新增锁定' >&2; return 1; }
+}
 lock_result() {
   _pl_count=$(grep -c . "$DONE" 2>/dev/null); _pl_rc=$?
   [ "$_pl_rc" -le 1 ] || return 1
@@ -260,10 +358,18 @@ unlock() {
 
 # 所有修改状态的命令共享互斥；中断留下的锁目录须人工核实后移除。
 case "$1" in
-  enable|disable|apply|applyall|bootapply|lockapps|unlock|clear|add)
-    mkdir "$LOCK" 2>/dev/null || { echo "pathlock 正在运行或锁目录遗留: $LOCK" >&2; exit 1; }
-    trap 'rm -f "$LOCK/paths" "$LOCK/hits" "$LOCK/hits.raw" "$LOCK/done-copy" "$LOCK/done-new"; rmdir "$LOCK" 2>/dev/null' EXIT
+  enable|disable|apply|applyall|bootapply|lockapps|unlock|clear|add|exclude-install|exclude-save|exclude-setup)
+    (umask 077; mkdir "$LOCK") 2>/dev/null || { echo "pathlock 正在运行或锁目录遗留: $LOCK" >&2; exit 1; }
+    trap 'rm -f "$LOCK/paths" "$LOCK/hits" "$LOCK/hits.raw" "$LOCK/done-copy" "$LOCK/done-new" "$LOCK/exclude.input" "$LOCK/exclude.new"; rmdir "$LOCK" 2>/dev/null' EXIT
     trap 'exit 1' HUP INT TERM
+    ;;
+esac
+case "$1" in
+  bootapply) [ -f "$EN" ] || exit 0; require_exclusions || exit 1 ;;
+  enable|apply|applyall|lockapps) require_exclusions || exit 1 ;;
+esac
+case "$1" in
+  enable|disable|apply|applyall|bootapply|lockapps|unlock|clear|add)
     for _pl_file in "$USERLIST" "$DONE"; do
       if [ ! -e "$_pl_file" ]; then (umask 077; set -C; : > "$_pl_file") || exit 1; fi
     done
@@ -276,10 +382,21 @@ case "$1" in
 esac
 
 case "$1" in
+  exclude-install) exclude_install "${2:-}" "${3:-}" ;;
+  exclude-show) exclude_ready || exit "$?"; sed '1d' "$EXCLUDE" ;;
+  exclude-defaults)
+    trusted_dir "$MODDIR/rules" && exclude_text "$DEFAULT_EXCLUDE" && cat "$DEFAULT_EXCLUDE" ;;
+  exclude-save|exclude-setup)
+    [ "$#" = 2 ] || exit 1
+    if [ "$1" = exclude-save ]; then exclude_save "$2" edit; else exclude_save "$2" create; fi ;;
   enable)
     if [ ! -e "$EN" ]; then (umask 077; set -C; : > "$EN") || exit 1; fi
     apply && lockapps && lock_result ;;
-  disable) unlock && { [ ! -e "$PENDING" ] || { echo "pending 需人工核查"; exit 1; }; rm -f "$EN"; } ;;
+  disable)
+    # Cancel future boot reapplication even when some recorded files cannot be unlocked.
+    rm -f "$EN" || exit 1
+    echo desired_off=1
+    unlock && { [ ! -e "$PENDING" ] || { echo "pending 需人工核查"; exit 1; }; } ;;
   lockapps)   # lockapps [包名...]：按通配模式锁这些 App 的广告目录；不给参数则读默认清单
     shift; lockapps "$@" && lock_result ;;
   patterns)
@@ -288,7 +405,6 @@ case "$1" in
   applyall)  # 固定路径 + 逐 App 通配模式一起锁（开机脚本用）
     apply && lockapps && lock_result ;;
   bootapply) # 与 disable/unlock 互斥后重新检查开关，避免延时任务重锁
-    [ -f "$EN" ] || exit 0
     apply && lockapps && lock_result ;;
   unlock)  unlock "${2:-}" ;;
   clear)
@@ -296,7 +412,12 @@ case "$1" in
   status)
     if [ -e "$PENDING" ]; then echo pending=1; else echo pending=0; fi
     if [ -f "$EN" ]; then echo enabled=1; else echo enabled=0; fi
-    echo total=$(paths | grep -c .)
+    exclude_ready; _xr=$?
+    case "$_xr" in
+      0) echo exclusions=ready; paths | awk 'NF{n++} END{print "total=" n+0}' ;;
+      4) echo exclusions=missing ;;
+      *) echo exclusions=invalid ;;
+    esac
     _n=$(grep -c . "$DONE" 2>/dev/null); echo locked=${_n:-0}
     # 以前这里对 3558 条路径逐条做 [ -e ]，手机上要 3~6 秒；而管理器执行界面的命令是
     # 一条跑完才跑下一条 —— 应用页打开时这一条就把后面所有状态查询全堵住，看起来就是「卡死」。
@@ -308,8 +429,11 @@ case "$1" in
     echo existing=${_ex:-0}
     ;;
   list)
+    exclude_ready || exit 1
     lim=${2:-30}
+    case "$lim" in ''|*[!0-9]*) exit 1 ;; esac
     paths | head -n "$lim" | while IFS= read -r p; do
+      [ -n "$p" ] || continue
       if [ ! -e "$p" ]; then st=不存在
       elif immutable "$p"; then st=已锁定
       elif [ "$(stat -c %a "$p" 2>/dev/null)" = 000 ]; then st=已锁定·弱
@@ -320,5 +444,5 @@ case "$1" in
     case "${2:-}" in /*) ;; *) echo bad; exit 0 ;; esac
     grep -qxF "$2" "$USERLIST" || echo "$2" >> "$USERLIST"
     echo ok ;;
-  *) echo "usage: pathlock.sh enable|disable|apply|applyall|lockapps <包名...>|patterns|unlock [路径]|clear|status|list [N]|add <路径>" ;;
+  *) echo "usage: pathlock.sh enable|disable|apply|applyall|lockapps <包名...>|patterns|unlock [路径]|clear|status|list [N]|add <路径>|exclude-show|exclude-save <base64>|exclude-setup <base64>" ;;
 esac

@@ -10,7 +10,8 @@ SCRIPT = pathlib.Path(__file__).resolve().parents[1] / 'scripts/adblock.sh'
 
 class SwitchFailureTests(unittest.TestCase):
     def run_switch(self, action, *, disabled=False, build=0, mount=0,
-                    apk=0, mounted=False, unmount=0, suspended=False, clean=0):
+                    apk=0, mounted=False, unmount=0, suspended=False, clean=0,
+                    content_owned=0):
         source = SCRIPT.read_text()
         branches = source[source.index('  enable)\n'):source.index('  auto)')]
         with tempfile.TemporaryDirectory() as temp:
@@ -26,6 +27,9 @@ class SwitchFailureTests(unittest.TestCase):
             shell = '''
 build() { return "$BUILD_RESULT"; }
 mount_clear() { [ ! -s "$MOUNTS" ]; }
+mount_clear_or_own() { [ ! -s "$MOUNTS" ]; }
+own_hosts_mount_source() { return 1; }
+hosts_content_owned() { [ "$CONTENT_OWNED" = 1 ]; }
 mount_now() { echo mount >> "$DATA/calls"; return "$MOUNT_RESULT"; }
 write_clean_hosts() { : > "$DATA/hosts.clean"; }
 write_hosts() { [ "$CLEAN_RESULT" = 0 ] && [ -f "$1" ]; }
@@ -41,7 +45,8 @@ case "$1" in
             env = dict(os.environ, DATA=temp, MODDIR=temp, _SKIP_LEGACY='1',
                        ADB_EXT=str(root / 'ext'), MOUNTS=str(mounts),
                        BUILD_RESULT=str(build), MOUNT_RESULT=str(mount),
-                        APK_RESULT=str(apk), UMOUNT_RESULT=str(unmount), CLEAN_RESULT=str(clean))
+                        APK_RESULT=str(apk), UMOUNT_RESULT=str(unmount), CLEAN_RESULT=str(clean),
+                        CONTENT_OWNED=str(content_owned))
             result = subprocess.run(['sh', '-c', shell, 'test', action],
                                     env=env, text=True, capture_output=True)
             return result, (root / 'disabled').exists(), (root / 'calls').read_text() if (root / 'calls').exists() else ''
@@ -65,6 +70,7 @@ case "$1" in
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(disabled)
         self.assertIn('apply-deferred', result.stdout)
+        self.assertIn('suspended=1', result.stdout)
         self.assertNotIn('mount', calls)
         self.assertNotIn('unsetoff', calls)
 
@@ -77,11 +83,18 @@ case "$1" in
                 self.assertIn('setoff', calls)
                 self.assertNotIn('ok', result.stdout)
 
-    def test_disable_unknown_mount_does_not_change_state(self):
+    def test_disable_content_owned_mount_writes_disabled_marker(self):
+        # 用户反馈「点了关闭，过一会又自己打开」：根因是归属未知时先卸载失败就
+        # exit 1，disabled 标记根本没写，守护进程误判异常自动重挂。
+        # 现在内容一致的挂载视为本模块规则，仍写禁用标记（表达用户意图）。
+        result, disabled, calls = self.run_switch('disable', mounted=True, content_owned=1)
+        self.assertTrue(disabled)
+
+    def test_disable_foreign_mount_does_not_write_marker(self):
+        # 真正的外挂（内容不是本模块规则）保持原样，不写 disabled 标记。
         result, disabled, calls = self.run_switch('disable', mounted=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(disabled)
-        self.assertEqual(calls, '')
 
     def test_success(self):
         for action in ('enable', 'disable'):

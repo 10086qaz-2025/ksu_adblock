@@ -13,7 +13,16 @@ private_dir() {
 data_ok() {
   [ -d "$DATA" ] && [ ! -L "$DATA" ] || return 1
   meta=$(stat -c '%u:%a' "$DATA" 2>/dev/null) || return 1
-  case "$meta" in 0:[0-7][0145][0145]) return 0 ;; *) return 1 ;; esac
+  case "$meta" in
+    0:[0-7][0145][0145]) return 0 ;;
+    *)
+      case "$meta" in 0:*) chmod go-w "$DATA" 2>/dev/null || : ;; esac
+      meta=$(stat -c '%u:%a' "$DATA" 2>/dev/null) || return 1
+      case "$meta" in
+        0:[0-7][0145][0145]) return 0 ;;
+        *) return 1 ;;
+      esac ;;
+  esac
 }
 root_ok() {
   private_dir "$ROOT" && [ -f "$ROOT/format" ] && [ ! -L "$ROOT/format" ] &&

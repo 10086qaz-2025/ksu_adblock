@@ -4,7 +4,7 @@ const a=html.indexOf("$('#bChk').onclick="),b=html.indexOf('\n\nlet APPS=',a);as
 const nodes={},messages=[],calls=[];
 let result={code:0,out:'domain_check=v1\nblacklist=yes\ngenerated=blocked\nlive=absent\nend=1\n'};
 function $(s){return nodes[s]||(nodes[s]={value:'',textContent:'',innerHTML:''})}
-const c=vm.createContext({$,SH:'adblock',busy:async(_b,f)=>f(),execR:async cmd=>{calls.push(cmd);return result},
+const c=vm.createContext({$,window:{},SH:'adblock',busy:async(_b,f)=>f(),execR:async cmd=>{calls.push(cmd);return result},
  toast:(s,t)=>messages.push([s,t]),esc:s=>s});
 vm.runInContext(html.slice(a,b),c);
 (async()=>{

@@ -89,9 +89,17 @@ need_scan() {
 
 # pid 文件里的进程活着、而且确实是 learn.sh，才算「已经在跑」（重启后旧 pid 可能是别的进程）
 learn_running() {
-  [ -f $DATA/learn.pid ] || return 1
-  read -r p < $DATA/learn.pid 2>/dev/null; [ -n "$p" ] || return 1
-  kill -0 "$p" 2>/dev/null && grep -qa /learn.sh "/proc/$p/cmdline" 2>/dev/null
+  if [ -f "$DATA/learn.pid" ]; then
+    read -r p < "$DATA/learn.pid" 2>/dev/null; [ -n "$p" ] || p=
+    kill -0 "$p" 2>/dev/null && grep -qa /learn.sh "/proc/$p/cmdline" 2>/dev/null && return 0
+  fi
+  # pid 文件被软重启/升级清掉时，旧守护可能仍在运行（并占着 daemon 锁）：
+  # 命令行唯一匹配才恢复记录；没有辅助函数或无法确认就保持未知。
+  [ -f "$MODDIR/scripts/daemon_lock.sh" ] || return 1
+  . "$MODDIR/scripts/daemon_lock.sh" 2>/dev/null || return 1
+  p=$(daemon_pid_find "$MODDIR/scripts/learn.sh" daemon) || return 1
+  daemon_pid_write "$DATA/learn.pid" "$p" || return 1
+  return 0
 }
 # 发信号前先核对命令行：pid 文件可能是上一轮开机留下的，那个 pid 现在是别的进程，不能杀
 stop_daemon() {

@@ -150,6 +150,6 @@ function create(indexedDB) {
   assert.equal(stalled.nodes.opRecordStatus.textContent,'日志不可用');
   assert.match(html,/未知提示绝不进入存储/);
   for (const feature of ['update','verify','repair']) assert(html.includes(`opRecord.finish(recordToken,'${feature}','intent')`));
-  assert.match(html,/if\(!await ask\('清空本机操作记录？'\)\)return/);
+  assert.match(html,/if\(!await ask\('清空净网保存在本机的操作记录？/);
   console.log('operation record tests passed (simulated IndexedDB)');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -5,6 +5,7 @@ let response={code:1,out:''},saved=0;const nodes={};
 const c=vm.createContext({SH:'adblock',HOMEK:{rules:'old'},F:{auto:true,warn:'warning'},
   execR:async()=>response,kv:s=>Object.fromEntries(s.split('\n').filter(x=>x.includes('=')).map(x=>x.split('='))),
   localStorage:{setItem(){saved++}},$:s=>nodes[s]||(nodes[s]={style:{},dataset:{}}),countUp(){},
+  syncSuspendUi:()=>{},
   homeStatusDisplay:()=>({active:false,stale:false,paused:false,disabledMounted:false,label:'状态待确认'})});
 vm.runInContext(html.slice(a,b)+'\n}',c);
 (async()=>{

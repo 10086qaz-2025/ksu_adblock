@@ -18,7 +18,9 @@ stats_lock() {
   _stats_lock=$S/.write-lock.$_stats_boot
   _attempts=0
   while ! (umask 077; mkdir "$_stats_lock") 2>/dev/null; do
-    [ -d "$_stats_lock" ] && [ ! -L "$_stats_lock" ] || return 1
+    # The previous writer may release between mkdir failing and this check.
+    [ ! -L "$_stats_lock" ] || return 1
+    if [ ! -d "$_stats_lock" ] && [ -e "$_stats_lock" ]; then return 1; fi
     _attempts=$((_attempts+1)); [ "$_attempts" -lt 16 ] || return 1
     sleep 0.1 || return 1
   done
@@ -124,9 +126,17 @@ harvest() (
 # pid 文件里的进程活着、而且确实是 stats.sh，才算「已经在跑」：
 # 重启后旧 pid 很容易被别的进程占着，只看「活着」会让统计守护不再启动
 running() {
-  [ -f "$DATA/stats.pid" ] || return 1
-  read -r p < "$DATA/stats.pid" 2>/dev/null; [ -n "$p" ] || return 1
-  kill -0 "$p" 2>/dev/null && grep -qa /stats.sh "/proc/$p/cmdline" 2>/dev/null
+  if [ -f "$DATA/stats.pid" ]; then
+    read -r p < "$DATA/stats.pid" 2>/dev/null; [ -n "$p" ] || p=
+    kill -0 "$p" 2>/dev/null && grep -qa /stats.sh "/proc/$p/cmdline" 2>/dev/null && return 0
+  fi
+  # pid 文件被软重启/升级清掉时，旧守护可能仍在运行（并占着 daemon 锁）：
+  # 命令行唯一匹配才恢复记录；没有辅助函数或无法确认就保持未知。
+  [ -f "$MODDIR/scripts/daemon_lock.sh" ] || return 1
+  . "$MODDIR/scripts/daemon_lock.sh" 2>/dev/null || return 1
+  p=$(daemon_pid_find "$MODDIR/scripts/stats.sh" daemon) || return 1
+  daemon_pid_write "$DATA/stats.pid" "$p" || return 1
+  return 0
 }
 
 case "$1" in
