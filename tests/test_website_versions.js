@@ -24,7 +24,7 @@ const cta=html.match(/<div class="cta2 rise d3">([\s\S]*?)<\/div>/)[1];
 const buttons=[...cta.matchAll(/<a class="btn ([^"]+)" href="([^"]+)">([^<]+)<\/a>/g)];
 assert.deepEqual(buttons.map(x=>[x[1],x[2],x[3]]),[
   ['primary','https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.171-test.zip','下载安装包'],
-  ['ghost','https://github.com/10086qaz-2025/ksu_adblock/raw/refs/heads/main/docs/ksu_adblock-v3.9.171-test.zip','GitHub 备用线路'],
+  ['ghost','https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.171-test/ksu_adblock-v3.9.171-test.zip','GitHub 备用线路'],
   ['ghost','#changes','版本更新']
 ]);
 assert.match(html,/<a class="ghbtn" href="https:\/\/github\.com\/10086qaz-2025\/ksu_adblock"[^>]*aria-label="GitHub 仓库"/);
