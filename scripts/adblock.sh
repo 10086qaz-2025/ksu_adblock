@@ -10,7 +10,7 @@ BL=$DATA/blacklist.txt
 # 规则生成逻辑的版本号：改了 build 的过滤规则就跟着版本号一起加。
 # 升级安装时 customize.sh 发现和手机上记录的不一致，会离线重新生成一次 ——
 # 旧版生成的规则副本不会自己变（例如强制拦截被旧白名单逻辑放行），不重建要等下次更新才换
-BUILDREV=135
+BUILDREV=136
 
 BB=
 for p in /data/adb/ksu/bin/busybox /data/adb/ap/bin/busybox /data/adb/magisk/busybox /data/adb/*/bin/busybox; do
@@ -907,7 +907,7 @@ build_work_cleanup() {
     case "$_bw_id" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
     rm -f "$t.s.$_bw_id" "$t.s.$_bw_id.n" "$t.n.$_bw_id" || return 1
   done < "$_build_work/ids"
-  for _bw_suffix in all dom dom.2 dom.3 wl wl.raw wl.all wl.def wl.def2 wl.auto wl.manual wl.disabled wl.default wl.user fin fin3 fb2 fb3 hosts hosts.clean2 srcs srcs.prev pick mustkeep black; do
+  for _bw_suffix in all dom dom.2 dom.3 wl wl.raw wl.all wl.def wl.def2 wl.def.m wl.vdef wl.auto wl.manual wl.disabled wl.default wl.user fin fin3 fb2 fb3 hosts hosts.clean2 srcs srcs.prev pick mustkeep black; do
     rm -f "$t.$_bw_suffix" || return 1
   done
   rm -f "$_mid" "$_mid.raw" "$_build_work/ids" || return 1
@@ -1155,11 +1155,23 @@ build() {
     # 两层只管普通规则；强制拦截名单见下面第 3 步
     wlnorm "$WL" > "$t.wl.raw" && sort -u "$t.wl.raw" > "$t.wl.all" || { echo '白名单读取或规范化失败，未发布规则' >&2; build_unlock; return 1; }
     # 自动推导层 = 当前白名单 - 默认白名单
+    # 默认层 = rules/whitelist.default + rules/vendor_allow.default（厂商系统服务放行，
+    # 只写精确域名；独立文件不改用户 whitelist.txt，老用户升级也能生效）。
+    _vdef="$MODDIR/rules/vendor_allow.default"
     if [ -f "$MODDIR/rules/whitelist.default" ]; then
-      wlnorm "$MODDIR/rules/whitelist.default" > "$t.wl.raw" && sort -u "$t.wl.raw" > "$t.wl.def" &&
-        $AWK 'NR==FNR{d[$1]=1;next} !($1 in d)' "$t.wl.def" "$t.wl.all" > "$t.wl.auto" || { echo '默认白名单处理失败，未发布规则' >&2; build_unlock; return 1; }
+      wlnorm "$MODDIR/rules/whitelist.default" > "$t.wl.raw" && sort -u "$t.wl.raw" > "$t.wl.def" || { echo '默认白名单处理失败，未发布规则' >&2; build_unlock; return 1; }
     else
-      cp "$t.wl.all" "$t.wl.auto" && : > "$t.wl.def" || { build_unlock; return 1; }
+      : > "$t.wl.def" || { build_unlock; return 1; }
+    fi
+    if [ -f "$_vdef" ] && [ ! -L "$_vdef" ] && [ -r "$_vdef" ]; then
+      wlnorm "$_vdef" > "$t.wl.raw" && sort -u "$t.wl.raw" > "$t.wl.vdef" || { echo '厂商放行清单读取失败，未发布规则' >&2; build_unlock; return 1; }
+      cat "$t.wl.def" "$t.wl.vdef" | sort -u > "$t.wl.def.m" && mv -f "$t.wl.def.m" "$t.wl.def" || { build_unlock; return 1; }
+      rm -f "$t.wl.vdef"
+    fi
+    if [ -s "$t.wl.def" ]; then
+      $AWK 'NR==FNR{d[$1]=1;next} !($1 in d)' "$t.wl.def" "$t.wl.all" > "$t.wl.auto" || { echo '默认白名单处理失败，未发布规则' >&2; build_unlock; return 1; }
+    else
+      cp "$t.wl.all" "$t.wl.auto" || { build_unlock; return 1; }
     fi
     # v3.9.24 起不再并上 whitelist.user.txt：它是旧版界面「保存白名单」时把文本框全文
     # （含全部默认域名）原样存下来的一份，并不代表用户手动加过什么
@@ -2259,6 +2271,67 @@ case "$1" in
       rm -f "$_tmp"
     fi
     echo "desc=$_d" ;;
+  owner)
+    # 只读：查域名归属（中文说明）。仅作界面标注，不参与拦截/放行。
+    # 输出：owner=<中文说明> 或 owner=unknown；domain=<规范化域名>
+    d=$(printf '%s' "${2:-}" | tr 'A-Z' 'a-z')
+    case "$d" in ''|*[!a-z0-9.-]*) echo 'owner=unknown'; echo 'domain='; exit 1 ;; esac
+    _of=$MODDIR/rules/domain_owner.txt
+    _o=unknown
+    if [ -f "$_of" ] && [ ! -L "$_of" ] && [ -r "$_of" ]; then
+      _o=$($AWK -v d="$d" '
+        BEGIN { best=""; bestlen=-1 }
+        {
+          line=$0; sub(/[ \t]+$/,"",line)
+          if (line=="" || line ~ /^#/) next
+          tab=index(line,"\t")
+          if (tab<=1) next
+          dom=substr(line,1,tab-1); lab=substr(line,tab+1)
+          if (lab=="") next
+          # 后缀回溯：d 本身或其上级域名等于 dom 就算命中；取最长匹配。
+          t=d
+          while (1) {
+            if (t==dom && length(t)>bestlen) { best=lab; bestlen=length(t) }
+            p=index(t,".")
+            if (p==0) break
+            t=substr(t,p+1)
+          }
+        }
+        END { if (best=="") print "unknown"; else print best }' "$_of" 2>/dev/null) || _o=unknown
+    fi
+    echo "domain=$d"
+    echo "owner=$_o"
+    exit 0 ;;
+  suspects)
+    # 只读：疑似域名列表 = 观察器记录里「未命中规则」的域名，附归属标注。
+    # 不自动加入任何名单；输出格式：域名|是否命中规则(0/1)|次数|归属
+    # 复用 observe.sh 的 top 输出，不改其格式。
+    _n=${2:-30}
+    case "$_n" in ''|*[!0-9]*) _n=30 ;; esac
+    [ "$_n" -le 200 ] || _n=200
+    _top=$(sh "$MODDIR/scripts/observe.sh" top 200 2>/dev/null) || _top=
+    _of=$MODDIR/rules/domain_owner.txt
+    while IFS='|' read -r _sd _sb _sc; do
+      [ -n "$_sd" ] || continue
+      case "$_sd" in *[!a-z0-9.-]*) continue ;; esac
+      _so=unknown
+      if [ -f "$_of" ] && [ ! -L "$_of" ] && [ -r "$_of" ]; then
+        _so=$($AWK -v d="$_sd" '
+          BEGIN { best=""; bestlen=-1 }
+          { line=$0; sub(/[ \t]+$/,"",line)
+            if (line=="" || line ~ /^#/) next
+            tab=index(line,"\t"); if (tab<=1) next
+            dom=substr(line,1,tab-1); lab=substr(line,tab+1); if (lab=="") next
+            t=d
+            while (1) { if (t==dom && length(t)>bestlen) { best=lab; bestlen=length(t) }
+              p=index(t,"."); if (p==0) break; t=substr(t,p+1) } }
+          END { print (best=="" ? "unknown" : best) }' "$_of" 2>/dev/null) || _so=unknown
+      fi
+      printf '%s|%s|%s|%s\n' "$_sd" "${_sb:-0}" "${_sc:-0}" "$_so"
+    done <<EOF
+$_top
+EOF
+    exit 0 ;;
   repair)  # 一键修复：只处理「能验证结果」的确定故障；仅品牌源下载失败时才联网，不改用户数据
     mount_clear_or_own || { echo '修复失败：挂载归属未知，未修改配置或挂载' >&2; exit 1; }
     # 原则：每一项都必须「先发现问题 → 修 → 再验证」，验证通过才算修好。
@@ -2568,5 +2641,5 @@ case "$1" in
     date '+%F %T' > "$DATA/auto-last"
     [ "${ADB_AUTO_UPDATE:-0}" = 1 ] && date +%s > "$DATA/last_auto_ts"
     echo DONE ;;
-  *) echo "usage: adblock.sh urls|probe|brand|appwatch|status|home|enable|disable|auto|pause|resume|rollback|rebuild|mount|stage-hosts|fetch|conflicts|status-desc|custom|custom_add|custom_del|wl_save|forceblock|forceblock-list|forceblock-clear|refresh|auto-time|sources|source_set|check|update|suspend|unsuspend|suspend-status|repair" ;;
+  *) echo "usage: adblock.sh urls|probe|brand|appwatch|status|home|enable|disable|auto|pause|resume|rollback|rebuild|mount|stage-hosts|fetch|conflicts|status-desc|custom|custom_add|custom_del|wl_save|forceblock|forceblock-list|forceblock-clear|refresh|auto-time|sources|source_set|check|update|suspend|unsuspend|suspend-status|repair|owner|suspects" ;;
 esac

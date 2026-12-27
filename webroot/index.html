@@ -605,7 +605,7 @@ pre{max-height:clamp(130px,40vh,310px);font-size:var(--fs-sm);color:var(--tx);ov
   <symbol id="ui-eye" viewBox="0 0 24 24"><path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
 </svg>
 <header class="brand">
-  <div class="brand-identity"><span class="brand-mark"><svg class="ui-icon" aria-hidden="true"><use href="#ui-shield"/></svg></span><div><strong class="brand-name">净网</strong><small class="brand-meta">NETCLEAN · v3.9.172 测试版</small></div></div>
+  <div class="brand-identity"><span class="brand-mark"><svg class="ui-icon" aria-hidden="true"><use href="#ui-shield"/></svg></span><div><strong class="brand-name">净网</strong><small class="brand-meta">NETCLEAN · v3.9.173 测试版</small></div></div>
 </header>
 <div class="view-heading"><div class="view-kicker" id="viewKicker">首页 · 使用状态</div><h1 id="ttl">规则防护</h1><p id="viewDescription">看看手机正在用哪份规则，以及什么时候更新过。</p></div>
 <div id="bad"></div>
@@ -915,6 +915,8 @@ pre{max-height:clamp(130px,40vh,310px);font-size:var(--fs-sm);color:var(--tx);ov
   <div class="mut" id="ostat" style="margin-bottom:6px">实时状态待核对</div>
   <div class="mut" style="margin-bottom:6px;color:var(--bad)">⚠ 列表也会显示<b>正常域名</b>。拉黑前先确认它不是用来加载图片、视频等内容的。</div>
   <div class="apps" id="otop"><div class="mut" style="padding:8px 0">暂无记录</div></div>
+  <div class="mut" id="osuspTitle" style="margin:8px 0 4px">疑似域名（未命中规则，确认后再处理）</div>
+  <div class="apps" id="osusp"><div class="mut" style="padding:8px 0">暂无疑似域名</div></div>
   <div class="btns actions-grid"><button id="oStart" data-nc="1">开启观察</button><button class="sec" id="oStop" data-nc="1">停止观察</button><button class="sec danger-soft full-action" id="oClear" data-nc="1">清空记录</button></div>
   <details class="note"><summary>怎么观察？</summary><div class="mut">点「开启观察」，打开想查的应用用一会，再回来看列表。反复出现的域名只是线索，确认后再加黑名单。观察本身不改规则、不装证书。<br>看不到加密 DNS，也可能看不到已拦截的请求。查完点「停止」。</div></details>
 </div>
@@ -970,13 +972,15 @@ pre{max-height:clamp(130px,40vh,310px);font-size:var(--fs-sm);color:var(--tx);ov
 <div class="card"><h2><svg class="ui-icon" aria-hidden="true"><use href="#ui-shield"/></svg>白名单 · 不拦截</h2>
   <div class="mut" style="margin-bottom:6px;line-height:1.6">
     <b>什么时候用：</b>确认域名被误拦后，加到下面并点「保存白名单」。放行影响所有应用。<br>
-    <b>怎么写：</b>每行一个域名，支持通配写法。也可能放行子域名，保存后到「规则」页查一下。<br>
+    <b>怎么写：</b>每行一个域名，支持通配写法。也可能放行子域名，保存后到「规则」页查一下。也兼容 <code>@@||example.com^</code> 这种放行写法，保存时会自动只取域名。<br>
     <b>为什么还被拦：</b>旧版强制拦截规则可能盖过默认白名单，原样保存不一定有用；其他模块或 DNS 也可能在拦。<br>
     <b>怎么找域名：</b>到「应用」页用「实时域名观察」找线索。重复出现不代表是广告，已拦截或加密 DNS 请求也可能看不到。<br>
     <b>默认名单：</b>首次安装时从 <code>rules/whitelist.default</code> 填入，主要是支付、推送、应用商店、网盘、政务等域名。
-    升级不会覆盖框里的编辑，也不会把删掉的条目自动填回框里。
+    升级不会覆盖框里的编辑，也不会把删掉的条目自动填回框里。<br>
+    <b>厂商服务放行：</b>模块另带 <code>rules/vendor_allow.default</code>（一加/OPPO/小米/三星/vivo 的系统服务域名），
+    自动并入默认白名单层，避免商店、云服务、账号登录被误伤；想放行某个强制域名仍需在下面的文本框里加上再保存。
   </div>
-  <label class="field-label" for="wl">要放行的域名</label><textarea id="wl" placeholder="每行一个域名，例如 api.example.com"></textarea>
+  <label class="field-label" for="wl">要放行的域名</label><textarea id="wl" placeholder="每行一个域名，例如 api.example.com；也支持 @@||example.com^"></textarea>
   <div class="btns"><button id="sWl" data-nc="1">保存白名单</button></div></div>
 
 <div class="card"><h2><svg class="ui-icon" aria-hidden="true"><use href="#ui-lock"/></svg>黑名单 · 加入拦截</h2>
@@ -1933,7 +1937,13 @@ async function saveList(w,sel,btn){
   // 以前保存时还会把文本框全文另存成 whitelist.user.txt 当「用户显式添加的名单」，
   // 而文本框里本来就有全部默认域名，结果整份默认名单都压过了强制拦截
   if(w==='wl'){
-    let r;try{r=await execR(`${SH} wl_save '${b64($(sel).value)}'`,120000)}catch(e){toast('白名单保存结果未知，可能部分保存，请检查备份和文件','warn');return}
+    // 兼容 AdFilter 式 @@||domain^ 放行写法：只取域名部分转成普通白名单条目，
+    // 其余文本原样保留；不修改 wlnorm 语义，避免影响其它名单输入。
+    const wlText=String($(sel).value||'').split('\n').map(line=>{
+      const m=line.trim().match(/^@@\|\|([A-Za-z0-9._-]+)\^?$/);
+      return m?m[1]:line;
+    }).join('\n');
+    let r;try{r=await execR(`${SH} wl_save '${b64(wlText)}'`,120000)}catch(e){toast('白名单保存结果未知，可能部分保存，请检查备份和文件','warn');return}
     if(r.code||r.out.includes('✗')){toast('白名单操作失败，可能部分保存，请检查备份和文件','warn');return}
     try{await refresh()}catch(e){}
     toast(/^Rules:\s*\d+/m.test(r.out)?'白名单请求已执行；多文件状态和实际应用仍需核查':'白名单操作结果未确认，请核查文件和规则','warn');return}
@@ -2467,7 +2477,11 @@ $('#bChk').onclick=e=>busy(e.currentTarget,async()=>{const d=$('#dom').value.tri
   if(!r||r.code!==0||!shape){result.textContent='没查到规则状态。可稍后再试；这次没有修改规则。';toast('查询结果未知','warn');return}
   const [,listed,generated,live]=shape, state={blocked:'有拦截条目',absent:'没找到拦截条目',mixed:'有拦截和其他地址，结果不确定',unknown:'没读到文件'};
   const action=generated==='blocked'&&live==='absent'?'新规则里已经有了，手机当前还没有。先看首页「检查新规则」，不用重新下载。':listed==='yes'&&generated==='absent'?'黑名单里有这条，但生成的规则没拦它。先检查有没有白名单放行、是否启用了拦截。':live==='blocked'?'手机当前规则里有这条。若应用仍连得上，要查它实际访问的地址和解析方式。':'这次只检查文件，不代表系统实际解析或网络拦截结果。';
-  result.textContent=d+'\n黑名单：'+({yes:'已保存',no:'未找到',unknown:'没读到'}[listed])+'\n生成的规则：'+state[generated]+'\n手机当前规则：'+state[live]+'\n'+action;
+  // 归属标签只读：独立命令，失败不影响上面的结果；不参与拦截/放行。
+  let owner='';
+  try{const o=await execR(`${SH} owner ${d}`);if(o.code===0){const m=String(o.out||'').match(/^owner=(.+)$/m);if(m&&m[1]&&m[1]!=='unknown')owner='\n归属：'+m[1]+'（仅按词库标注，不代表实际归属）';}}catch(e){}
+  if(ticket!==window.__domainCheckTicket)return;
+  result.textContent=d+'\n黑名单：'+({yes:'已保存',no:'未找到',unknown:'没读到'}[listed])+'\n生成的规则：'+state[generated]+'\n手机当前规则：'+state[live]+owner+'\n'+action;
   toast('检查完成，结果在下方','warn');});
 
 let APPS=[],APPS_LOADED=false;const NAME={};let SYS_SET=new Set();
@@ -3932,9 +3946,18 @@ async function observeStatus(){
 async function loadObserve(){
   const t=await exec(`${OB} top 20`);
   const rows=t.split('\n').filter(Boolean).map(l=>{const[d,b,c]=l.split('|');return{d,b:b==='1',c:Number(c)||0}});
+  // 归属标注只读：可选，失败不影响列表；不改变拦截/放行。
+  let owners={};
+  try{
+    const q=await execR(`${SH} suspects 40`);
+    if(q.code===0)(q.out||'').split('\n').filter(Boolean).forEach(l=>{
+      const a=l.split('|');if(a.length>=4&&a[0]&&a[3]&&a[3]!=='unknown')owners[a[0]]=a[3];
+    });
+  }catch(e){}
   $('#otop').innerHTML=rows.length?rows.map(x=>`<div class="row"><div style="min-width:0"><div class="ell">${esc(x.d)}</div>
-    <div class="mut ell">${x.c} 次${x.b?' · 已在规则内':''}</div></div><button class="sec sm" data-blk="${esc(x.d)}">拉黑</button></div>`).join('')
+    <div class="mut ell">${x.c} 次${x.b?' · 已在规则内':''}${owners[x.d]?' · '+esc(owners[x.d]):''}</div></div><button class="sec sm" data-blk="${esc(x.d)}">拉黑</button></div>`).join('')
     :'<div class="mut" style="padding:8px 0">暂无记录（开启观察后多刷几个 App）</div>';
+  try{await loadSuspects()}catch(e){}
 }
 $('#otop').addEventListener('click',async e=>{const b=e.target;if(!b.dataset||!b.dataset.blk)return;
   const d=b.dataset.blk;if(!/^[a-z0-9.-]+$/.test(d))return;
@@ -3944,9 +3967,35 @@ $('#otop').addEventListener('click',async e=>{const b=e.target;if(!b.dataset||!b
     window.__blacklistBase=null;
      await applyBlacklistRules();
      try{await loadObserve()}catch(e){}})});
+// —— 疑似域名列表：只读观察里「未命中规则」的域名，用户确认后才加名单 ——
+// 不自动添加；不改观察器；不联网。数据来自 scripts/adblock.sh suspects（复用 observe top）。
+async function loadSuspects(){
+  const box=$('#osusp');
+  if(!box)return;
+  let q;
+  try{q=await execR(`${SH} suspects 40`)}catch(e){box.innerHTML='<div class="mut" style="padding:8px 0">疑似列表读取失败</div>';return}
+  if(q.code!==0){box.innerHTML='<div class="mut" style="padding:8px 0">疑似列表读取失败</div>';return}
+  const rows=(q.out||'').split('\n').filter(Boolean).map(l=>{
+    const a=l.split('|');
+    return {d:a[0],b:a[1]==='1',c:Number(a[2])||0,o:a[3]==='unknown'?'':a[3]};
+  }).filter(x=>x.d&&!x.b);
+  box.innerHTML=rows.length?rows.map(x=>`<div class="row"><div style="min-width:0"><div class="ell">${esc(x.d)}</div>
+    <div class="mut ell">${x.c} 次${x.o?' · '+esc(x.o):' · 未识别'}</div></div>
+    <button class="sec sm" data-suspblk="${esc(x.d)}">拉黑</button></div>`).join('')
+    :'<div class="mut" style="padding:8px 0">暂无疑似域名</div>';
+}
 $('#oStart').onclick=e=>busy(e.currentTarget,async()=>{const r=await execR(`${OB} enable`);await sleep(600);const k=await observeStatus();await loadObserve();toast(r.code||k.running!=='1'?'启动未确认，请检查观察状态':'已启动观察进程；是否能采集需查看结果',r.code||k.running!=='1'?'warn':'ok')});
 $('#oStop').onclick=e=>busy(e.currentTarget,async()=>{const r=await execR(`${OB} disable`);const k=await observeStatus();toast(r.code||k.running!=='0'?'停止未确认，记录已保留，请人工核查':'已停止观察',r.code||k.running!=='0'?'warn':'ok')});
 $('#oClear').onclick=e=>busy(e.currentTarget,async()=>{const r=await execR(`${OB} clear`);await loadObserve();await observeStatus();toast(r.code?'清空未完成，请检查状态':'已清空；观察运行时可能重新出现记录',r.code?'warn':'ok')});
+$('#osusp').addEventListener('click',async e=>{
+  const b=e.target;if(!b.dataset||!b.dataset.suspblk)return;
+  const d=b.dataset.suspblk;if(!/^[a-z0-9.-]+$/.test(d))return;
+  if(!await ask('把 '+d+' 加入黑名单？\n\n这是「未命中规则」的观察域名，不代表一定是广告。如果它是内容 CDN，拦了 App 可能图片视频加载失败。'))return;
+  await busy(b,async()=>{let saved;try{saved=await execR(`sh ${MOD}/scripts/blacklist.sh append '${d}'`,120000)}catch(e){window.__blacklistBase=null;toast('拉黑结果未知，请核查名单','warn');return}
+    if(saved.code){toast('拉黑保存失败，未继续重建','bad');return}
+    window.__blacklistBase=null;
+    await applyBlacklistRules();
+    try{await loadSuspects()}catch(e){}})});
 
 // ---- 系统广告开关 ----
 // 两组功能各自独立：系统广告开关（miui/统计）和 XSOF 组件分别显示、分别开关，

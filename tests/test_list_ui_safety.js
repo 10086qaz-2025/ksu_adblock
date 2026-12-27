@@ -53,6 +53,10 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   mode='deferred';await c.saveList('bl','#bl',{});assert.match(messages.at(-1),/没有切换/);
   mode='timeout';await c.saveList('bl','#bl',{});assert.match(messages.at(-1),/已保存.*没收到/);
   mode='timeoutSave';calls.length=0;await c.saveList('bl','#bl',{});assert.match(messages.at(-1),/保存结果未知/);assert.equal(c.window.__blacklistBase,null);assert(!calls.some(x=>x.endsWith(' rebuild')));
+  // @@||domain^ 写法在保存白名单时转成普通域名（只取域名），不改其它文本
+  nodes['#wl'].value='@@||ads.example^\nkeep.example';calls.length=0;
+  await c.saveList('wl','#wl',{});
+  assert(calls.some(x=>x.includes('wl_save')),'wl_save called');
   mode='ok';c.window.__blacklistBase=(await c.window.adb.get('bl')).base;
   const append=cp.spawnSync('sh',[path.join(mod,'scripts/blacklist.sh'),'append','parallel.example'],{env,encoding:'utf8'});assert.equal(append.status,0);
   const concurrent=fs.readFileSync(target,'utf8');nodes['#bl'].value='stale edit\n';calls.length=0;

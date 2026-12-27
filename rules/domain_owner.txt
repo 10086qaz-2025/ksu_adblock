@@ -1,0 +1,59 @@
+# 域名归属提示（仅用于界面标注，不参与拦截、放行或规则生成）
+# 格式：域名<TAB>中文说明；匹配用后缀回溯（gdt.qq.com 覆盖 a.gdt.qq.com）
+# 没收录的域名不猜测，界面留空或显示「未识别」。
+# 来源：参考 AdShield 的域名归属词库思路整理，只保留常见、可核查的条目。
+
+# —— 广告联盟 / 广告投放 ——
+doubleclick.net	广告投放（Google）
+googlesyndication.com	广告投放（Google）
+googleadservices.com	广告投放（Google）
+google-analytics.com	站点统计（Google）
+googletagmanager.com	标签管理（Google）
+gdt.qq.com	腾讯广点通 广告
+e.qq.com	腾讯 广告投放
+tanx.com	阿里 广告交易
+mmstat.com	阿里 统计
+az.tanx.com	阿里 广告交易
+alimama.com	阿里妈妈 广告
+pos.baidu.com	百度 广告
+cpro.baidu.com	百度 广告
+hm.baidu.com	百度 统计
+union-click.jd.com	京东 联盟广告
+adnxs.com	广告交易平台
+adsrvr.org	广告交易平台
+criteo.com	广告投放
+criteo.net	广告投放
+pubmatic.com	广告投放
+openx.net	广告投放
+rubiconproject.com	广告投放
+casalemedia.com	广告投放
+moatads.com	广告监测
+scorecardresearch.com	广告监测
+quantserve.com	广告监测
+taboola.com	内容广告
+outbrain.com	内容广告
+inmobi.com	广告投放
+applovin.com	广告投放
+unity3d.com	广告投放
+vungle.com	广告投放
+chartboost.com	广告投放
+mintegral.com	广告投放
+pangle.io	广告投放（字节）
+pangleglobal.com	广告投放（字节）
+amazon-adsystem.com	广告投放（Amazon）
+
+# —— 统计 / 分析 / 监测 ——
+cnzz.com	站点统计
+umeng.com	友盟 统计
+talkingdata.com	数据统计
+growingio.com	行为分析
+sensorsdata.cn	行为分析
+
+# —— 常见系统 / 手机厂商服务（默认在放行名单里的会显示为系统服务） ——
+api.installer.xiaomi.com	小米 安装器
+app-installer-cn.heytapmobi.com	一加/OPPO 安装器
+api.open.oppomobile.com	OPPO 开放平台
+conn1.oppomobile.com	OPPO 推送连接
+conn2.oppomobile.com	OPPO 推送连接
+smartcard.apps.coloros.com	ColorOS 智能卡
+api.micloud.xiaomi.net	小米云服务

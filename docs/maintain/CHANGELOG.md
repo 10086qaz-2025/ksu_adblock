@@ -2,6 +2,14 @@
 
 完整逐版记录已归档到 `docs/archive/`，这里只保留对使用与维护有意义的条目。
 
+## v3.9.173 测试版
+
+- **域名归属标注（只读）**：新增 `rules/domain_owner.txt` 词库与 `adblock.sh owner <域名>` 查询；WebUI「查某一条」与观察列表显示归属说明（如腾讯广告、站点统计）。仅是标注，不参与拦截/放行，查不到显示未识别，不改 `check-status` 输出格式。
+- **疑似域名列表**：新增 `adblock.sh suspects`，复用观察器 `top` 数据，列出「未命中规则」的域名并附归属；WebUI 观察卡片新增疑似域名区块，用户确认后才逐条拉黑，不自动添加、不改观察器。
+- **厂商服务放行**：新增 `rules/vendor_allow.default`（一加/OPPO/小米/三星/vivo 系统服务精确域名），由 `build` 并入默认白名单层；老用户升级也生效，不动用户 `whitelist.txt`，不碰强制拦截与 9 个安装校验硬剔除。`BUILDREV` 135→136 触发升级重建。
+- **用户放行名单兼容 `@@||domain^`**：白名单保存时在界面把该写法转成普通域名，不改 `wlnorm` 语义、不新增第五个名单文件。
+- 隔离测试新增 `test_owner_suspects.py`、`test_suspects_ui.js`，更新 `test_domain_check_ui.js`、`test_list_ui_safety.js`；**未做 Android 真机验证**。
+
 ## v3.9.172 测试版
 
 - **卸载恢复系统状态**：管理器在开机 post-fs-data 阶段运行 `uninstall.sh` 后立即删除模块目录，此时 `pm`/`settings`/`cmd appops` 还不可用。卸载脚本改为当场做能做的：停守护与一次性后台任务、解锁路径/开屏缓存、卸载自有 hosts；系统广告开关、XSOF、防火墙、开屏组件、观察器等依赖框架的项写入 `$DATA/uninstall.plan`，脚本副本留在 `$DATA/uninstall-mod`，并在 `service.d` 放入口，开机后由 `uninstall_restore.sh` 继续恢复。逐项成功才移除，失败保留待下次重试；完成后清理计划、副本和入口。

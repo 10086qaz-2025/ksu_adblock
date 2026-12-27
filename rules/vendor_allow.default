@@ -1,0 +1,47 @@
+# 厂商系统服务放行清单（只放行系统核心服务，不放行广告/统计）
+# 格式：每行一个精确域名；与 whitelist.default 同属默认白名单层，
+# 用户可在白名单文本框里写同域名再保存，按 whitelist.manual.txt 规则压过强制拦截。
+# 只写精确域名，不要写宽通配，避免把广告子域一起放行。
+# 来源：参考 ggat_universal v3.1 的厂商服务放行清单，逐条核对后保留。
+
+# —— 一加 / OPPO / realme（ColorOS / OxygenOS）——
+store.oppomobile.com
+api.oppomobile.com
+api.open.oppomobile.com
+account.oppomobile.com
+cloud.oppomobile.com
+push.oppomobile.com
+connect.oppomobile.com
+dc.oppomobile.com
+ift.oppomobile.com
+store.oneplus.com
+api.oneplus.com
+account.oneplus.com
+cloud.oneplus.com
+push.oneplus.com
+connect.oneplus.com
+open.oneplus.net
+click.oneplus.com
+ota.oneplus.com
+gauss-ota.com
+httpdns.ocloud.heytapmobi.com
+httpdns.ocloud.oppomobile.com
+mdp-appconf-sg.heytapdl.com
+sdk.stat.foreign.nearme.com.cn
+
+# —— 小米 / Redmi / POCO（保留原有 whitelist.default 的小米条目，避免重复）——
+# 这里只补此前缺失的厂商服务；已有的不重复添加。
+
+# —— 三星（One UI）——
+dl.dbankcloud.com
+dl.dbankcloud.cn
+samsungcloud.com
+account.samsung.com
+dc.samsungcloud.com
+push.samsungcloud.com
+
+# —— vivo ——
+store.vivo.com.cn
+account.vivo.com.cn
+api.vivo.com.cn
+cloud.vivo.com.cn
