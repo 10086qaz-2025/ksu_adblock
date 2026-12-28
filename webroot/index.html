@@ -144,6 +144,8 @@ button.sec{background:var(--glass2);color:var(--tx);border:1px solid var(--edge)
 button.sec.on{background:var(--action-fill,var(--ac));color:var(--on-ac);box-shadow:none}
 button.sm{padding:6px 12px;font-size:var(--fs-md);border-radius:var(--radius-sm);flex:none}
 button.busy,button:disabled{opacity:.6;pointer-events:none}
+button.ok{background:var(--ok-fill,rgba(47,160,110,.14));color:var(--ok);border-color:rgba(47,160,110,.5)}
+button.bad{background:rgba(255,122,138,.12);color:var(--bad);border-color:rgba(255,122,138,.55)}
 /* 省电模式：档位分段按钮 + 高级滑块（与主题变量统一，选中项用 --on-ac 前景） */
 .seg{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:4px;margin-top:10px;border-radius:18px;background:rgba(0,0,0,.12);border:1px solid var(--edge)}
 .seg button{background:none;border:0;box-shadow:none;color:var(--tx);padding:9px 0;font-size:var(--fs-md);border-radius:14px}
@@ -450,6 +452,12 @@ button .ui-icon{margin-inline-end:5px}
 .console-fold-body{padding:3px 10px 10px}
 .console-fold-body>.card{padding:11px;border-radius:12px;margin:0 0 7px;box-shadow:none}
 .console-fold-body>.card:last-child{margin-bottom:0}
+.lowdetect-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.lowdetect-row>div:first-child{min-width:0;display:flex;flex-direction:column;gap:2px}
+.lowdetect-row .mut{font-size:var(--fs-sm);line-height:1.4}
+.lowdetect-row .btns{margin:0;flex:none}
+.lowdetect-row .btns>button{min-height:36px;padding:6px 10px;font-size:var(--fs-sm)}
+.lowdetect-row .btns>button[hidden]{display:none}
 .home-quick .console-item .sw{width:40px;height:23px}
 .home-quick .console-item .sw i::before{width:17px;height:17px}
 .home-quick .console-item .sw input:checked+i::before{transform:translateX(17px)}
@@ -605,7 +613,7 @@ pre{max-height:clamp(130px,40vh,310px);font-size:var(--fs-sm);color:var(--tx);ov
   <symbol id="ui-eye" viewBox="0 0 24 24"><path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
 </svg>
 <header class="brand">
-  <div class="brand-identity"><span class="brand-mark"><svg class="ui-icon" aria-hidden="true"><use href="#ui-shield"/></svg></span><div><strong class="brand-name">净网</strong><small class="brand-meta">NETCLEAN · v3.9.173 测试版</small></div></div>
+  <div class="brand-identity"><span class="brand-mark"><svg class="ui-icon" aria-hidden="true"><use href="#ui-shield"/></svg></span><div><strong class="brand-name">净网</strong><small class="brand-meta">NETCLEAN · v3.9.175 测试版</small></div></div>
 </header>
 <div class="view-heading"><div class="view-kicker" id="viewKicker">首页 · 使用状态</div><h1 id="ttl">规则防护</h1><p id="viewDescription">看看手机正在用哪份规则，以及什么时候更新过。</p></div>
 <div id="bad"></div>
@@ -663,27 +671,6 @@ pre{max-height:clamp(130px,40vh,310px);font-size:var(--fs-sm);color:var(--tx);ov
   </div>
 </div>
 
-<h2 class="section-label">诊断与设置</h2>
-<div class="btns two"><button class="sec" data-nc="1" id="bVerify"><svg class="ui-icon" aria-hidden="true"><use href="#ui-shield"/></svg>检查模块</button><button class="sec" type="button" data-nc="1" id="bOpenFeedback"><svg class="ui-icon" aria-hidden="true"><use href="#ui-list"/></svg>反馈与日志</button></div>
-<details class="console-fold console-group" id="homeTools">
-  <summary class="console-item"><svg class="ui-icon" aria-hidden="true"><use href="#ui-tools"/></svg><span>规则工具<small>重做、还原、试用规则</small></span></summary>
-  <div class="console-fold-body">
-  <p class="mut" id="homeBlockedTools" hidden>下面两项只能改保存的规则，不能换掉手机正在用的旧规则。</p>
-  <div class="btns two"><button class="sec" id="bReb" data-nc="1"><svg class="ui-icon" aria-hidden="true"><use href="#ui-tools"/></svg>用已有规则重做</button><button class="sec" data-nc="1" id="bRoll"><svg class="ui-icon" aria-hidden="true"><use href="#ui-refresh"/></svg>还原上次的规则</button></div>
-  <div class="btns actions-grid" id="homeExtraActions"><button class="sec" data-nc="1" id="bMount"><svg class="ui-icon" aria-hidden="true"><use href="#ui-shield"/></svg>试用已保存规则</button><button class="sec" data-nc="1" id="bRepair"><svg class="ui-icon" aria-hidden="true"><use href="#ui-tools"/></svg>处理可修的问题</button></div>
-  <div id="hostsStageRow" hidden><div class="btns"><button class="sec" type="button" id="bHostsStage" data-nc="1">备好下次开机的规则</button></div></div>
-  <div id="repairResult" class="mut panel-note" hidden aria-live="polite" style="white-space:pre-wrap;line-height:1.6;margin-top:8px"></div>
-  <div class="btns" id="repairDismissRow" hidden><button class="sec" type="button" id="bRepairDismiss" data-nc="1">清除本页修复提示</button></div>
-  <details class="note"><summary>这些按钮有什么区别？</summary><div class="mut">
-    <b>用已有规则重做</b>：改过来源或名单后重新合成，不下载。<br>
-    <b>还原上次的规则</b>：更新后应用打不开时，回退到上次备份。<br>
-    <b>试用已保存规则</b>：不下载，让手机先用已保存的规则；占用旧文件时会停下。<br>
-    <b>备好下次开机的规则</b>：只保存，不自动重启。<br>
-    <b>检查模块</b>只查不改；<b>处理可修的问题</b>只修能确定的问题。</div></details>
-  </div>
-</details>
-<details class="note home-result" id="homeResult" hidden><summary>操作输出</summary><pre id="log" hidden></pre><div class="btns actions-grid"><button class="sec" type="button" id="bLogHide" data-nc="1">收起输出</button><button class="sec" type="button" id="bLogClear" data-nc="1">清除本页输出</button></div></details>
-
 <div class="home-sections">
 <details class="console-fold console-group">
 <summary class="console-item"><svg class="ui-icon" aria-hidden="true"><use href="#ui-pulse"/></svg><span>拦截统计</span></summary>
@@ -711,12 +698,45 @@ pre{max-height:clamp(130px,40vh,310px);font-size:var(--fs-sm);color:var(--tx);ov
   <div class="mut">先用「均衡」。「系统广告」可另外开启，不替换其他组合。<span id="wxhint" style="display:none"></span></div>
   <div class="btns three"><button class="sec" data-nc="1" id="pLite">轻量</button><button class="sec" data-nc="1" id="pBal">均衡</button><button class="sec" data-nc="1" id="pStrong">强力</button></div>
   <div class="btns two"><button class="sec" data-nc="1" data-state="unknown" id="pBrand">系统广告（待确认）</button><button class="sec" data-nc="1" id="pDef">恢复默认组合</button></div>
+  <div class="lowdetect-row">
+    <div><b>低检测模式</b><span class="mut" id="lowDetectNote">不挂载 hosts</span></div>
+    <div class="btns"><button class="sec" data-nc="1" id="bLowDetectOn" hidden>开启低检测</button><button class="sec" data-nc="1" id="bLowDetectOff" hidden>恢复域名拦截</button></div>
+  </div>
   <details class="note"><summary>几组规则有什么区别？</summary><div class="mut">
   <b>轻量</b>：约 2 万条，覆盖小、误拦少。<br>
   <b>均衡</b>：约 16 万条，日常首选。<br>
   <b>强力</b>：覆盖更广，可能让个别应用异常。<br>
   <b>系统广告</b>：按手机品牌加对应规则，可与其他组合叠加。<br>
+  <b>低检测</b>：不挂载 hosts，避免挂载痕迹；域名拦截停用，规则与名单保留。<br>
    ⚠ 广告和正常内容同域名时，域名规则拦不住。</div></details></div></div></details>
+<details class="console-fold console-group" id="homeDiag">
+<summary class="console-item"><svg class="ui-icon" aria-hidden="true"><use href="#ui-tools"/></svg><span>诊断与设置</span></summary>
+<div class="console-fold-body">
+<div class="card">
+  <div class="btns two"><button class="sec" data-nc="1" id="bCheckFix"><svg class="ui-icon" aria-hidden="true"><use href="#ui-shield"/></svg>检查并修复</button><button class="sec" type="button" data-nc="1" id="bOpenFeedback"><svg class="ui-icon" aria-hidden="true"><use href="#ui-list"/></svg>反馈与日志</button></div>
+  <div id="checkFixResult" class="mut panel-note" hidden aria-live="polite" style="white-space:pre-wrap;line-height:1.6;margin-top:8px"></div>
+  <div class="btns" id="checkFixDismissRow" hidden><button class="sec" type="button" data-nc="1" id="bCheckFixDismiss">清除本页检查提示</button></div>
+  <details class="note" id="homeTools">
+    <summary>规则工具</summary>
+    <div class="console-fold-body">
+    <p class="mut" id="homeBlockedTools" hidden>下面两项只能改保存的规则，不能换掉手机正在用的旧规则。</p>
+    <div class="btns two"><button class="sec" id="bReb" data-nc="1"><svg class="ui-icon" aria-hidden="true"><use href="#ui-tools"/></svg>用已有规则重做</button><button class="sec" data-nc="1" id="bRoll"><svg class="ui-icon" aria-hidden="true"><use href="#ui-refresh"/></svg>还原上次的规则</button></div>
+    <div class="btns actions-grid" id="homeExtraActions"><button class="sec" data-nc="1" id="bMount"><svg class="ui-icon" aria-hidden="true"><use href="#ui-shield"/></svg>试用已保存规则</button></div>
+    <div id="hostsStageRow" hidden><div class="btns"><button class="sec" type="button" id="bHostsStage" data-nc="1">备好下次开机的规则</button></div></div>
+    <div id="repairResult" class="mut panel-note" hidden aria-live="polite" style="white-space:pre-wrap;line-height:1.6;margin-top:8px"></div>
+    <div class="btns" id="repairDismissRow" hidden><button class="sec" data-nc="1" id="bRepairDismiss">清除本页修复提示</button></div>
+    <details class="note"><summary>这些按钮有什么区别？</summary><div class="mut">
+      <b>用已有规则重做</b>：改过来源或名单后重新合成，不下载。<br>
+      <b>还原上次的规则</b>：更新后应用打不开时，回退到上次备份。<br>
+      <b>试用已保存规则</b>：不下载，让手机先用已保存的规则；占用旧文件时会停下。<br>
+      <b>备好下次开机的规则</b>：只保存，不自动重启。<br>
+      <b>检查并修复</b>：先检查状态，再只修能确定的问题，并复查结果。</div></details>
+    </div>
+  </details>
+  <details class="note home-result" id="homeResult" hidden><summary>操作输出</summary><pre id="log" hidden></pre><div class="btns actions-grid"><button class="sec" type="button" id="bLogHide" data-nc="1">收起输出</button><button class="sec" type="button" id="bLogClear" data-nc="1">清除本页输出</button></div></details>
+</div>
+</div>
+</details>
 <details class="console-fold console-group" id="homeFeedback"><summary class="console-item"><svg class="ui-icon" aria-hidden="true"><use href="#ui-list"/></svg><span>报告、隐私与操作记录</span></summary><div class="console-fold-body">
 <div class="card" id="reportCard"><h2>遇到问题？一键反馈</h2>
   <div class="mut" style="margin-bottom:6px;line-height:1.6">
@@ -914,11 +934,12 @@ pre{max-height:clamp(130px,40vh,310px);font-size:var(--fs-sm);color:var(--tx);ov
 <div class="card" id="obCard"><h2>实时域名观察</h2>
   <div class="mut" id="ostat" style="margin-bottom:6px">实时状态待核对</div>
   <div class="mut" style="margin-bottom:6px;color:var(--bad)">⚠ 列表也会显示<b>正常域名</b>。拉黑前先确认它不是用来加载图片、视频等内容的。</div>
+  <div class="mut" id="otopTitle" style="margin:8px 0 4px">已在规则内的域名（已拦截）</div>
   <div class="apps" id="otop"><div class="mut" style="padding:8px 0">暂无记录</div></div>
   <div class="mut" id="osuspTitle" style="margin:8px 0 4px">疑似域名（未命中规则，确认后再处理）</div>
   <div class="apps" id="osusp"><div class="mut" style="padding:8px 0">暂无疑似域名</div></div>
   <div class="btns actions-grid"><button id="oStart" data-nc="1">开启观察</button><button class="sec" id="oStop" data-nc="1">停止观察</button><button class="sec danger-soft full-action" id="oClear" data-nc="1">清空记录</button></div>
-  <details class="note"><summary>怎么观察？</summary><div class="mut">点「开启观察」，打开想查的应用用一会，再回来看列表。反复出现的域名只是线索，确认后再加黑名单。观察本身不改规则、不装证书。<br>看不到加密 DNS，也可能看不到已拦截的请求。查完点「停止」。</div></details>
+  <details class="note"><summary>怎么观察？</summary><div class="mut">点「开启观察」，打开想查的应用用一会，再回来看列表。上面是已命中规则（已拦截）的域名，下面是未命中规则的疑似域名，两组不重复。反复出现的域名只是线索，确认后再加黑名单。观察本身不改规则、不装证书。<br>看不到加密 DNS，也可能看不到已拦截的请求。查完点「停止」。</div></details>
 </div>
 </div></details>
 </div>
@@ -970,7 +991,7 @@ pre{max-height:clamp(130px,40vh,310px);font-size:var(--fs-sm);color:var(--tx);ov
 <section class="tab" id="tab-lists">
 <h2 class="section-label">自定义名单 <span>白名单放行，黑名单拦截</span></h2>
 <div class="card"><h2><svg class="ui-icon" aria-hidden="true"><use href="#ui-shield"/></svg>白名单 · 不拦截</h2>
-  <div class="mut" style="margin-bottom:6px;line-height:1.6">
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut" style="line-height:1.6">
     <b>什么时候用：</b>确认域名被误拦后，加到下面并点「保存白名单」。放行影响所有应用。<br>
     <b>怎么写：</b>每行一个域名，支持通配写法。也可能放行子域名，保存后到「规则」页查一下。也兼容 <code>@@||example.com^</code> 这种放行写法，保存时会自动只取域名。<br>
     <b>为什么还被拦：</b>旧版强制拦截规则可能盖过默认白名单，原样保存不一定有用；其他模块或 DNS 也可能在拦。<br>
@@ -979,15 +1000,15 @@ pre{max-height:clamp(130px,40vh,310px);font-size:var(--fs-sm);color:var(--tx);ov
     升级不会覆盖框里的编辑，也不会把删掉的条目自动填回框里。<br>
     <b>厂商服务放行：</b>模块另带 <code>rules/vendor_allow.default</code>（一加/OPPO/小米/三星/vivo 的系统服务域名），
     自动并入默认白名单层，避免商店、云服务、账号登录被误伤；想放行某个强制域名仍需在下面的文本框里加上再保存。
-  </div>
+  </div></details>
   <label class="field-label" for="wl">要放行的域名</label><textarea id="wl" placeholder="每行一个域名，例如 api.example.com；也支持 @@||example.com^"></textarea>
   <div class="btns"><button id="sWl" data-nc="1">保存白名单</button></div></div>
 
 <div class="card"><h2><svg class="ui-icon" aria-hidden="true"><use href="#ui-lock"/></svg>黑名单 · 加入拦截</h2>
-  <div class="mut" style="margin-bottom:6px;line-height:1.6">
+  <details class="note"><summary>ⓘ 说明</summary><div class="mut" style="line-height:1.6">
     <b>怎么写：</b>每行写一个域名，例如 <code>ads.example.com</code>。也可以粘贴完整的 HTTP/HTTPS 网址，只取其中的域名。不连带拦它的子域名，也不能只拦某个网页路径。<br>
     <b>保存后：</b>净网会重做规则，但手机可能仍在用旧规则，白名单也可能放行这条。点「查某一条」，可以对照保存的规则和手机正在用的规则。
-  </div>
+  </div></details>
   <label class="field-label" for="bl">要拦截的域名</label><textarea id="bl" placeholder="每行一个域名，例如 ads.example.com"></textarea>
   <div class="btns actions-grid"><button id="sBl" data-nc="1">保存黑名单</button><button class="sec" type="button" id="bBlackCheck" data-nc="1">查某一条</button></div>
   <div id="blacklistOutcome" class="mut" aria-live="polite"></div></div>
@@ -1371,11 +1392,12 @@ let HOMEK={};
 try{const c=localStorage.getItem('ksu_home_cache');if(c)HOMEK=JSON.parse(c)||{}}catch(e){}
 function homeStatusDisplay(k){
   const live=Number(k.live||0),paused=k.paused==='1'||k.suspended==='1';
+  const low=k.lowdetect==='1';
   const active=k.enabled==='1'&&!paused&&live>0&&k.hosts_match==='1'&&k.mounted==='1';
   const stale=k.enabled==='1'&&!paused&&k.mounted==='1'&&live>0&&k.hosts_match==='0';
   const disabledMounted=k.enabled==='0'&&k.mounted==='1'&&live>0;
-  const label=k.enabled==='0'?(disabledMounted?'关闭状态待确认':'已关闭'):k.enabled!=='1'?'状态待确认':paused?'暂停状态待确认':active?'已挂载·规则一致':stale?'已挂载·规则不一致':'状态待确认';
-  return {active,stale,paused,disabledMounted,label};
+  const label=k.enabled==='0'?(disabledMounted?'关闭状态待确认':'已关闭'):k.enabled!=='1'?'状态待确认':low&&!paused?'低检测·不挂载':paused?'暂停状态待确认':active?'已挂载·规则一致':stale?'已挂载·规则不一致':'状态待确认';
+  return {active,stale,paused,disabledMounted,low,label};
 }
 function renderHomeReadback(k,cached=false){
   const put=(id,value)=>{const el=$(id);if(el)el.textContent=value};
@@ -1383,33 +1405,37 @@ function renderHomeReadback(k,cached=false){
   put('#homeLive',/^\d+$/.test(count)?Number(count).toLocaleString():'–');
   put('#homeToggleState',cached?'开关状态待核对':k.enabled==='1'?'已请求开启':'已请求关闭');
   if(cached){put('#homeReadback','上次读取 · 正在核对');return}
-  const {paused,active}=homeStatusDisplay(k);
+  const {paused,active,low}=homeStatusDisplay(k);
   const pending=k.enabled==='1'&&!paused&&k.hosts_match==='0';
   const old=k.hosts_mount_hint==='old-module-file';
   const blocked=pending&&(k.mounted==='1'||old||k.hosts_mount_hint==='occupied'),ready=k.hosts_prepared==='1';
-  put('#homeHeadline',paused?'已请求暂停拦截':k.enabled==='0'?'已请求关闭拦截':pending?'手机还没用上新规则':active||k.hosts_match==='1'?'手机已读到保存的规则':'还没查清手机用的是哪份规则');
-  put('#homeSummary',pending?(old?'新规则已经存好了。手机还在用净网上一份旧规则，拦截没有全关。不用再下载。':blocked?'新规则已经存好了，但手机正在用另一份规则，暂时不能确定来自哪个模块。':'新规则已经存好了，还没有确认手机在用它。'):'这里只能检查手机读到的规则，不能保证每个应用里的广告都能去掉。');
+  put('#homeHeadline',paused?'已请求暂停拦截':k.enabled==='0'?'已请求关闭拦截':low?'低检测模式：不挂载 hosts':pending?'手机还没用上新规则':active||k.hosts_match==='1'?'手机已读到保存的规则':'还没查清手机用的是哪份规则');
+  put('#homeSummary',pending?(old?'新规则已经存好了。手机还在用净网上一份旧规则，拦截没有全关。不用再下载。':blocked?'新规则已经存好了，但手机正在用另一份规则，暂时不能确定来自哪个模块。':'新规则已经存好了，还没有确认手机在用它。'):low?'域名拦截已停用，因此不会产生 /system/etc/hosts 挂载痕迹；路径锁定、开屏跳过、规则与名单仍保留。':'这里只能检查手机读到的规则，不能保证每个应用里的广告都能去掉。');
   put('#homeReadback',ready?'新文件已备好':k.hosts_prepared==='0'?'还没备好开机要用的文件':'暂时查不到开机文件');
   const show=(id,value)=>{const x=$(id);if(x)x.hidden=!value};
   show('#bHostsReadback',pending);
-  show('#bMount',!blocked);show('#bRepair',!blocked);show('#homeBlockedTools',blocked);
+  show('#bMount',!blocked);show('#homeBlockedTools',blocked);
    const offQueued=k.hosts_off_next_boot==='1',canStage=k.hosts_manager_can_stage==='1';
    show('#hostsStageRow',pending&&(!blocked||canStage)&&!offQueued&&k.hosts_prepared==='0');
-   show('#hostsBootAction',offQueued||(canStage&&k.enabled==='1'));
-   show('#bHostsOffNext',!offQueued);show('#bHostsOffCancel',offQueued);
-   put('#hostsBootNote',offQueued?'已预约下次完整开机关闭。现在的规则没有改变。':'此设备的挂载无法立即关闭。可预约在下次完整开机时关闭。');
+  show('#hostsBootAction',!low&&(offQueued||(canStage&&k.enabled==='1')));
+  show('#bHostsOffNext',!offQueued);show('#bHostsOffCancel',offQueued);
+  put('#hostsBootNote',offQueued?'已预约下次完整开机关闭。现在的规则没有改变。':'此设备的挂载无法立即关闭。可预约在下次完整开机时关闭。');
+  show('#bLowDetectOn',!low&&k.enabled==='1');
+  show('#bLowDetectOff',low);
+  put('#lowDetectNote',low?'已开启：不挂载 hosts，域名拦截停用':'不挂载 hosts，避免挂载痕迹');
   const actions=$('#homeActions');if(actions&&actions.dataset)actions.dataset.blocked=blocked?'1':'0';
 }
 async function refresh(){
   const r=await execR(`${SH} home`,30000),k=kv(r.out||'');
   if(r.code||!/^\d+$/.test(k.rules||'')||!/^\d+$/.test(k.live||'')||!['0','1'].includes(k.enabled)||!['0','1'].includes(k.mounted)||!['0','1'].includes(k.paused)||!['0','1'].includes(k.suspended))throw new Error('状态读取不完整');
+  if(!['0','1'].includes(k.lowdetect||'0'))throw new Error('状态读取不完整');
   HOMEK=k;
   // 缓存到本地：下次打开先显示这些数字，再后台刷新
   try{localStorage.setItem('ksu_home_cache',JSON.stringify(k))}catch(e){}
   countUp($('#rules'),k.rules);$('#tEn').checked=k.enabled==='1';$('#tEn').disabled=!!$('#tEn').dataset.toggleLock||!['0','1'].includes(k.enabled);
   if(F.auto&&$('#tAuto')){$('#tAuto').checked=k.auto==='1';$('#tAuto').disabled=!!$('#tAuto').dataset.toggleLock||!['0','1'].includes(k.auto)}
   $('#upd').textContent='上次更新：'+(k.updated==='never'||!k.updated?'从未':k.updated);
-  const {active,stale,paused,disabledMounted,label}=homeStatusDisplay(k);
+  const {active,stale,paused,disabledMounted,label,low}=homeStatusDisplay(k);
   renderHomeReadback(k);
   // 首页轮询必须同步「临时暂停」提示与按钮，不能只在打开页面时读一次：
   // 否则到期自动恢复、后台暂停或失败后，提示会停留在旧状态。
@@ -1424,6 +1450,9 @@ async function refresh(){
   }else if(paused){
     // 排除的应用在前台：fgwatch 临时关掉了拦截，切回其他应用自动恢复——不是故障
     w.textContent='暂停标记已设置；实际挂载与拦截状态尚需确认。';
+    w.style.display='block';
+  }else if(low){
+    w.textContent='低检测模式：不挂载 hosts，因此不会产生 /system/etc/hosts 挂载痕迹；域名拦截停用，规则与名单仍保留。需要域名拦截时可在「规则组合」里恢复。';
     w.style.display='block';
   }else{
     const needMount=(k.enabled==='1'&&Number(k.rules)>0&&k.mounted!=='1');
@@ -1699,7 +1728,7 @@ function updateResultMessage(result,output){
 // 只持久化固定枚举。未知提示绝不进入存储，包括异常消息和用户输入。
 const opRecord=(()=>{
   let enabled=false,epoch=null,db=null,available=false,changing=false,promptToken=null,queue=Promise.resolve();
-  const features=Object.freeze({verify:'自检',update:'更新',repair:'修复',tEn:'拦截开关',tAuto:'自动更新开关',bMount:'立即生效',bReb:'重新生成',bRoll:'恢复上次规则',bSuspend:'暂停设置',pLite:'轻量规则组合',pBal:'均衡规则组合',pStrong:'强力规则组合',pBrand:'系统广告规则',pDef:'恢复默认规则组合',bStReset:'重置统计',bProbe:'测试下载线路',sMon:'保存并扫描',bScan:'重新扫描',bBulkS:'批量拦截高置信',bBulkAll:'批量拦截全部',bUnAll:'撤销全部学习',bUndo:'撤销上一步学习',plOn:'开启本地路径锁定',plOff:'关闭本地路径锁定',plExSave:'保存路径排除名单',bShare:'生成并分享反馈',bReport:'生成反馈文件',srcToggle:'展开规则源',srcSync:'同步规则源',sourceChange:'规则源开关',appChoice:'应用列表选择',cAdd:'添加自定义源',tAutoLearn:'自动学习开关',skipToggle:'开屏跳过开关',apkInstall:'安装开屏组件',apkUninstall:'卸载开屏组件',sSkip:'保存开屏应用',sEnable:'开启缓存锁定',sDisable:'关闭缓存锁定',sApply:'立即锁定缓存',sDisc:'扫描缓存候选',sApps:'保存排除应用',fwOn:'开启防火墙',fwOff:'关闭防火墙',sWl:'保存白名单',sBl:'保存黑名单',bImp:'导入规则集',srcSwitch:'切换规则来源',bPwReset:'重置省电设置',sysOff:'关闭系统广告',sysOn:'恢复系统广告',xsofOff:'停用 XSOF',xsofOn:'恢复 XSOF',xsofPurge:'清空 XSOF 行为库'});
+  const features=Object.freeze({verify:'自检',update:'更新',repair:'修复',tEn:'拦截开关',tAuto:'自动更新开关',bMount:'立即生效',bReb:'重新生成',bRoll:'恢复上次规则',bSuspend:'暂停设置',pLite:'轻量规则组合',pBal:'均衡规则组合',pStrong:'强力规则组合',pBrand:'系统广告规则',pDef:'恢复默认规则组合',bLowDetectOn:'开启低检测模式',bLowDetectOff:'恢复域名拦截',bCheckFix:'检查并修复',bCheckFixDismiss:'清除检查提示',bStReset:'重置统计',bProbe:'测试下载线路',sMon:'保存并扫描',bScan:'重新扫描',bBulkS:'批量拦截高置信',bBulkAll:'批量拦截全部',bUnAll:'撤销全部学习',bUndo:'撤销上一步学习',plOn:'开启本地路径锁定',plOff:'关闭本地路径锁定',plExSave:'保存路径排除名单',bShare:'生成并分享反馈',bReport:'生成反馈文件',srcToggle:'展开规则源',srcSync:'同步规则源',sourceChange:'规则源开关',appChoice:'应用列表选择',cAdd:'添加自定义源',tAutoLearn:'自动学习开关',skipToggle:'开屏跳过开关',apkInstall:'安装开屏组件',apkUninstall:'卸载开屏组件',sSkip:'保存开屏应用',sEnable:'开启缓存锁定',sDisable:'关闭缓存锁定',sApply:'立即锁定缓存',sDisc:'扫描缓存候选',sApps:'保存排除应用',fwOn:'开启防火墙',fwOff:'关闭防火墙',sWl:'保存白名单',sBl:'保存黑名单',bImp:'导入规则集',srcSwitch:'切换规则来源',bPwReset:'重置省电设置',sysOff:'关闭系统广告',sysOn:'恢复系统广告',xsofOff:'停用 XSOF',xsofOn:'恢复 XSOF',xsofPurge:'清空 XSOF 行为库'});
   const levels=Object.freeze({confirmed:'命令结果已确认',attention:'已返回但需关注',unknown:'未确认',intent:'点击意图（非执行结果）'});
   const toastTemplates=Object.freeze({completed:'已完成',cancelled:'已取消',operation_failed:'操作失败',generated:'已生成',report_generated:'反馈报告已生成',report_failed:'报告生成失败',verify_incomplete:'自检未完成，请检查输出',verify_warning:'自检完成，有警告项',rules_generated:'规则已生成，请核查挂载及实际状态',settings_saved:'设置已保存，等待后台读取',dynamic_hidden:'动态提示已隐藏',dynamic_hidden_ok:'动态提示已隐藏（普通）',dynamic_hidden_warn:'动态提示已隐藏（警告）',dynamic_hidden_bad:'动态提示已隐藏（错误）',dynamic_hidden_other:'动态提示已隐藏（其他）',
     mount_unfinished:'挂载未完成，请核查挂载归属',mount_unknown:'挂载结果未知，请核查',blocking_unknown:'拦截状态未知，未执行挂载',blocking_disabled:'拦截开关未开启；未执行挂载',
@@ -1767,7 +1796,7 @@ const opRecord=(()=>{
       append(this.begin(),'TOAST',id)},
     attach(doc){try{
       const nodes=new Map();
-      for(const id of ['tEn','tAuto','bMount','bReb','bRoll','bSuspend','pLite','pBal','pStrong','pBrand','pDef','bStReset','bProbe','sMon','bScan','bBulkS','bBulkAll','bUnAll','bUndo','plOn','plOff','plExSave','bShare','bReport','srcToggle','srcSync','cAdd','tAutoLearn','skipToggle','apkInstall','apkUninstall','sSkip','sEnable','sDisable','sApply','sDisc','sApps','fwOn','fwOff','sWl','sBl','bImp','srcSwitch','bPwReset','sysOff','sysOn','xsofOff','xsofOn','xsofPurge']){
+      for(const id of ['tEn','tAuto','bMount','bReb','bRoll','bSuspend','bCheckFix','bCheckFixDismiss','pLite','pBal','pStrong','pBrand','pDef','bStReset','bProbe','sMon','bScan','bBulkS','bBulkAll','bUnAll','bUndo','plOn','plOff','plExSave','bShare','bReport','srcToggle','srcSync','cAdd','tAutoLearn','skipToggle','apkInstall','apkUninstall','sSkip','sEnable','sDisable','sApply','sDisc','sApps','fwOn','fwOff','sWl','sBl','bImp','srcSwitch','bPwReset','sysOff','sysOn','xsofOff','xsofOn','xsofPurge']){
         const node=doc.getElementById(id);if(node)nodes.set(node,id);
       }
       doc.addEventListener('click',e=>{try{
@@ -1927,6 +1956,17 @@ async function applyBrand(btn){
     }
   }
   })}
+function markSaveOk(btn,okText,tone){
+  try{
+    if(!btn||!btn.dataset)return;
+    if(!btn.dataset.label)btn.dataset.label=(btn.textContent||'').trim();
+    btn.classList.remove('ok','bad');
+    btn.classList.add(okText==='保存失败'||okText==='未确认'?'bad':'ok');
+    btn.textContent=okText||'已保存';
+    clearTimeout(btn.__saveTimer);
+    btn.__saveTimer=setTimeout(()=>{if(btn.classList){btn.classList.remove('ok','bad')}if(btn.dataset&&btn.dataset.label)btn.textContent=btn.dataset.label},2200);
+  }catch(e){}
+}
 async function saveList(w,sel,btn){
   // 护栏：文本框没载入过就不允许保存（否则可能把原本几百条的名单存成空）
   if(!(w==='wl'?window.__wlLoaded:window.__blLoaded)){toast('该名单还没安全载入，请重新进入名单页重试','warn');return}
@@ -1946,7 +1986,9 @@ async function saveList(w,sel,btn){
     let r;try{r=await execR(`${SH} wl_save '${b64(wlText)}'`,120000)}catch(e){toast('白名单保存结果未知，可能部分保存，请检查备份和文件','warn');return}
     if(r.code||r.out.includes('✗')){toast('白名单操作失败，可能部分保存，请检查备份和文件','warn');return}
     try{await refresh()}catch(e){}
-    toast(/^Rules:\s*\d+/m.test(r.out)?'白名单请求已执行；多文件状态和实际应用仍需核查':'白名单操作结果未确认，请核查文件和规则','warn');return}
+    const okW=/^Rules:\s*\d+/m.test(r.out);
+    markSaveOk(btn,okW?'白名单已保存':'未确认');
+    toast(okW?'白名单请求已执行；多文件状态和实际应用仍需核查':'白名单操作结果未确认，请核查文件和规则','warn');return}
    if(typeof window.__blacklistBase!=='string'||window.__blacklistSaving){blacklistFeedback('没有确认上次读取或保存的结果。先复制未保存内容，再重新打开名单页。');return}
    let next;try{next=b64($(sel).value)}catch(e){blacklistFeedback('没能读取输入内容，黑名单没有保存。','bad');return}
   const cmd=`sh ${MOD}/scripts/blacklist.sh save '${window.__blacklistBase}' '${next}'`;
@@ -1958,13 +2000,13 @@ async function saveList(w,sel,btn){
   finally{window.__blacklistSaving=false}
    if(saved.code){if(saved.code===2||String(saved.out||'').includes('blacklist-conflict'))window.__blacklistBase=null;blacklistFeedback(saved.code===2?'黑名单已被其他操作修改，请复制编辑内容后重新加载':'黑名单保存失败，没有继续重做。可以先重新打开名单页检查。','bad');return}
   window.__blacklistBase=next;
-   await applyBlacklistRules()})}
+   await applyBlacklistRules(btn)})}
 
 function blacklistFeedback(message,tone='warn'){
   const node=$('#blacklistOutcome');if(node)node.textContent=message;
   toast(message,tone);
 }
-async function applyBlacklistRules(){
+async function applyBlacklistRules(btn){
   let r,k;try{r=await execR(`${SH} rebuild`,120000)}catch(e){blacklistFeedback('黑名单已保存；没收到重做结果。点「查某一条」，不要重复保存。');return}
   try{k=await refresh()}catch(e){}
   const out=String(r.out||'');
@@ -1972,7 +2014,7 @@ async function applyBlacklistRules(){
   else if(/^hosts-candidate-pending=1$/m.test(out))blacklistFeedback('黑名单已保存，新规则也已生成；手机还没确认用上。点「查某一条」，不用重下。');
   else if(r.code||out.includes('✗')||!/^Rules:\s*\d+\s*$/m.test(out))blacklistFeedback('黑名单已保存，但没确认规则重做成功。点「检查模块」看原因。');
   else if(/^apply-deferred$/m.test(out))blacklistFeedback('黑名单已保存；当前没有切换规则。点「查某一条」看看手机现在用的规则。');
-  else if(k&&k.hosts_match==='1'&&k.enabled==='1'&&k.paused==='0'&&k.suspended==='0')blacklistFeedback('黑名单已保存，手机已读到保存的规则。想确认某个域名有没有被放行，点「查某一条」。','ok');
+  else if(k&&k.hosts_match==='1'&&k.enabled==='1'&&k.paused==='0'&&k.suspended==='0'){markSaveOk(btn,'黑名单已保存');blacklistFeedback('黑名单已保存，手机已读到保存的规则。想确认某个域名有没有被放行，点「查某一条」。','ok');}
   else if(k&&k.hosts_match==='0')blacklistFeedback('黑名单已保存，手机还在用另一份规则。点「查某一条」，不用重下。');
   else blacklistFeedback('黑名单已保存，规则也重做了。没查到手机用的是哪份；可以点「查某一条」。');
 }
@@ -2308,7 +2350,7 @@ $('#homeFeedback').addEventListener('toggle',e=>$('#bOpenFeedback').setAttribute
     new MutationObserver(()=>{dismiss.hidden=repair.hidden}).observe(repair,{attributes:true,attributeFilter:['hidden']});
   }
   $('#bLogHide').onclick=()=>{holder.open=false;holder.querySelector('summary').focus()};
-  $('#bLogClear').onclick=()=>{if(__op){toast('操作还在进行，等结束后再清除。','warn');return}output.textContent='';output.hidden=true;holder.open=false;holder.hidden=true;$('#bVerify').focus()};
+  $('#bLogClear').onclick=()=>{if(__op){toast('操作还在进行，等结束后再清除。','warn');return}output.textContent='';output.hidden=true;holder.open=false;holder.hidden=true;$('#bCheckFix').focus()};
   $('#bRepairDismiss').onclick=()=>{if(__op){toast('操作还在进行，等结束后再清除。','warn');return}repair.textContent='';repair.hidden=true;dismiss.hidden=true;$('#homeTools summary').focus()};
 }
 $('#bReb').onclick=e=>busy(e.currentTarget,async()=>{
@@ -2329,44 +2371,38 @@ $('#bReb').onclick=e=>busy(e.currentTarget,async()=>{
     try{await refresh()}catch(e){}
   }catch(err){box.textContent=String((err&&err.message)||err);toast('没收到结果，任务可能还在跑。先点「检查模块」，不要重复点。','warn')}
 });
-$('#bRepair').onclick=e=>busy(e.currentTarget,async()=>{
-  if(!await ask('要处理能确认的问题吗？\n\n会尝试补规则文件、启动需要的后台功能，或重试之前没下载到的品牌规则。不会强行换掉旧规则，也不会删除你的名单。'))return;
-  const recordToken=opRecord.begin();
-  opRecord.finish(recordToken,'repair','intent');
-  const result=$('#repairResult');result.hidden=false;result.textContent='正在执行修复，请稍候…';
-  await paint();
-  let rr;try{rr=await execR(`${SH} repair 2>&1`,180000)}catch(e){opRecord.finish(recordToken,'repair','unknown');result.textContent='没收到结果，任务可能还在跑。先点「检查模块」，不要重复修。';toast('暂时不知道修好没有','warn');return}
-  const t=rr.out||'',box=$('#log');box.hidden=false;box.textContent=t||'(无输出)';
-  const fixed=(t.match(/^repaired=(\d+)$/m)||[])[1],failed=(t.match(/^failed=(\d+)$/m)||[])[1];
-  opRecord.finish(recordToken,'repair',rr.code===null?'unknown':rr.code!==0?'attention':fixed===undefined||failed===undefined?'unknown':Number(failed)>0?'attention':'confirmed');
-  let summary;
-  const stopped=t.includes('修复失败：挂载归属未知');
-  if(stopped)summary='没有开始修：手机已经在用一份规则，净网不能安全地换掉它。回首页点「检查新规则」，不用重试修复。';
-  else if(fixed===undefined||failed===undefined)summary='没确认修好，有些操作可能已执行。先点「检查模块」；仍有问题可发报告。';
-  else if(rr.code||Number(failed)>0)summary='处理了 '+fixed+' 项，另有 '+failed+' 项未解决。先点「检查模块」，不用重复修。';
-  else summary=Number(fixed)>0?'处理了 '+fixed+' 项。手机是否用上新规则，请回首页检查。':'没发现可以自动修的问题。仍不正常时，可生成反馈报告。';
-  result.textContent=summary;
-  toast(stopped?'没有改动规则：当前不能安全替换':'见按钮下方的处理结果',rr.code||failed===undefined||Number(failed)>0?'warn':'ok');
-  try{await refresh()}catch(e){}
-});
-$('#bVerify').onclick=e=>busy(e.currentTarget,async()=>{
+$('#bCheckFix').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('先检查当前状态，再处理能确认的问题？\n\n只会修可验证的问题，不会强行替换旧规则，也不会删除名单。'))return;
   const recordToken=opRecord.begin();
   opRecord.finish(recordToken,'verify','intent');
-  // 与「下载最新规则」共用同一个日志框，避免两段输出叠在一起
-  const box=$('#log');
-  box.hidden=false;box.textContent='正在自检…';
-  try{
-    const r=await execR(`sh ${MOD}/scripts/verify.sh`,120000),out=r.out||'';
-    box.textContent=out||'（无输出）';
-    const details=$('#homeResult');if(details)details.open=true;
-    if(r.code!==0||!out.includes('结果：')){opRecord.finish(recordToken,'verify','unknown');toast('检查没跑完。先看「操作输出」；仍有问题可发报告。','warn');return}
-    opRecord.finish(recordToken,'verify',out.indexOf('✗')>=0||out.indexOf('⚠')>=0?'attention':'confirmed');
-    // 结果里有 ✗ 就报警告色
-    if(out.indexOf('✗')>=0){toast('发现问题，已展开「操作输出」','bad')}
-    else if(out.indexOf('⚠')>=0){toast('检查完了，有几项需要留意','warn')}
-    else{toast('检查过的项目没有发现问题','warn')}
-  }catch(err){opRecord.finish(recordToken,'verify','unknown');box.textContent='没能检查完：'+(err.message||err);toast('检查没跑完，可以先生成反馈报告','warn')}
+  opRecord.finish(recordToken,'repair','intent');
+  const result=$('#checkFixResult');result.hidden=false;result.textContent='正在检查，请稍候…';
+  await paint();
+  const box=$('#log');box.hidden=false;
+  let vr;try{vr=await execR(`sh ${MOD}/scripts/verify.sh`,150000)}catch(x){opRecord.finish(recordToken,'verify','unknown');result.textContent='检查没跑完，未进行修复。可稍后重试或生成反馈报告。';toast('检查没跑完，没有开始修复','warn');return}
+  const vout=vr.out||'';box.textContent=vout||'(无输出)';
+  const details=$('#homeResult');if(details)details.open=true;
+  if(vr.code!==0||!vout.includes('结果：')){opRecord.finish(recordToken,'verify','unknown');result.textContent='检查结果不完整，没有开始修复。先看「操作输出」。';toast('检查没跑完，没有开始修复','warn');return}
+  const bad=(vout.match(/异常\s*(\d+)\s*项/)||[])[1];
+  const needFix=/\b(✗|⚠)/.test(vout)||(bad&&Number(bad)>0);
+  if(!needFix){opRecord.finish(recordToken,'verify','confirmed');result.textContent='检查通过，没有需要修复的问题。';toast('检查通过，没有需要修复的问题','ok');try{await refresh()}catch(e){};return}
+  result.textContent='检查发现需要处理的项目，正在尝试修复…';
+  await paint();
+  let rr;try{rr=await execR(`${SH} repair 2>&1`,180000)}catch(x){opRecord.finish(recordToken,'repair','unknown');result.textContent='修复没收到结果，可能还在跑。先看「操作输出」，不要重复点。';toast('修复结果未知','warn');return}
+  const t=rr.out||'';box.textContent=(vout+'\n\n----- 修复 -----\n'+t).trim();
+  const fixed=(t.match(/^repaired=(\d+)$/m)||[])[1],failed=(t.match(/^failed=(\d+)$/m)||[])[1];
+  opRecord.finish(recordToken,'repair',fixed===undefined||failed===undefined?'unknown':Number(failed)>0?'attention':'confirmed');
+  let summary;
+  const stopped=t.includes('修复失败：挂载归属未知');
+  if(stopped)summary='没有开始修：手机已经在用一份规则，不能安全替换它。先看「操作输出」。';
+  else if(fixed===undefined||failed===undefined)summary='修复结果不完整；先看「操作输出」，不要重复点。';
+  else if(Number(failed)>0)summary='处理了 '+fixed+' 项，另有 '+failed+' 项未解决。';
+  else summary=Number(fixed)>0?'已处理 '+fixed+' 项，建议再检查一次确认。':'检查提示有问题，但没有可自动修复的项。';
+  result.textContent=summary;
+  toast(stopped?'没有改动规则：当前不能安全替换':(Number(failed)>0?'有些问题未解决，见上方结果':'已执行检查并处理'),(!stopped&&Number(failed||0)===0)?'ok':'warn');
+  try{await refresh()}catch(e){}
 });
+$('#bCheckFixDismiss').onclick=()=>{const r=$('#checkFixResult');r.textContent='';r.hidden=true;$('#checkFixDismissRow').hidden=true};
 $('#bMount').onclick=e=>busy(e.currentTarget,async()=>{
   // 拦截总开关没开时挂载本来就不做，先提示开开关，别误报成「挂载失败请重启」
   let state;try{state=await execR(`${SH} status`,20000)}catch(e){toast('拦截状态未知，未执行挂载','warn');return}
@@ -2404,6 +2440,20 @@ async function changeHostsBootOff(action){
 }
 $('#bHostsOffNext').onclick=e=>busy(e.currentTarget,()=>changeHostsBootOff('queue-hosts-off'));
 $('#bHostsOffCancel').onclick=e=>busy(e.currentTarget,()=>changeHostsBootOff('cancel-hosts-off'));
+$('#bLowDetectOn').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('开启低检测模式？\n\n不挂载 hosts，避免 /system/etc/hosts 挂载痕迹；域名拦截会停用，路径锁定、开屏跳过、规则与名单仍保留。'))return;
+  let r;try{r=await execR(`${SH} lowdetect 1`,120000)}catch(x){toast('低检测模式结果未知，请核查状态','warn');return}
+  try{await refresh()}catch(x){}
+  if(r.code||!/^low-detect=1$/m.test(r.out||''))toast('低检测模式未确认生效，请核查状态','warn');
+  else toast('低检测模式已开启；域名拦截已停用，规则仍保留','ok');
+});
+$('#bLowDetectOff').onclick=e=>busy(e.currentTarget,async()=>{
+  if(!await ask('恢复域名拦截？\n\n将重新挂载 hosts；如果某些应用会检测 /system/etc/hosts 挂载，请继续留在低检测模式。'))return;
+  let r;try{r=await execR(`${SH} lowdetect 0`,120000)}catch(x){toast('恢复结果未知，请核查状态','warn');return}
+  try{await refresh()}catch(x){}
+  if(r.code||!/^low-detect=0$/m.test(r.out||''))toast('未能确认恢复域名拦截，请核查状态','warn');
+  else toast('已恢复域名拦截，实际生效请核查首页状态','ok');
+});
 $('#bRoll').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('恢复到上次更新前的规则？\n\n适合刚更新完规则出现异常时用。恢复后想拉新规则再点「下载最新规则」即可。'))return;
   try{
@@ -3945,7 +3995,9 @@ async function observeStatus(){
 }
 async function loadObserve(){
   const t=await exec(`${OB} top 20`);
-  const rows=t.split('\n').filter(Boolean).map(l=>{const[d,b,c]=l.split('|');return{d,b:b==='1',c:Number(c)||0}});
+  // 只在这里显示「已命中规则」的域名；未命中的域名统一放到下面的疑似域名区，
+  // 两组互斥，避免同一域名在上下两个列表重复出现。
+  const rows=t.split('\n').filter(Boolean).map(l=>{const[d,b,c]=l.split('|');return{d,b:b==='1',c:Number(c)||0}}).filter(x=>x.d&&x.b);
   // 归属标注只读：可选，失败不影响列表；不改变拦截/放行。
   let owners={};
   try{
@@ -3955,13 +4007,13 @@ async function loadObserve(){
     });
   }catch(e){}
   $('#otop').innerHTML=rows.length?rows.map(x=>`<div class="row"><div style="min-width:0"><div class="ell">${esc(x.d)}</div>
-    <div class="mut ell">${x.c} 次${x.b?' · 已在规则内':''}${owners[x.d]?' · '+esc(owners[x.d]):''}</div></div><button class="sec sm" data-blk="${esc(x.d)}">拉黑</button></div>`).join('')
-    :'<div class="mut" style="padding:8px 0">暂无记录（开启观察后多刷几个 App）</div>';
+    <div class="mut ell">${x.c} 次 · 已在规则内${owners[x.d]?' · '+esc(owners[x.d]):''}</div></div><button class="sec sm" data-blk="${esc(x.d)}">拉黑</button></div>`).join('')
+    :'<div class="mut" style="padding:8px 0">暂无已命中的域名（开启观察后多刷几个 App）</div>';
   try{await loadSuspects()}catch(e){}
 }
 $('#otop').addEventListener('click',async e=>{const b=e.target;if(!b.dataset||!b.dataset.blk)return;
   const d=b.dataset.blk;if(!/^[a-z0-9.-]+$/.test(d))return;
-  if(!await ask('把 '+d+' 加入黑名单？\n\n注意：这里列的是「观察到的全部域名」，不是广告域名。如果它是内容 CDN（比如 alipayobjects、taobao 这类），拦了 App 可能图片视频加载失败。'))return;
+  if(!await ask('把 '+d+' 加入黑名单？\n\n这里列的是已在规则内（已拦截）的域名。如果它是内容 CDN（比如 alipayobjects、taobao 这类），拦了 App 可能图片视频加载失败。'))return;
   await busy(b,async()=>{let saved;try{saved=await execR(`sh ${MOD}/scripts/blacklist.sh append '${d}'`,120000)}catch(e){window.__blacklistBase=null;toast('拉黑结果未知，请核查名单','warn');return}
     if(saved.code){toast('拉黑保存失败，未继续重建','bad');return}
     window.__blacklistBase=null;

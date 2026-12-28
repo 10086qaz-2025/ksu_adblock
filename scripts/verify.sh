@@ -29,12 +29,15 @@ p "  · 当前 hosts 中 0.0.0.0 规则：$_live 条"
 _full=$(grep -c '^0\.0\.0\.0' "$DATA/hosts.full" 2>/dev/null); _full=${_full:-0}
 p "  · 应有规则：$_full 条（完整副本）"
 _m=$(grep ' /system/etc/hosts ' /proc/mounts 2>/dev/null | head -1 | cut -c1-60)
+_lowdetect=0; [ -f "$DATA/lowdetect" ] && [ ! -L "$DATA/lowdetect" ] && _lowdetect=1
 if [ -n "$_m" ]; then
   p "  · hosts 挂载：$_m…"
 else
   p "  · hosts 挂载：无（用的是系统原文件）"
 fi
-if [ "$_live" -lt 10 ] && [ "$_full" -ge 10 ]; then
+if [ "$_lowdetect" = 1 ]; then
+  p "  · 当前为低检测模式：不挂载 hosts，域名拦截停用（路径锁定/开屏跳过/规则与名单保留）。"
+elif [ "$_live" -lt 10 ] && [ "$_full" -ge 10 ]; then
   p "  $W 生效规则远少于应有规则 —— 规则没挂上（点「立即生效」或重启）"
   warn=$((warn+1))
 fi
@@ -44,7 +47,7 @@ if [ -r /system/etc/hosts ] && [ -s "$DATA/hosts.full" ] && [ -r "$DATA/hosts.fu
   if [ "$_cmp" = 0 ]; then
     p '  · 系统 hosts 与完整副本内容一致（不代表实际 DNS 拦截已验证）'
   elif [ "$_cmp" = 1 ]; then
-    if [ -f "$DATA/disabled" ] || [ -f "$DATA/paused" ] || [ -f "$DATA/suspended" ]; then
+    if [ "$_lowdetect" = 1 ] || [ -f "$DATA/disabled" ] || [ -f "$DATA/paused" ] || [ -f "$DATA/suspended" ]; then
       p '  · 系统 hosts 与完整副本不同；当前有关闭或暂停标记，可能属于预期状态，仍需核查。'
     else
       p "  $W 系统 hosts 与完整规则副本内容不一致，可能仍在使用旧规则；归属不明的挂载不会自动卸载，请查看修复结果或重启后重新自检。"
@@ -62,7 +65,10 @@ fi
 # ---------- 1. hosts 挂载 ----------
 p ""
 p "【1】hosts 拦截"
-if [ -f /system/etc/hosts ] && [ -r /system/etc/hosts ]; then
+if [ "$_lowdetect" = 1 ]; then
+  p "  $Y 低检测模式已开启，不挂载 hosts（因此不产生 /system/etc/hosts 挂载痕迹）；域名拦截停用。"
+  ok=$((ok+1))
+elif [ -f /system/etc/hosts ] && [ -r /system/etc/hosts ]; then
   n=$_live
   mark=$(head -n1 /system/etc/hosts 2>/dev/null)
   # 判断「挂没挂上」看首行标记 + 规则数，不按 1000 条的硬阈值：

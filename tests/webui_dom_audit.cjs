@@ -58,10 +58,10 @@ function wiring(el,event){
   async function open(name){d.querySelector(`#tabbar [data-tab="${name}"]`).click();await sleep(115);}
   async function click(id){d.getElementById(id).click();await sleep(105);}
   function recorded(rx){return calls.some(c=>rx.test(c));}
-  await open('home');await click('bVerify');
-  assert(d.querySelector('#bVerify use[href="#ui-shield"]'),'忙碌结束后保留原来的 SVG 图标');
-  assert(recorded(/verify\.sh$/),JSON.stringify({calls,errors,button:d.getElementById('bVerify').outerHTML}));
-  assert.match(d.getElementById('log').textContent,/结果：/);exercised.push('首页：自检按钮和结果');
+  await open('home');await click('bCheckFix');assert(d.getElementById('modal').classList.contains('show'));await click('mok');
+  assert(d.querySelector('#bCheckFix use[href="#ui-shield"]'),'忙碌结束后保留原来的 SVG 图标');
+  assert(recorded(/verify\.sh$/),JSON.stringify({calls,errors,button:d.getElementById('bCheckFix').outerHTML}));
+  assert.match(d.getElementById('checkFixResult').textContent,/检查/);exercised.push('首页：检查并修复按钮和结果');
   assert.equal(d.getElementById('bMount').disabled,true,'paused blocks remount, not self-check');
   await click('bStReset');assert(d.getElementById('modal').classList.contains('show'));
   await click('mno');assert(!recorded(/stats\.sh reset$/));exercised.push('首页：取消重置统计不写入');

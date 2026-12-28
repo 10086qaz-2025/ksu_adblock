@@ -17,7 +17,6 @@ vm.runInContext(html.slice(a,b)+'\n}',c);
   assert.match(nodes['#homeHeadline'].textContent,/还没用上/,'相同条数不能掩盖字节差异');
   assert.match(nodes['#homeReadback'].textContent,/还没备好/);
   assert.equal(nodes['#bMount'].hidden,true);
-  assert.equal(nodes['#bRepair'].hidden,true);
   assert.equal(nodes['#hostsStageRow'].hidden,true);
   assert.equal(nodes['#bHostsReadback'].hidden,false);
   assert.match(nodes['#homeSummary'].textContent,/暂时不能确定/);

@@ -168,6 +168,8 @@ _ui_diagnostic() {
       feature["bReb"]="重新生成"; feature["bRoll"]="恢复上次规则"; feature["bSuspend"]="暂停设置";
       feature["pLite"]="轻量规则"; feature["pBal"]="均衡规则"; feature["pStrong"]="强力规则";
       feature["pBrand"]="系统广告规则"; feature["pDef"]="恢复默认规则"; feature["bStReset"]="重置统计";
+      feature["bLowDetectOn"]="开启低检测模式"; feature["bLowDetectOff"]="恢复域名拦截";
+      feature["bCheckFix"]="检查并修复"; feature["bCheckFixDismiss"]="清除检查提示";
       feature["bProbe"]="测试下载线路"; feature["sMon"]="保存并扫描"; feature["bScan"]="重新扫描";
       feature["bBulkS"]="批量拦截高置信"; feature["bBulkAll"]="批量拦截全部"; feature["bUnAll"]="撤销全部学习";
       feature["bUndo"]="撤销上一步学习"; feature["plOn"]="开启路径锁定"; feature["plOff"]="关闭路径锁定";

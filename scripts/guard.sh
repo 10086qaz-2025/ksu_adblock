@@ -245,7 +245,7 @@ rule_heal() {
 # 挂载健康检查：只在「未禁用、未暂停」时管，避免和禁用/排除状态打架
 mount_watchdog() {
   # 暂停、禁用或标记对象异常时都不能尝试重挂；不要每轮制造失败日志。
-  for _mw_flag in disabled paused suspended; do
+  for _mw_flag in disabled paused suspended lowdetect; do
     [ -L "$DATA/$_mw_flag" ] && return 0
     [ -e "$DATA/$_mw_flag" ] && return 0
   done

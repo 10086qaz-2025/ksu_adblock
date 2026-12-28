@@ -13,7 +13,7 @@ const env={...process.env,ADB_DATA:data,PATH:bin+':'+process.env.PATH};
 const c=vm.createContext({window:{__tabHooks:{}},DATA:data,MOD:mod,SH:'fake-adblock',
   $:s=>nodes[s],b64:s=>Buffer.from(s,'utf8').toString('base64'),atob:s=>Buffer.from(s,'base64').toString('binary'),escape,decodeURIComponent,
   busy:async(_,fn)=>fn(),ask:async()=>confirm,toast:s=>messages.push(s),refresh:async()=>{},exec:()=>{throw Error('unexpected exec')},
-  execR:async cmd=>{calls.push(cmd);
+  markSaveOk:()=>{},execR:async cmd=>{calls.push(cmd);
     if(cmd.startsWith('cat ')){if(readFail==='wl')return {code:1,out:''};return {code:0,out:fs.readFileSync(cmd.slice(4),'utf8')}}
     if(cmd.includes('blacklist.sh')){if(readFail==='bl'&&cmd.endsWith(' read'))return {code:1,out:''};if(mode==='truncated'&&cmd.endsWith(' read'))return {code:0,out:'BYTES:4\nb2xk'};if(mode==='timeoutSave'&&cmd.includes(' save '))throw Error('timeout');const r=cp.spawnSync('sh',['-c',cmd],{env,encoding:'utf8'});return {code:r.status,out:r.stdout}}
     if(cmd.includes('wl_save')){if(mode==='timeout')throw Error('timeout');return {code:mode==='fail'?1:0,out:mode==='deferred'?'apply-deferred\nRules: 10':'Rules: 10'}}
