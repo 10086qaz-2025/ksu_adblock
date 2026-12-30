@@ -385,18 +385,18 @@ footer a{color:var(--muted);text-decoration:underline}
   <h1 class="rise d1">规则拦截，谨慎共存</h1>
   <p class="sub rise d2">以 hosts 域名拦截为主的去广告模块，不接管 53 端口；还提供可选的开屏跳过、缓存锁定和后台监测。</p>
   <div class="badges rise d2">
-    <span class="badge">v3.9.175 测试版</span>
+    <span class="badge">v3.9.176 测试版</span>
     <span class="badge">可选后台功能</span>
     <span class="badge">离线可用</span>
     <span class="badge">3 MB</span>
     <span class="badge">76,758 条内置基线</span>
   </div>
   <div class="cta2 rise d3">
-    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.175-test.zip">下载安装包</a>
-    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.175-test/ksu_adblock-v3.9.175-test.zip">GitHub 备用线路</a>
+    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.176-test.zip">下载安装包</a>
+    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.176-test/ksu_adblock-v3.9.176-test.zip">GitHub 备用线路</a>
     <a class="btn ghost" href="#changes">版本更新</a>
   </div>
-  <p class="note">当前下载为 v3.9.175 测试版，不走正式版自动更新。新增低检测模式：不挂载 hosts、域名拦截停用，避免触发宿主的挂载类环境检测；入口在首页「规则组合」。首页诊断区收进折叠块并合并为「检查并修复」；白名单/黑名单保存后有成功态。观察列表命中与疑似两组不再重复。未做 Android 真机验证。</p>
+  <p class="note">当前下载为 v3.9.176 测试版，不走正式版自动更新。移除 175 的低检测模式；修复定时暂停到期不自动恢复、模块页说明不更新；修复同步应用列表失败。首页诊断区折叠与「检查并修复」、保存成功态、观察列表去重保留。未做 Android 真机验证。</p>
   <details class="note"><summary>KernelSU 提示 Installation Blocked，无法安装？</summary>
     <p>若提示“自定义安装器元模块已禁用”（Current state: Disabled），通常是当前运行的元模块已被标记为禁用。请先在 KernelSU 模块列表确认它的名称；若是你原本使用且信任的元模块，可重新启用并重启后再试。</p>
     <p>若提示 Pending changes，请先重启。新版本 KernelSU 可能需要独立的元模块；没有安装时请查阅 <a href="https://kernelsu.org/guide/metamodule.html" target="_blank" rel="noopener">KernelSU 元模块官方说明</a>，确认适合设备的方案。元模块影响所有模块，不要随意卸载或同时安装多个。</p>
@@ -553,7 +553,7 @@ footer a{color:var(--muted);text-decoration:underline}
   <p class="lead">展示最近 5 个版本（含当前版）的更新记录和下载；更早版本仍保留在发布记录中。</p>
   <div id="verlist"></div>
   <p class="note" style="margin-top:20px">
-    最新版提供 <a href="./ksu_adblock-v3.9.175-test.zip.sha256">校验</a> 值，下载后建议核对。
+    最新版提供 <a href="./ksu_adblock-v3.9.176-test.zip.sha256">校验</a> 值，下载后建议核对。
     主下载按钮走 jsDelivr CDN，域名不含 github.com，不会被「GitHub 加速」类插件改写。
     更早的完整历史见 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。
   </p>
@@ -630,6 +630,7 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <script>
 const VERSIONS=[
+{v:`v3.9.176-test`,h:`<h4>移除低检测并修暂停恢复/应用同步</h4><p>移除 175 的低检测模式（不挂载 hosts）及首页入口，域名拦截恢复原样。修复定时暂停到时间不自动恢复、模块页说明不更新：suspend 后按剩余时间另起一次性定时恢复，守护进程睡眠也按最近到期时间截短；自动恢复先校验暂停记录再动挂载。修复同步应用列表失败：兼容管理器返回数组、容忍 pm 警告行、同步中点击会排队重试并显示失败原因。</p><p>记录 GKD 订阅来源（仅记录，未实现）。未做 Android 真机验证。</p>`},
 {v:`v3.9.175-test`,h:`<h4>低检测模式与首页整理</h4><p>新增低检测模式（首页「规则组合」）：开启后不挂载 hosts、域名拦截停用，规则与名单、路径锁定、开屏跳过保留，用于避免会被宿主机挂载检测的应用报警。修复低检测与启用/关闭/暂停的语义冲突。</p><p>首页诊断区收进折叠块，原「检查模块」「处理可修的问题」合并为「检查并修复」；观察列表命中与疑似两组不再重复显示；白名单/黑名单保存后按钮短暂显示保存成功态。</p><p>未做 Android 真机验证。</p>`},
 {v:`v3.9.173-test`,h:`<h4>域名归属、疑似列表与厂商放行</h4><p>新增域名归属标注词库与只读查询，查某一条和观察列表显示中文归属；新增疑似域名列表，只列未命中规则的观察域名，确认后才拉黑；新增厂商服务放行清单，精确域名并入默认白名单层，老用户升级也生效；白名单兼容 @@||domain^ 写法。不改变现有拦截/强制拦截优先级。</p><p>未做 Android 真机验证。</p>`},
 {v:`v3.9.172-test`,h:`<h4>卸载恢复系统状态</h4><p>卸载时先把后台任务停掉，解锁路径/缓存、卸载本模块的 hosts；系统广告开关、XSOF、防火墙、开屏组件和观察器等需要框架才能恢复的项，写入计划并在开机后自动继续，失败保留待下次重试。</p><p>修复 pathlock.patterns 最后一行缺换行、通配模式不生效；boot-safety 锁按本次开机 ID 命名，被强杀或断电留下的旧锁不再挡住下次开机。</p><p>未做 Android 真机验证；旧版 v3.9.108 的卸载脚本会直接删除数据目录，需先升级到本版再卸载。</p>`},

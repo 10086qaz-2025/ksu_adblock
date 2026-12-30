@@ -452,12 +452,6 @@ button .ui-icon{margin-inline-end:5px}
 .console-fold-body{padding:3px 10px 10px}
 .console-fold-body>.card{padding:11px;border-radius:12px;margin:0 0 7px;box-shadow:none}
 .console-fold-body>.card:last-child{margin-bottom:0}
-.lowdetect-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
-.lowdetect-row>div:first-child{min-width:0;display:flex;flex-direction:column;gap:2px}
-.lowdetect-row .mut{font-size:var(--fs-sm);line-height:1.4}
-.lowdetect-row .btns{margin:0;flex:none}
-.lowdetect-row .btns>button{min-height:36px;padding:6px 10px;font-size:var(--fs-sm)}
-.lowdetect-row .btns>button[hidden]{display:none}
 .home-quick .console-item .sw{width:40px;height:23px}
 .home-quick .console-item .sw i::before{width:17px;height:17px}
 .home-quick .console-item .sw input:checked+i::before{transform:translateX(17px)}
@@ -613,7 +607,7 @@ pre{max-height:clamp(130px,40vh,310px);font-size:var(--fs-sm);color:var(--tx);ov
   <symbol id="ui-eye" viewBox="0 0 24 24"><path d="M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
 </svg>
 <header class="brand">
-  <div class="brand-identity"><span class="brand-mark"><svg class="ui-icon" aria-hidden="true"><use href="#ui-shield"/></svg></span><div><strong class="brand-name">净网</strong><small class="brand-meta">NETCLEAN · v3.9.175 测试版</small></div></div>
+  <div class="brand-identity"><span class="brand-mark"><svg class="ui-icon" aria-hidden="true"><use href="#ui-shield"/></svg></span><div><strong class="brand-name">净网</strong><small class="brand-meta">NETCLEAN · v3.9.176 测试版</small></div></div>
 </header>
 <div class="view-heading"><div class="view-kicker" id="viewKicker">首页 · 使用状态</div><h1 id="ttl">规则防护</h1><p id="viewDescription">看看手机正在用哪份规则，以及什么时候更新过。</p></div>
 <div id="bad"></div>
@@ -698,16 +692,11 @@ pre{max-height:clamp(130px,40vh,310px);font-size:var(--fs-sm);color:var(--tx);ov
   <div class="mut">先用「均衡」。「系统广告」可另外开启，不替换其他组合。<span id="wxhint" style="display:none"></span></div>
   <div class="btns three"><button class="sec" data-nc="1" id="pLite">轻量</button><button class="sec" data-nc="1" id="pBal">均衡</button><button class="sec" data-nc="1" id="pStrong">强力</button></div>
   <div class="btns two"><button class="sec" data-nc="1" data-state="unknown" id="pBrand">系统广告（待确认）</button><button class="sec" data-nc="1" id="pDef">恢复默认组合</button></div>
-  <div class="lowdetect-row">
-    <div><b>低检测模式</b><span class="mut" id="lowDetectNote">不挂载 hosts</span></div>
-    <div class="btns"><button class="sec" data-nc="1" id="bLowDetectOn" hidden>开启低检测</button><button class="sec" data-nc="1" id="bLowDetectOff" hidden>恢复域名拦截</button></div>
-  </div>
   <details class="note"><summary>几组规则有什么区别？</summary><div class="mut">
   <b>轻量</b>：约 2 万条，覆盖小、误拦少。<br>
   <b>均衡</b>：约 16 万条，日常首选。<br>
   <b>强力</b>：覆盖更广，可能让个别应用异常。<br>
   <b>系统广告</b>：按手机品牌加对应规则，可与其他组合叠加。<br>
-  <b>低检测</b>：不挂载 hosts，避免挂载痕迹；域名拦截停用，规则与名单保留。<br>
    ⚠ 广告和正常内容同域名时，域名规则拦不住。</div></details></div></div></details>
 <details class="console-fold console-group" id="homeDiag">
 <summary class="console-item"><svg class="ui-icon" aria-hidden="true"><use href="#ui-tools"/></svg><span>诊断与设置</span></summary>
@@ -1392,12 +1381,11 @@ let HOMEK={};
 try{const c=localStorage.getItem('ksu_home_cache');if(c)HOMEK=JSON.parse(c)||{}}catch(e){}
 function homeStatusDisplay(k){
   const live=Number(k.live||0),paused=k.paused==='1'||k.suspended==='1';
-  const low=k.lowdetect==='1';
   const active=k.enabled==='1'&&!paused&&live>0&&k.hosts_match==='1'&&k.mounted==='1';
   const stale=k.enabled==='1'&&!paused&&k.mounted==='1'&&live>0&&k.hosts_match==='0';
   const disabledMounted=k.enabled==='0'&&k.mounted==='1'&&live>0;
-  const label=k.enabled==='0'?(disabledMounted?'关闭状态待确认':'已关闭'):k.enabled!=='1'?'状态待确认':low&&!paused?'低检测·不挂载':paused?'暂停状态待确认':active?'已挂载·规则一致':stale?'已挂载·规则不一致':'状态待确认';
-  return {active,stale,paused,disabledMounted,low,label};
+  const label=k.enabled==='0'?(disabledMounted?'关闭状态待确认':'已关闭'):k.enabled!=='1'?'状态待确认':paused?'暂停状态待确认':active?'已挂载·规则一致':stale?'已挂载·规则不一致':'状态待确认';
+  return {active,stale,paused,disabledMounted,label};
 }
 function renderHomeReadback(k,cached=false){
   const put=(id,value)=>{const el=$(id);if(el)el.textContent=value};
@@ -1405,37 +1393,33 @@ function renderHomeReadback(k,cached=false){
   put('#homeLive',/^\d+$/.test(count)?Number(count).toLocaleString():'–');
   put('#homeToggleState',cached?'开关状态待核对':k.enabled==='1'?'已请求开启':'已请求关闭');
   if(cached){put('#homeReadback','上次读取 · 正在核对');return}
-  const {paused,active,low}=homeStatusDisplay(k);
+  const {paused,active}=homeStatusDisplay(k);
   const pending=k.enabled==='1'&&!paused&&k.hosts_match==='0';
   const old=k.hosts_mount_hint==='old-module-file';
   const blocked=pending&&(k.mounted==='1'||old||k.hosts_mount_hint==='occupied'),ready=k.hosts_prepared==='1';
-  put('#homeHeadline',paused?'已请求暂停拦截':k.enabled==='0'?'已请求关闭拦截':low?'低检测模式：不挂载 hosts':pending?'手机还没用上新规则':active||k.hosts_match==='1'?'手机已读到保存的规则':'还没查清手机用的是哪份规则');
-  put('#homeSummary',pending?(old?'新规则已经存好了。手机还在用净网上一份旧规则，拦截没有全关。不用再下载。':blocked?'新规则已经存好了，但手机正在用另一份规则，暂时不能确定来自哪个模块。':'新规则已经存好了，还没有确认手机在用它。'):low?'域名拦截已停用，因此不会产生 /system/etc/hosts 挂载痕迹；路径锁定、开屏跳过、规则与名单仍保留。':'这里只能检查手机读到的规则，不能保证每个应用里的广告都能去掉。');
+  put('#homeHeadline',paused?'已请求暂停拦截':k.enabled==='0'?'已请求关闭拦截':pending?'手机还没用上新规则':active||k.hosts_match==='1'?'手机已读到保存的规则':'还没查清手机用的是哪份规则');
+  put('#homeSummary',pending?(old?'新规则已经存好了。手机还在用净网上一份旧规则，拦截没有全关。不用再下载。':blocked?'新规则已经存好了，但手机正在用另一份规则，暂时不能确定来自哪个模块。':'新规则已经存好了，还没有确认手机在用它。'):'这里只能检查手机读到的规则，不能保证每个应用里的广告都能去掉。');
   put('#homeReadback',ready?'新文件已备好':k.hosts_prepared==='0'?'还没备好开机要用的文件':'暂时查不到开机文件');
   const show=(id,value)=>{const x=$(id);if(x)x.hidden=!value};
   show('#bHostsReadback',pending);
   show('#bMount',!blocked);show('#homeBlockedTools',blocked);
    const offQueued=k.hosts_off_next_boot==='1',canStage=k.hosts_manager_can_stage==='1';
    show('#hostsStageRow',pending&&(!blocked||canStage)&&!offQueued&&k.hosts_prepared==='0');
-  show('#hostsBootAction',!low&&(offQueued||(canStage&&k.enabled==='1')));
+  show('#hostsBootAction',offQueued||(canStage&&k.enabled==='1'));
   show('#bHostsOffNext',!offQueued);show('#bHostsOffCancel',offQueued);
   put('#hostsBootNote',offQueued?'已预约下次完整开机关闭。现在的规则没有改变。':'此设备的挂载无法立即关闭。可预约在下次完整开机时关闭。');
-  show('#bLowDetectOn',!low&&k.enabled==='1');
-  show('#bLowDetectOff',low);
-  put('#lowDetectNote',low?'已开启：不挂载 hosts，域名拦截停用':'不挂载 hosts，避免挂载痕迹');
   const actions=$('#homeActions');if(actions&&actions.dataset)actions.dataset.blocked=blocked?'1':'0';
 }
 async function refresh(){
   const r=await execR(`${SH} home`,30000),k=kv(r.out||'');
   if(r.code||!/^\d+$/.test(k.rules||'')||!/^\d+$/.test(k.live||'')||!['0','1'].includes(k.enabled)||!['0','1'].includes(k.mounted)||!['0','1'].includes(k.paused)||!['0','1'].includes(k.suspended))throw new Error('状态读取不完整');
-  if(!['0','1'].includes(k.lowdetect||'0'))throw new Error('状态读取不完整');
   HOMEK=k;
   // 缓存到本地：下次打开先显示这些数字，再后台刷新
   try{localStorage.setItem('ksu_home_cache',JSON.stringify(k))}catch(e){}
   countUp($('#rules'),k.rules);$('#tEn').checked=k.enabled==='1';$('#tEn').disabled=!!$('#tEn').dataset.toggleLock||!['0','1'].includes(k.enabled);
   if(F.auto&&$('#tAuto')){$('#tAuto').checked=k.auto==='1';$('#tAuto').disabled=!!$('#tAuto').dataset.toggleLock||!['0','1'].includes(k.auto)}
   $('#upd').textContent='上次更新：'+(k.updated==='never'||!k.updated?'从未':k.updated);
-  const {active,stale,paused,disabledMounted,label,low}=homeStatusDisplay(k);
+  const {active,stale,paused,disabledMounted,label}=homeStatusDisplay(k);
   renderHomeReadback(k);
   // 首页轮询必须同步「临时暂停」提示与按钮，不能只在打开页面时读一次：
   // 否则到期自动恢复、后台暂停或失败后，提示会停留在旧状态。
@@ -1450,9 +1434,6 @@ async function refresh(){
   }else if(paused){
     // 排除的应用在前台：fgwatch 临时关掉了拦截，切回其他应用自动恢复——不是故障
     w.textContent='暂停标记已设置；实际挂载与拦截状态尚需确认。';
-    w.style.display='block';
-  }else if(low){
-    w.textContent='低检测模式：不挂载 hosts，因此不会产生 /system/etc/hosts 挂载痕迹；域名拦截停用，规则与名单仍保留。需要域名拦截时可在「规则组合」里恢复。';
     w.style.display='block';
   }else{
     const needMount=(k.enabled==='1'&&Number(k.rules)>0&&k.mounted!=='1');
@@ -1728,7 +1709,7 @@ function updateResultMessage(result,output){
 // 只持久化固定枚举。未知提示绝不进入存储，包括异常消息和用户输入。
 const opRecord=(()=>{
   let enabled=false,epoch=null,db=null,available=false,changing=false,promptToken=null,queue=Promise.resolve();
-  const features=Object.freeze({verify:'自检',update:'更新',repair:'修复',tEn:'拦截开关',tAuto:'自动更新开关',bMount:'立即生效',bReb:'重新生成',bRoll:'恢复上次规则',bSuspend:'暂停设置',pLite:'轻量规则组合',pBal:'均衡规则组合',pStrong:'强力规则组合',pBrand:'系统广告规则',pDef:'恢复默认规则组合',bLowDetectOn:'开启低检测模式',bLowDetectOff:'恢复域名拦截',bCheckFix:'检查并修复',bCheckFixDismiss:'清除检查提示',bStReset:'重置统计',bProbe:'测试下载线路',sMon:'保存并扫描',bScan:'重新扫描',bBulkS:'批量拦截高置信',bBulkAll:'批量拦截全部',bUnAll:'撤销全部学习',bUndo:'撤销上一步学习',plOn:'开启本地路径锁定',plOff:'关闭本地路径锁定',plExSave:'保存路径排除名单',bShare:'生成并分享反馈',bReport:'生成反馈文件',srcToggle:'展开规则源',srcSync:'同步规则源',sourceChange:'规则源开关',appChoice:'应用列表选择',cAdd:'添加自定义源',tAutoLearn:'自动学习开关',skipToggle:'开屏跳过开关',apkInstall:'安装开屏组件',apkUninstall:'卸载开屏组件',sSkip:'保存开屏应用',sEnable:'开启缓存锁定',sDisable:'关闭缓存锁定',sApply:'立即锁定缓存',sDisc:'扫描缓存候选',sApps:'保存排除应用',fwOn:'开启防火墙',fwOff:'关闭防火墙',sWl:'保存白名单',sBl:'保存黑名单',bImp:'导入规则集',srcSwitch:'切换规则来源',bPwReset:'重置省电设置',sysOff:'关闭系统广告',sysOn:'恢复系统广告',xsofOff:'停用 XSOF',xsofOn:'恢复 XSOF',xsofPurge:'清空 XSOF 行为库'});
+  const features=Object.freeze({verify:'自检',update:'更新',repair:'修复',tEn:'拦截开关',tAuto:'自动更新开关',bMount:'立即生效',bReb:'重新生成',bRoll:'恢复上次规则',bSuspend:'暂停设置',pLite:'轻量规则组合',pBal:'均衡规则组合',pStrong:'强力规则组合',pBrand:'系统广告规则',pDef:'恢复默认规则组合',bCheckFix:'检查并修复',bCheckFixDismiss:'清除检查提示',bStReset:'重置统计',bProbe:'测试下载线路',sMon:'保存并扫描',bScan:'重新扫描',bBulkS:'批量拦截高置信',bBulkAll:'批量拦截全部',bUnAll:'撤销全部学习',bUndo:'撤销上一步学习',plOn:'开启本地路径锁定',plOff:'关闭本地路径锁定',plExSave:'保存路径排除名单',bShare:'生成并分享反馈',bReport:'生成反馈文件',srcToggle:'展开规则源',srcSync:'同步规则源',sourceChange:'规则源开关',appChoice:'应用列表选择',cAdd:'添加自定义源',tAutoLearn:'自动学习开关',skipToggle:'开屏跳过开关',apkInstall:'安装开屏组件',apkUninstall:'卸载开屏组件',sSkip:'保存开屏应用',sEnable:'开启缓存锁定',sDisable:'关闭缓存锁定',sApply:'立即锁定缓存',sDisc:'扫描缓存候选',sApps:'保存排除应用',fwOn:'开启防火墙',fwOff:'关闭防火墙',sWl:'保存白名单',sBl:'保存黑名单',bImp:'导入规则集',srcSwitch:'切换规则来源',bPwReset:'重置省电设置',sysOff:'关闭系统广告',sysOn:'恢复系统广告',xsofOff:'停用 XSOF',xsofOn:'恢复 XSOF',xsofPurge:'清空 XSOF 行为库'});
   const levels=Object.freeze({confirmed:'命令结果已确认',attention:'已返回但需关注',unknown:'未确认',intent:'点击意图（非执行结果）'});
   const toastTemplates=Object.freeze({completed:'已完成',cancelled:'已取消',operation_failed:'操作失败',generated:'已生成',report_generated:'反馈报告已生成',report_failed:'报告生成失败',verify_incomplete:'自检未完成，请检查输出',verify_warning:'自检完成，有警告项',rules_generated:'规则已生成，请核查挂载及实际状态',settings_saved:'设置已保存，等待后台读取',dynamic_hidden:'动态提示已隐藏',dynamic_hidden_ok:'动态提示已隐藏（普通）',dynamic_hidden_warn:'动态提示已隐藏（警告）',dynamic_hidden_bad:'动态提示已隐藏（错误）',dynamic_hidden_other:'动态提示已隐藏（其他）',
     mount_unfinished:'挂载未完成，请核查挂载归属',mount_unknown:'挂载结果未知，请核查',blocking_unknown:'拦截状态未知，未执行挂载',blocking_disabled:'拦截开关未开启；未执行挂载',
@@ -2440,20 +2421,6 @@ async function changeHostsBootOff(action){
 }
 $('#bHostsOffNext').onclick=e=>busy(e.currentTarget,()=>changeHostsBootOff('queue-hosts-off'));
 $('#bHostsOffCancel').onclick=e=>busy(e.currentTarget,()=>changeHostsBootOff('cancel-hosts-off'));
-$('#bLowDetectOn').onclick=e=>busy(e.currentTarget,async()=>{
-  if(!await ask('开启低检测模式？\n\n不挂载 hosts，避免 /system/etc/hosts 挂载痕迹；域名拦截会停用，路径锁定、开屏跳过、规则与名单仍保留。'))return;
-  let r;try{r=await execR(`${SH} lowdetect 1`,120000)}catch(x){toast('低检测模式结果未知，请核查状态','warn');return}
-  try{await refresh()}catch(x){}
-  if(r.code||!/^low-detect=1$/m.test(r.out||''))toast('低检测模式未确认生效，请核查状态','warn');
-  else toast('低检测模式已开启；域名拦截已停用，规则仍保留','ok');
-});
-$('#bLowDetectOff').onclick=e=>busy(e.currentTarget,async()=>{
-  if(!await ask('恢复域名拦截？\n\n将重新挂载 hosts；如果某些应用会检测 /system/etc/hosts 挂载，请继续留在低检测模式。'))return;
-  let r;try{r=await execR(`${SH} lowdetect 0`,120000)}catch(x){toast('恢复结果未知，请核查状态','warn');return}
-  try{await refresh()}catch(x){}
-  if(r.code||!/^low-detect=0$/m.test(r.out||''))toast('未能确认恢复域名拦截，请核查状态','warn');
-  else toast('已恢复域名拦截，实际生效请核查首页状态','ok');
-});
 $('#bRoll').onclick=e=>busy(e.currentTarget,async()=>{
   if(!await ask('恢复到上次更新前的规则？\n\n适合刚更新完规则出现异常时用。恢复后想拉新规则再点「下载最新规则」即可。'))return;
   try{
@@ -2610,7 +2577,7 @@ for(const k of Object.keys(BUILTIN_NAMES)){if(!/^[a-z0-9._]+$/.test(k))delete BU
 const EXC=new Set(),MON=new Set(),SKIP=new Set();
 const pEx=Picker({list:'#apps',q:'#aq',set:EXC}),pMon=Picker({list:'#mapps',q:'#mq',set:MON}),pSkip=Picker({list:'#kapps',q:'#kq',set:SKIP});
 let APP_SETS_READY=false,APP_SETS_INITIALIZED=false;
-let APP_LOADING=false,APP_LIST_AT=0;
+let APP_LOADING=false,APP_SYNC_PENDING=false,APP_LIST_AT=0;
 const APP_CACHE_TTL=5*60*1000;
 function appCacheStatus(text){document.querySelectorAll('.app-cache-status').forEach(el=>el.textContent=text)}
 document.querySelectorAll('.app-sync').forEach(el=>el.addEventListener('click',()=>loadApps(true)));
@@ -2654,7 +2621,12 @@ function appCanWrite(){
 }
 async function loadApps(force=false){
   const age=Date.now()-APP_LIST_AT;
-  if(APP_LOADING||(!force&&APPS_LOADED&&age>=0&&age<APP_CACHE_TTL))return;APP_LOADING=true;APPS_LOADED=true;
+  if(APP_LOADING){
+    // 同步进行中再次点「同步应用列表」不能静默丢弃：记住请求，本轮结束后自动再同步一次。
+    if(force){APP_SYNC_PENDING=true;appCacheStatus('正在读取应用列表，完成后会自动重新同步…')}
+    return;
+  }
+  if(!force&&APPS_LOADED&&age>=0&&age<APP_CACHE_TTL)return;APP_LOADING=true;APPS_LOADED=true;
   appSetsReady(false);
   // 新鲜缓存仅供查看；必须手动同步后才能修改和保存。
   let hadCache=false,cacheLabel='缓存列表';
@@ -2700,12 +2672,23 @@ async function loadApps(force=false){
     let syspk=[];
     const validPackages=x=>Array.isArray(x)&&x.every(p=>typeof p==='string'&&(p==='android'||/^[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+$/.test(p)));
     async function packages(kind,flag){
-      try{const a=JSON.parse(ksu.listPackages(kind));if(validPackages(a)&&a.length)return a}catch(e){}
-      const r=await execR('pm list packages '+flag);
-      if(r.code)throw new Error('package query failed');
-      const lines=r.out.split('\n').map(x=>x.trim()).filter(Boolean);
-      if(lines.some(x=>!x.startsWith('package:')))throw new Error('invalid package output');
-      const a=lines.map(x=>x.slice(8));if(!validPackages(a))throw new Error('invalid package output');return a;
+      // Manager bridge 可能返回 JSON 字符串，也可能直接返回数组。
+      try{
+        let raw=ksu.listPackages(kind);
+        if(typeof raw==='string')raw=JSON.parse(raw);
+        if(validPackages(raw)&&raw.length)return raw;
+      }catch(e){}
+      // 先试 pm；个别系统/版本 pm 不可用或输出异常时再试 cmd package。
+      let lastErr='';
+      for(const cmd of ['pm list packages '+flag,'cmd package list packages '+flag]){
+        const r=await execR(cmd);
+        const lines=String(r.out||'').split('\n').map(x=>x.trim()).filter(Boolean);
+        // 只取 package: 行；个别系统/版本会混入警告行，不再因此让整次同步失败。
+        const a=lines.filter(x=>x.startsWith('package:')).map(x=>x.slice(8));
+        if(a.length){if(!validPackages(a))throw new Error('包名列表格式异常');return a}
+        lastErr=r.code?('代码 '+r.code):'没有读到应用包';
+      }
+      throw new Error('包查询失败（'+lastErr+'）');
     }
     syspk=await packages('system','-s');await tick();
     pk=await packages('user','-3');await tick();
@@ -2781,10 +2764,15 @@ async function loadApps(force=false){
   }catch(e){
     APPS_LOADED=false;
     appSetsReady(false);
-    appCacheStatus('同步失败，列表仅供查看；请重新同步后再保存');
+    const why=(e&&e.message)?('：'+e.message):'';
+    appCacheStatus('同步失败'+why+'；列表仅供查看；请重新同步后再保存');
+    if(force)toast('同步应用列表失败'+why,'warn');
     if(APPS.length&&APP_SETS_INITIALIZED){pEx.init();pMon.init();pSkip.init()}
     else for(const s of ['#apps','#mapps','#kapps'])$(s).innerHTML='<div class="mut" style="padding:8px 0">应用列表加载失败，请点击同步重试</div>';
-  }finally{APP_LOADING=false}
+  }finally{
+    APP_LOADING=false;
+    if(APP_SYNC_PENDING){APP_SYNC_PENDING=false;setTimeout(()=>loadApps(true),0)}
+  }
 }
 
 // 「应用排除」靠前台监听（fgwatch）：排除的应用一到前台就暂停拦截，离开再恢复，不需要 nsenter。

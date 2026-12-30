@@ -245,7 +245,7 @@ rule_heal() {
 # 挂载健康检查：只在「未禁用、未暂停」时管，避免和禁用/排除状态打架
 mount_watchdog() {
   # 暂停、禁用或标记对象异常时都不能尝试重挂；不要每轮制造失败日志。
-  for _mw_flag in disabled paused suspended lowdetect; do
+  for _mw_flag in disabled paused suspended; do
     [ -L "$DATA/$_mw_flag" ] && return 0
     [ -e "$DATA/$_mw_flag" ] && return 0
   done
@@ -374,8 +374,21 @@ case "$1" in
     migrate; echo $$ > "$DATA/guard.pid" || exit 1
     glog "守护进程启动"
     _sn_last=
-    # 后台检查间隔按省电档位（P_GUARD）：低档位更省电，nap_i 可被 USR1 立即打断
-    while true; do power_load; ensure_all; auto_update; snapshot_tick; nap_i "${P_GUARD:-60}"; done ;;
+    # 后台检查间隔按省电档位（P_GUARD）：低档位更省电，nap_i 可被 USR1 立即打断。
+    # 定时暂停的到期时间如果落在本轮睡眠中间，就缩短本轮睡眠，避免晚到一个检查间隔。
+    while true; do
+      power_load; ensure_all; auto_update; snapshot_tick;
+      _nap_secs=${P_GUARD:-60}
+      if [ -f "$DATA/suspended" ]; then
+        _nap_deadline=$(cat "$DATA/suspend.until" 2>/dev/null); _nap_now=$(date +%s)
+        case "$_nap_deadline:$_nap_now" in
+          :*|*:|*[!0-9:]*) : ;;
+          *) _nap_left=$((_nap_deadline - _nap_now))
+             if [ "$_nap_left" -gt 0 ] && [ "$_nap_left" -lt "$_nap_secs" ]; then _nap_secs=$_nap_left; fi ;;
+        esac
+      fi
+      nap_i "$_nap_secs"
+    done ;;
   ensure)
     migrate; ensure_all
     if ! gd_alive; then glog "启动：守护进程"; spawn "$MODDIR/scripts/guard.sh" daemon; fi

@@ -90,7 +90,7 @@ cleanup_locks() {
 trap 'cleanup_locks' EXIT
 trap 'exit 1' HUP INT TERM
 case "$1" in
-  pause|resume|suspend|unsuspend|stage-hosts|queue-hosts-off|cancel-hosts-off|enable|disable|rollback|lowdetect) state_lock || exit 1 ;;
+  pause|resume|suspend|unsuspend|stage-hosts|queue-hosts-off|cancel-hosts-off|enable|disable|rollback) state_lock || exit 1 ;;
   boot-hosts) state_lock nowait || exit 1 ;;
 esac
 # 卸载命令不参与规则生成/配置读者之间的互斥，也不创建锁；
@@ -422,7 +422,7 @@ if [ "$1" != stage-hosts ] && [ "$1" != boot-hosts ] && [ "$1" != check-status ]
   if ! merge_sources; then
     SOURCE_CONFIG_UNKNOWN=1
     echo '规则源配置异常或版本不支持，未自动覆盖' >&2
-    case "$1" in status|home|status-desc|check|pause|resume|suspend|unsuspend|enable|disable|repair|mount|rollback|lowdetect) ;;
+    case "$1" in status|home|status-desc|check|pause|resume|suspend|unsuspend|enable|disable|repair|mount|rollback) ;;
       *) exit 1 ;; esac
   else
     sync_custom
@@ -621,16 +621,6 @@ write_clean_hosts() {
   (umask 077; set -C; printf '127.0.0.1 localhost\n::1 localhost ip6-localhost\n' > "$_clean_tmp") || return 1
   chmod 644 "$_clean_tmp" && mv -f "$_clean_tmp" "$_clean" || { rm -f "$_clean_tmp"; return 1; }
   [ -f "$_clean" ] && [ ! -L "$_clean" ]
-}
-
-# 低检测模式：不挂载 hosts，域名拦截停用；路径锁定、开屏跳过、规则与名单保留。
-# 标记存在时 mount_now / boot-hosts / guard 看门狗都不再挂载 hosts。
-low_detect_on() { [ -f "$DATA/lowdetect" ] && [ ! -L "$DATA/lowdetect" ]; }
-low_detect_prepare() {
-  # 让管理器下次开机读到的是干净 hosts，避免又把完整规则挂回来。
-  write_clean_hosts || return 1
-  write_hosts "$DATA/hosts.clean" || return 1
-  return 0
 }
 
 flush_dns() {
@@ -835,15 +825,6 @@ mount_now() {
     # 关闭状态下允许卸载自有挂载；否则仅检查。
     mount_clear 2>/dev/null || mount_clear_or_own
     return $?
-  fi
-  if low_detect_on; then
-    # 低检测模式：不创建任何 hosts 挂载；先卸掉自有挂载，再把模块文件恢复为干净模板。
-    mount_clear_or_own 2>/dev/null || {
-      echo '低检测模式：现有 hosts 挂载归属未知，未修改挂载' >&2; return 1; }
-    low_detect_prepare || return 1
-    flush_dns
-    echo 'low-detect=1'
-    return 0
   fi
   # 安装脚本里重新生成规则时（ADB_NO_MOUNT=1）只更新文件、不动挂载：重启后开机脚本会按新规则挂上。
   # 安装过程中卸了挂不回去，手机会在重启前处于「没有拦截」的状态，不值得冒险
@@ -1582,12 +1563,6 @@ case "$1" in
     echo ok ;;
   resume)
     mount_clear_or_own || { echo '恢复未确认：挂载归属未知' >&2; exit 1; }
-    if low_detect_on && [ ! -f "$DATA/suspended" ]; then
-      # 低检测模式期间不挂 hosts；resume 只清理暂停标记，不重新挂载。
-      rm -f "$DATA/paused" "$DATA/hosts.paused"
-      sh "$SELF" status-desc >/dev/null 2>&1
-      echo ok; return 0
-    fi
     # 恢复拦截。两种暂停来源，代价必须区分开：
     #   · 应用排除（fgwatch 每次切 App 都调）：挂载一直都在，只需把 hosts 内容写回完整规则，
     #     mount_now 发现内容和目标一致就直接返回，几乎零成本；
@@ -1643,13 +1618,11 @@ case "$1" in
     # pid 文件缺失时读路径扫描唯一真实进程，不写文件。
     if fgwatch_live; then echo watcher=1; else echo watcher=0; fi
     [ -f $DATA/paused ] && echo paused=1 || echo paused=0
-    low_detect_on && echo lowdetect=1 || echo lowdetect=0
     if command -v nsenter >/dev/null 2>&1 || { [ -n "$BB" ] && $BB nsenter --help >/dev/null 2>&1; }; then echo nsenter=1; else echo nsenter=0; fi
     ;;
   suspend)  # suspend [分钟]：临时卸载拦截，到期自动恢复（给检测挂载的 App 用）
     # 已关闭拦截时再记「暂停」会让到期恢复和关闭状态互相打架，直接拒绝。
     if [ -f "$DATA/disabled" ]; then echo '暂停失败：拦截已关闭，无需暂停' >&2; exit 1; fi
-    if low_detect_on; then echo '暂停失败：低检测模式已停用 hosts 挂载，无需暂停' >&2; exit 1; fi
     mount_clear_or_own || { echo '暂停失败：无法安全卸载未知挂载，状态未修改' >&2; exit 1; }
     # 支持小数（0.1 分钟 = 6 秒），界面允许用户填 0.1 这种值。
     # 以前 case 只认纯数字，0.1 会被判成非法 → 静默改成 15 分钟。
@@ -1660,7 +1633,8 @@ case "$1" in
     case "$_secs" in ''|*[!0-9]*) _secs=900 ;; esac
     _min=$($AWK -v s="$_secs" 'BEGIN{printf "%.6g", s/60}')
     touch "$DATA/suspended" || { echo '暂停失败：无法保存状态' >&2; exit 1; }
-    echo $(( $(date +%s) + _secs )) > "$DATA/suspend.until" 2>/dev/null || { echo '暂停失败：无法保存恢复时间' >&2; exit 1; }
+    _sus_until=$(( $(date +%s) + _secs ))
+    echo "$_sus_until" > "$DATA/suspend.until" 2>/dev/null || { echo '暂停失败：无法保存恢复时间' >&2; exit 1; }
     touch "$DATA/paused" || { echo '暂停失败：无法保存暂停状态' >&2; exit 1; }
     write_clean_hosts && write_hosts "$DATA/hosts.clean" || { echo '暂停状态已保存，但未能准备干净的开机文件' >&2; exit 1; }
     flush_dns
@@ -1681,6 +1655,19 @@ case "$1" in
       echo 'warn=1'
       echo '暂停标记已记录，但当前 hosts 尚未确认切成干净内容；拦截可能仍在生效' >&2
     fi
+    # 到期自动恢复：单独排一个一次性定时任务，不依赖守护进程的轮询间隔。
+    # 它只负责按当前记录的时间调用 unsuspend；unsuspend 会在状态锁内重新校验
+    # suspended / suspend.until / disabled，手动恢复或重新暂停后不会被旧定时器影响。
+    _sus_now=$(date +%s)
+    case "$_sus_until:$_sus_now" in
+      :*|*:|*[!0-9:]*) : ;;
+      *)
+        _sus_wait=$((_sus_until - _sus_now))
+        [ "$_sus_wait" -ge 1 ] || _sus_wait=1
+        sh "$MODDIR/scripts/spawn.sh" "$DATA/suspend-timer.log" sh -c \
+          'sleep "$1"; ADB_AUTOMATIC_RESUME=1 sh "$2/scripts/adblock.sh" unsuspend' \
+          _ "$_sus_wait" "$MODDIR" >/dev/null 2>&1 || : ;;
+    esac
     # 立即刷新 KSU 模块页描述（以前不刷，用户看到「已生效」以为没暂停成功）
     sh "$SELF" status-desc >/dev/null 2>&1 ;;
   unsuspend)  # 立即恢复
@@ -1691,7 +1678,8 @@ case "$1" in
     if [ -f "$DATA/disabled" ]; then
       echo '恢复未完成：拦截已关闭，未恢复' >&2; exit 1
     fi
-    mount_clear_or_own || { echo '恢复未确认：挂载归属未知' >&2; exit 1; }
+    # 自动/定时恢复先校验当前暂停记录与到期时间，再动挂载。
+    # 否则手动恢复/重新暂停后，迟到的定时器会先把正常挂载卸掉再退出。
     if [ "${ADB_AUTOMATIC_RESUME:-0}" = 1 ]; then
       [ -f "$DATA/suspended" ] && [ ! -L "$DATA/suspended" ] &&
         [ -f "$DATA/suspend.until" ] && [ ! -L "$DATA/suspend.until" ] || exit 1
@@ -1699,6 +1687,7 @@ case "$1" in
       case "$_deadline:$_now" in :*|*:|*[!0-9:]*) exit 1 ;; esac
       [ "${#_deadline}" -le 10 ] && [ "${#_now}" -le 10 ] && [ "$_now" -ge "$_deadline" ] || exit 1
     fi
+    mount_clear_or_own || { echo '恢复未确认：挂载归属未知' >&2; exit 1; }
     # 排除列表非空时，必须有仍在运行的监听器提供前台观察；不能猜测。
     # 但两种「用户/定时明确要求恢复」不能永远卡在这里：
     #   · ADB_FORCE_RESUME=1：用户手动点了「立即恢复拦截」/「启用拦截」，按用户意图强制恢复；
@@ -1802,10 +1791,6 @@ case "$1" in
       sh "$SELF" status-desc >/dev/null 2>&1
       echo 'suspended=1'; echo 'apply-deferred'; exit 0
     fi
-    if low_detect_on; then
-      sh "$SELF" status-desc >/dev/null 2>&1
-      echo 'lowdetect=1'; echo 'apply-deferred'; exit 0
-    fi
     mount_now || { sh "$SELF" status-desc >/dev/null 2>&1; echo '启用部分成功：规则已生成，但挂载失败' >&2; exit 1; }
     if [ "$_SKIP_LEGACY" = 1 ]; then
       _skip_ext=${ADB_EXT:-/data/media/0/Android/data/io.ksuadblock.skip/files}
@@ -1824,22 +1809,15 @@ case "$1" in
     # 之前的顺序是先卸载、失败就 exit 1，导致自有挂载识别不出时标记没写，
     # 守护进程误判异常自动重挂（用户反馈「点了关闭，过一会又自己打开」）。
     _owned_mount=0
-    if low_detect_on; then
-      _owned_mount=1
-    elif mount_clear 2>/dev/null; then _owned_mount=1
+    if mount_clear 2>/dev/null; then _owned_mount=1
     elif own_hosts_mount_source >/dev/null 2>&1; then _owned_mount=1
     elif hosts_content_owned; then _owned_mount=1
     fi
     [ "$_owned_mount" = 1 ] || { echo '关闭失败：挂载归属未知，状态未修改' >&2; exit 1; }
     touch "$DATA/disabled" || { echo '关闭失败：无法写入禁用标记' >&2; _disable_failed=1; }
-    if [ "$_owned_mount" = 1 ] && ! low_detect_on; then
-      mount_clear_or_own || { echo '关闭：卸载未确认，已写入禁用标记，重启后不再挂载' >&2; _disable_failed=1; }
-    fi
+    mount_clear_or_own || { echo '关闭：卸载未确认，已写入禁用标记，重启后不再挂载' >&2; _disable_failed=1; }
     write_clean_hosts && write_hosts "$DATA/hosts.clean" || { echo '关闭状态已保存，但未能准备干净的开机文件' >&2; _disable_failed=1; }
     flush_dns
-    if low_detect_on; then
-      : # 低检测模式下 hosts 未挂载，无需再动 hosts 挂载
-    fi
     if [ "$_SKIP_LEGACY" = 1 ]; then
       _skip_ext=${ADB_EXT:-/data/media/0/Android/data/io.ksuadblock.skip/files}
       if ! sh "$MODDIR/scripts/skipapk.sh" setoff >/dev/null 2>&1 || [ ! -f "$_skip_ext/skip_off" ]; then
@@ -1850,33 +1828,6 @@ case "$1" in
     sh "$SELF" status-desc >/dev/null 2>&1
     [ "$_disable_failed" = 0 ] || exit 1
     echo ok ;;
-  lowdetect)
-    # 低检测模式：不挂载 hosts，避免 /system/etc/hosts 的挂载痕迹；
-    # 域名拦截停用，路径锁定/开屏跳过/规则与名单仍保留。
-    case "$2" in
-      1)
-        [ -f "$DATA/disabled" ] && { echo '低检测模式：拦截已关闭，请先开启拦截' >&2; exit 1; }
-        [ -L "$DATA/lowdetect" ] && { echo '低检测模式标记异常，未修改' >&2; exit 1; }
-        (umask 077; set -C; : > "$DATA/lowdetect") || { echo '低检测模式标记写入失败' >&2; exit 1; }
-        mount_now lowdetect || { echo '低检测模式：现有挂载未能安全卸载；标记已保留，重启后生效' >&2; sh "$SELF" status-desc >/dev/null 2>&1; exit 1; }
-        sh "$SELF" status-desc >/dev/null 2>&1
-        echo 'low-detect=1'; echo ok ;;
-      0)
-        [ -L "$DATA/lowdetect" ] && { echo '低检测模式标记异常，未修改' >&2; exit 1; }
-        rm -f "$DATA/lowdetect" || { echo '低检测模式关闭失败' >&2; exit 1; }
-        # 关闭低检测后恢复完整 hosts 挂载；归属不明时保留标记，避免界面误以为已恢复。
-        if _MOUNT_FORCE=1 mount_now; then
-          sh "$SELF" status-desc >/dev/null 2>&1
-          echo 'low-detect=0'
-        else
-          (umask 077; set -C; : > "$DATA/lowdetect") 2>/dev/null
-          echo '低检测模式关闭：现有挂载归属未知，未恢复 hosts 拦截' >&2
-          sh "$SELF" status-desc >/dev/null 2>&1
-          exit 1
-        fi
-        echo ok ;;
-      *) echo 'usage: adblock.sh lowdetect 0|1' >&2; exit 2 ;;
-    esac ;;
   auto)
     _auto=$DATA/auto_update
     [ ! -L "$_auto" ] && { [ ! -e "$_auto" ] || [ -f "$_auto" ]; } || exit 1
@@ -1897,7 +1848,7 @@ case "$1" in
     #   1) ADB_NO_MOUNT=1 —— 安装期/后台重建只更新文件，重启或后面由调用方挂
     #   2) suspended —— 用户主动暂停中，重挂会破坏暂停（银行/反作弊 App 又要报挂载）
     #   3) disabled  —— 不重新启用或挂载
-    if [ "${ADB_NO_MOUNT:-0}" = 1 ] || low_detect_on || [ -f "$DATA/suspended" ] || [ -f "$DATA/disabled" ]; then
+    if [ "${ADB_NO_MOUNT:-0}" = 1 ] || [ -f "$DATA/suspended" ] || [ -f "$DATA/disabled" ]; then
       echo 'apply-deferred'
     else
       mount_now || { echo 'hosts-candidate-pending=1'; echo 'mount-failed'; exit 1; }
@@ -1985,7 +1936,7 @@ case "$1" in
       build_lock || exit 1
     fi
     _boot_inactive=0
-    for _flag in disabled paused suspended lowdetect; do
+    for _flag in disabled paused suspended; do
       [ ! -L "$DATA/$_flag" ] || { echo 'stage-blocked: invalid flag'; exit 1; }
       if [ -e "$DATA/$_flag" ]; then
         [ -f "$DATA/$_flag" ] || exit 1
@@ -2234,7 +2185,6 @@ case "$1" in
     # 管理器执行 WebUI 命令是串行的，首屏发 4 条要排队 4 次，实测合计约 0.5 秒（真机更久），
     # 数值就是「慢慢弹出来」。合成一条后只剩 1 次往返。
     [ -f $DATA/disabled ] && echo enabled=0 || echo enabled=1
-    low_detect_on && echo lowdetect=1 || echo lowdetect=0
     echo rules=$(status_rules)
     echo live=$(status_count /system/etc/hosts)
     _first=; if IFS= read -r _first < /system/etc/hosts 2>/dev/null || [ -n "$_first" ]; then
@@ -2309,8 +2259,6 @@ case "$1" in
     fi
     if [ -f "$DATA/disabled" ]; then
       _s=已关闭·拦截未启用
-    elif low_detect_on; then
-      _s=已开启·低检测（不挂载 hosts）
     elif [ "$_s" = "已关闭" ]; then
       if [ -s "$DATA/hosts.full" ] && cmp -s /system/etc/hosts "$DATA/hosts.full"; then
         _s=规则内容一致
@@ -2408,9 +2356,7 @@ EOF
     _fixed=0; _probe=0; _fail=0
     # 1) hosts 没挂上 → 重新挂，并回读确认。
     #    但用户主动「关闭拦截」或「临时暂停」时不该挂 —— 那不是故障，是用户的意图。
-    if low_detect_on; then
-      :
-    elif [ -f "$DATA/disabled" ] || [ -f "$DATA/suspended" ] || [ -f "$DATA/paused" ]; then
+    if [ -f "$DATA/disabled" ] || [ -f "$DATA/suspended" ] || [ -f "$DATA/paused" ]; then
       :
     elif ! grep -q ' /system/etc/hosts ' /proc/mounts 2>/dev/null; then
       _probe=$((_probe+1))
@@ -2711,5 +2657,5 @@ EOF
     date '+%F %T' > "$DATA/auto-last"
     [ "${ADB_AUTO_UPDATE:-0}" = 1 ] && date +%s > "$DATA/last_auto_ts"
     echo DONE ;;
-  *) echo "usage: adblock.sh urls|probe|brand|appwatch|status|home|enable|disable|auto|pause|resume|rollback|rebuild|mount|stage-hosts|fetch|conflicts|status-desc|custom|custom_add|custom_del|wl_save|forceblock|forceblock-list|forceblock-clear|refresh|auto-time|sources|source_set|check|update|suspend|unsuspend|suspend-status|repair|owner|suspects|lowdetect" ;;
+  *) echo "usage: adblock.sh urls|probe|brand|appwatch|status|home|enable|disable|auto|pause|resume|rollback|rebuild|mount|stage-hosts|fetch|conflicts|status-desc|custom|custom_add|custom_del|wl_save|forceblock|forceblock-list|forceblock-clear|refresh|auto-time|sources|source_set|check|update|suspend|unsuspend|suspend-status|repair|owner|suspects" ;;
 esac

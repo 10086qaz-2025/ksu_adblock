@@ -55,10 +55,9 @@ for _n in guard fgwatch learn stats skip appwatch observe; do
 done
 # 旧预约可能属于仍在运行的 worker；不删除，也不凭文件名猜测归属。
 
-# 上次开机若停在「应用排除暂停」状态（paused 且没有 suspended），恢复完整规则；
-# 低检测模式与禁用/暂停一样，不自动恢复 hosts 挂载。
+# 上次开机若停在「应用排除暂停」状态（paused 且没有 suspended），恢复完整规则。
 # 用户主动的定时暂停必须跨重启保持到期：此时不能 resume，也不能在下面重新 mount。
-if [ ! -L "$DATA/paused" ] && [ -f "$DATA/paused" ] && [ ! -e "$DATA/suspended" ] && [ ! -L "$DATA/suspended" ] && [ ! -e "$DATA/lowdetect" ] && [ ! -L "$DATA/lowdetect" ]; then
+if [ ! -L "$DATA/paused" ] && [ -f "$DATA/paused" ] && [ ! -e "$DATA/suspended" ] && [ ! -L "$DATA/suspended" ]; then
   ADB_AUTOMATIC_RESUME=1 sh "$MODDIR/scripts/adblock.sh" resume >/dev/null 2>&1
 fi
 
@@ -109,7 +108,7 @@ if [ "$_pending_state" = unknown ]; then
   _SKIP_MOUNT=1; _REBUILD_FAILED=1
 elif [ "$_pending_state" = valid ]; then
   _pending_inactive=0
-  for _pending_flag in disabled suspended paused lowdetect; do
+  for _pending_flag in disabled suspended paused; do
     if [ -e "$DATA/$_pending_flag" ] || [ -L "$DATA/$_pending_flag" ]; then _pending_inactive=1; fi
   done
   _target_rev=$(awk '/^BUILDREV=[0-9]+$/ {n++;v=substr($0,10)} END {if(n!=1 || length(v)>10)exit 1; print v}' "$MODDIR/scripts/adblock.sh" 2>/dev/null) || _target_rev=
@@ -173,7 +172,7 @@ elif [ "$_pending_state" = valid ]; then
       [ "$rc" -le 1 ] || { echo "rebuild: rule count unknown"; exit 1; }
       echo "rebuild: $n rules"
       if [ "$n" -ge 10 ]; then
-        if [ ! -e "$D/suspended" ] && [ ! -L "$D/suspended" ] && [ ! -e "$D/disabled" ] && [ ! -L "$D/disabled" ] && [ ! -e "$D/paused" ] && [ ! -L "$D/paused" ] && [ ! -e "$D/lowdetect" ] && [ ! -L "$D/lowdetect" ]; then
+        if [ ! -e "$D/suspended" ] && [ ! -L "$D/suspended" ] && [ ! -e "$D/disabled" ] && [ ! -L "$D/disabled" ] && [ ! -e "$D/paused" ] && [ ! -L "$D/paused" ]; then
           if sh "$1/scripts/adblock.sh" mount >/dev/null 2>&1; then
             echo "rebuild: mounted; pending marker preserved"
           else
@@ -192,7 +191,7 @@ elif [ "$_pending_state" = valid ]; then
   fi
 fi
 if [ "${_SKIP_MOUNT:-0}" != 1 ]; then
-  if [ ! -e "$DATA/disabled" ] && [ ! -L "$DATA/disabled" ] && [ ! -e "$DATA/suspended" ] && [ ! -L "$DATA/suspended" ] && [ ! -e "$DATA/lowdetect" ] && [ ! -L "$DATA/lowdetect" ]; then
+  if [ ! -e "$DATA/disabled" ] && [ ! -L "$DATA/disabled" ] && [ ! -e "$DATA/suspended" ] && [ ! -L "$DATA/suspended" ]; then
     # 最后一道保险：模块自带的 hosts 只有 3 行模板（打包时写的）、hosts.full 也空，
     # 那就先同步重建一次再挂 —— 否则 KSU 挂上模板就是「规则 0 条」，
     # 用户看到的就是「每次更新模块规则都变 0，必须一键修复」。

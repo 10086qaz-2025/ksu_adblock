@@ -50,8 +50,8 @@ class ResumeConflicts(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_ab(self, cmd, **env):
-        return subprocess.run(['sh', str(self.mod / 'scripts/adblock.sh'), cmd],
+    def run_ab(self, *args, **env):
+        return subprocess.run(['sh', str(self.mod / 'scripts/adblock.sh'), *args],
                               env=dict(self.env, **env), capture_output=True, text=True)
 
     def suspended(self):
@@ -148,6 +148,36 @@ class ResumeConflicts(unittest.TestCase):
         self.assertFalse((self.data / 'suspended').exists())
         self.assertTrue((self.data / 'paused').exists())
         self.assertNotIn('module.example', self.live.read_text())
+
+    def test_automatic_resume_with_future_deadline_does_not_unmount(self):
+        import time
+        self.suspended()
+        (self.data / 'suspend.until').write_text(str(int(time.time()) + 3600) + '\n')
+        self.mountinfo.write_text(self.mountinfo.read_text() +
+                                  f'2 1 0:1 {self.hosts} {self.live} rw - ext4 /dev/root rw\n')
+        umount = self.bin / 'umount'
+        umount.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >> "$UMOUNT_LOG"\nexit 0\n')
+        umount.chmod(0o755)
+        log = self.root / 'umount.log'
+        result = self.run_ab('unsuspend', ADB_AUTOMATIC_RESUME='1', UMOUNT_LOG=str(log))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(log.exists(), 'automatic resume must validate before unmount')
+        self.assertTrue((self.data / 'suspended').exists())
+
+    def test_suspend_schedules_one_shot_auto_resume(self):
+        clean = '127.0.0.1 localhost\n::1 localhost ip6-localhost\n'
+        self.live.write_text(clean)
+        (self.data / 'skip_independent').touch()
+        spawn = self.mod / 'scripts' / 'spawn.sh'
+        spawn.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "' + str(self.root / 'spawn.log') + '"\nexit 0\n')
+        spawn.chmod(0o755)
+        result = self.run_ab('suspend', '15')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('suspended=15', result.stdout)
+        self.assertTrue((self.data / 'suspend.until').exists())
+        args = (self.root / 'spawn.log').read_text()
+        self.assertIn('ADB_AUTOMATIC_RESUME=1', args)
+        self.assertIn('unsuspend', args)
 
 
 if __name__ == '__main__':
