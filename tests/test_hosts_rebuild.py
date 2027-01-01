@@ -389,6 +389,37 @@ class HostsRebuildTest(unittest.TestCase):
         self.assertIn('0.0.0.0 ads.example.test', full)
         self.assertNotIn('0.0.0.0 newly-protected.example.test', full)
 
+    def test_old_dead_build_lock_is_reclaimed(self):
+        lock = self.data / 'build.lock'
+        lock.mkdir()
+        (lock / 'pid').write_text('99999999\n')
+        old = 1000000000
+        os.utime(lock / 'pid', (old, old))
+        os.utime(lock, (old, old))
+        self.rebuild()
+        self.assertFalse(lock.exists(), '超过 30 分钟且持有者已退出的锁应被回收')
+
+    def test_old_live_build_lock_is_not_reclaimed(self):
+        text = self.script.read_text().replace('[ "$_i" -ge 120 ]', '[ "$_i" -ge 2 ]')
+        self.script.write_text(text)
+        holder = subprocess.Popen(['bash', '-c', 'exec -a adblock-test sleep 10'])
+        def stop_holder():
+            if holder.poll() is None:
+                holder.terminate()
+            holder.wait(timeout=5)
+        self.addCleanup(stop_holder)
+        lock = self.data / 'build.lock'
+        lock.mkdir()
+        (lock / 'pid').write_text(str(holder.pid))
+        old = 1000000000
+        os.utime(lock / 'pid', (old, old))
+        os.utime(lock, (old, old))
+        result = subprocess.run(['sh', str(self.script), 'rebuild'], env=self.env,
+                                text=True, capture_output=True, timeout=10)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('build-lock-timeout', result.stderr)
+        self.assertTrue(lock.is_dir())
+
     def test_build_lock_timeout_never_removes_live_owner(self):
         # 缩短测试等待时间；进程名模拟正在持锁的 adblock 脚本。
         text = self.script.read_text().replace('[ "$_i" -ge 120 ]', '[ "$_i" -ge 2 ]')

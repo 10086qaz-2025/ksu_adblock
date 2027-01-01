@@ -148,7 +148,7 @@ esac
         self.assertEqual(calls, ['rebuild:1', 'mount:0'])
         self.assertTrue(pending)  # old/unknown request is never deleted automatically
         calls, pending = self.run_boot(rebuilt=10, mount_rc=1)
-        self.assertEqual(calls, ['rebuild:1', 'mount:0'])
+        self.assertEqual(calls, ['rebuild:1', 'mount:0', 'mount:0'])
         self.assertTrue(pending)
 
     def test_without_pending_safety_rebuild_still_runs(self):
@@ -163,20 +163,20 @@ esac
                 self.assertEqual(calls, [])
                 self.assertTrue(pending)
 
-    def test_existing_rules_background_failure_does_not_mount(self):
+    def test_existing_rules_background_failure_still_mounts_existing_rules(self):
         calls, pending = self.run_boot(full=10, rebuild_rc=1)
-        self.assertEqual(calls, ['rebuild:1'])
+        self.assertEqual(calls, ['rebuild:1', 'mount:0'])
         self.assertTrue(pending)
 
     @unittest.skipUnless(os.geteuid() == 0, 'ACK protocol requires root ownership')
     def test_failed_background_rebuild_still_records_actual_entry(self):
         calls, pending = self.run_boot(full=10, rebuild_rc=1, expect_ack=True)
-        self.assertEqual(calls, ['rebuild:1'])
+        self.assertEqual(calls, ['rebuild:1', 'mount:0'])
         self.assertTrue(pending)
 
     def test_soft_service_restart_does_not_resubmit_automatic_rebuild(self):
         calls, pending = self.run_boot(full=10, rebuild_rc=1, runs=2)
-        self.assertEqual(calls, ['rebuild:1'])
+        self.assertEqual(calls, ['rebuild:1', 'mount:0', 'mount:0'])
         self.assertTrue(pending)
 
     def test_soft_service_restart_does_not_repeat_synchronous_rebuild(self):
@@ -186,7 +186,7 @@ esac
 
     def test_guard_reservation_blocks_service_duplicate(self):
         calls, pending = self.run_boot(full=10, preclaim=True)
-        self.assertEqual(calls, [])
+        self.assertEqual(calls, ['mount:0'])
         self.assertTrue(pending)
 
     def test_unknown_legacy_marker_is_never_removed_or_retried(self):

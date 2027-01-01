@@ -108,10 +108,38 @@ conf_lock() {
   done
   CONF_LOCKED=1
 }
+# 极旧的遗留重建锁：锁目录/pid 记录超过 30 分钟，且记录的进程已经退出（或没有有效 PID）时回收。
+# 新锁、活进程持有的锁、空 pid 的近期锁都不动；回收前再次核对 pid 记录，避免抢走刚创建的新锁。
+build_lock_reclaim_stale() {
+  [ -d "$_bl" ] && [ ! -L "$_bl" ] || return 1
+  _bl_src=$_bl; _bl_pid=
+  if [ -e "$_bl/pid" ] || [ -L "$_bl/pid" ]; then
+    [ -f "$_bl/pid" ] && [ ! -L "$_bl/pid" ] || return 1
+    _bl_src=$_bl/pid
+    _bl_pid=$(cat "$_bl/pid" 2>/dev/null) || _bl_pid=
+    case "$_bl_pid" in
+      ''|*[!0-9]*) : ;;
+      *) kill -0 "$_bl_pid" 2>/dev/null && return 1 ;;
+    esac
+  fi
+  _bl_mtime=$(stat -c %Y "$_bl_src" 2>/dev/null) || return 1
+  _bl_now=$(date +%s)
+  case "$_bl_mtime:$_bl_now" in :*|*:|*[!0-9:]*) return 1 ;; esac
+  [ $((_bl_now - _bl_mtime)) -ge 1800 ] || return 1
+  if [ -f "$_bl/pid" ] && [ ! -L "$_bl/pid" ]; then
+    _bl_pid2=$(cat "$_bl/pid" 2>/dev/null) || _bl_pid2=
+    [ "$_bl_pid2" = "$_bl_pid" ] || return 1
+  fi
+  rm -f "$_bl/pid" 2>/dev/null || return 1
+  rmdir "$_bl" 2>/dev/null || return 1
+  echo 'build-lock-stale-reclaimed' >&2
+  return 0
+}
 build_lock() {
   _bl=$DATA/build.lock; _i=0
   while ! mkdir "$_bl" 2>/dev/null; do
     [ "$1" != nowait ] || return 1
+    if build_lock_reclaim_stale; then continue; fi
     _i=$((_i+1)); [ "$_i" -ge 120 ] && { echo 'build-lock-timeout: 重建锁被占用或异常退出后遗留，请人工核查' >&2; return 1; }
     sleep 0.5 2>/dev/null || sleep 1
   done
@@ -839,7 +867,13 @@ mount_now() {
   fi
   # The candidate can change only under build.lock; never use it as a new bind source.
   _mh_release_build=0
-  if [ "$BUILD_LOCKED" != 1 ]; then build_lock nowait || return 1; _mh_release_build=1; fi
+  if [ "$BUILD_LOCKED" != 1 ]; then
+    if [ "${ADB_MOUNT_NO_BUILD_LOCK:-0}" = 1 ]; then
+      : # 开机兜底：重建锁被遗留占用时仍挂载已存在的有效规则；hosts.full 本身是原子发布的。
+    else
+      build_lock nowait || return 1; _mh_release_build=1
+    fi
+  fi
   mount_commit "$1"
   _mh_rc=$?
   [ "$_mh_release_build" != 1 ] || build_unlock || return 1

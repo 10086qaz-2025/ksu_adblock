@@ -158,7 +158,7 @@ elif [ "$_pending_state" = valid ]; then
       }
       sh "$MODDIR/scripts/spawn.sh" "$DATA/rebuild.log" sh -c '
       D=${ADB_DATA:-/data/adb/ksu_adblock}
-      if ! ADB_UPGRADE_RULES=1 ADB_REBUILD_ACK_DIR="$2" ADB_NO_MOUNT=1 sh "$1/scripts/adblock.sh" rebuild >/dev/null 2>&1; then
+      if ! ADB_UPGRADE_RULES=1 ADB_REBUILD_ACK_DIR="$2" ADB_NO_MOUNT=1 sh "$1/scripts/adblock.sh" rebuild; then
         [ -z "$2" ] || [ -f "$2/entered" ] || echo "rebuild: entry acknowledgement unknown"
         echo "rebuild: failed, pending retained"
         exit 1
@@ -185,8 +185,7 @@ elif [ "$_pending_state" = valid ]; then
       fi
       ' _ "$MODDIR" "$_ack_dir" >/dev/null 2>&1
     fi
-    # 旧副本已经挂上了，下面不再重复挂
-    _SKIP_MOUNT=1
+    # 后台重建期间仍挂载现有有效规则，避免重建失败时整机没有任何拦截。
     fi
   fi
 fi
@@ -204,7 +203,12 @@ if [ "${_SKIP_MOUNT:-0}" != 1 ]; then
       _hf=$(rule_count "$DATA/hosts.full") || { _hf=; _SKIP_MOUNT=1; }
       _cnt1=$_hf
     fi
-    [ "${_SKIP_MOUNT:-0}" = 1 ] || sh "$MODDIR/scripts/adblock.sh" mount >/dev/null 2>&1 || :
+    if [ "${_SKIP_MOUNT:-0}" != 1 ]; then
+      if ! sh "$MODDIR/scripts/adblock.sh" mount >/dev/null 2>&1; then
+        # 重建锁被遗留占用时仍尝试挂载现有有效规则（mount 内部会核对规则文件和归属）。
+        ADB_MOUNT_NO_BUILD_LOCK=1 sh "$MODDIR/scripts/adblock.sh" mount >/dev/null 2>&1 || :
+      fi
+    fi
   fi
 fi
 
