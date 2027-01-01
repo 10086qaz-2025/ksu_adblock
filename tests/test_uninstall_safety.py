@@ -29,7 +29,7 @@ class UninstallSafetyTest(unittest.TestCase):
         for name in ('firewall', 'pathlock', 'observe', 'skipapk', 'guard', 'adblock', 'splash', 'system'):
             self.stub(name, 'echo "%s $*" >> "$ADB_DATA/calls"' % name)
         # Fail closed if uninstall unexpectedly invokes a system-mutating command.
-        for name in ('chattr', 'chmod', 'pm', 'iptables', 'ip6tables', 'nft', 'cmd', 'toybox'):
+        for name in ('chattr', 'pm', 'iptables', 'ip6tables', 'nft', 'cmd', 'toybox'):
             p = self.bin / name
             p.write_text('#!/bin/sh\necho invoked >> "$ADB_DATA/forbidden"\nexit 1\n')
             p.chmod(0o755)
@@ -68,7 +68,11 @@ class UninstallSafetyTest(unittest.TestCase):
         self.assertEqual(plan, ['system-restore', 'firewall-managed'])
         entry = self.service_d / 'ksu_adblock_uninstall.sh'
         self.assertTrue(entry.is_file())
-        self.assertIn('# ksu_adblock-uninstall-restore', entry.read_text())
+        self.assertTrue(entry.stat().st_mode & 0o111, 'service.d 入口必须有可执行权限')
+        entry_text = entry.read_text()
+        self.assertIn('# ksu_adblock-uninstall-restore', entry_text)
+        self.assertIn('ADB_UNINSTALL_BOOT_WAIT=1 ADB_UNINSTALL_PURGE=1', entry_text)
+        self.assertIn('spawn.sh', entry_text)
         self.assertTrue((self.data / 'uninstall-mod/scripts/uninstall_restore.sh').is_file())
         log = (self.data / 'uninstall.log').read_text()
         self.assertIn('guard stop', (self.data / 'calls').read_text())
@@ -159,6 +163,33 @@ class UninstallSafetyTest(unittest.TestCase):
         result = self.run_uninstall()
         self.assertEqual(result.returncode, 0)
         self.assertEqual(foreign.read_text(), 'keep')
+
+
+    def test_entry_waits_for_boot_then_restores_and_purges_data(self):
+        (self.data / 'system_applied.txt').write_text('miui:passport_ad_status\n')
+        (self.data / 'firewall.managed.state').write_text('on\n')
+        self.stub('system', 'echo "system $*" >> "$ADB_DATA/calls"')
+        self.stub('firewall_managed', 'echo "firewall_managed $*" >> "$ADB_DATA/calls"')
+        # 入口通过 spawn.sh 后台启动；测试里让 spawn.sh 同步执行其命令。
+        (self.scripts / 'spawn.sh').write_text('#!/bin/sh\nshift\nexec "$@"\n')
+        counter = self.data.parent / 'getprop.count'
+        getprop = self.bin / 'getprop'
+        getprop.write_text(
+            '#!/bin/sh\n'
+            'if [ "$1" = sys.boot_completed ]; then\n'
+            '  if [ -f "$COUNTER" ]; then echo 1; else : > "$COUNTER"; echo 0; fi\n'
+            '  exit 0\n'
+            'fi\nexit 1\n')
+        getprop.chmod(0o755)
+        self.assertEqual(self.run_uninstall().returncode, 0)
+        entry = self.service_d / 'ksu_adblock_uninstall.sh'
+        env = self.env(COUNTER=str(counter))
+        result = subprocess.run(['sh', str(entry)], env=env, text=True,
+                                capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse((self.data / 'uninstall.plan').exists())
+        self.assertFalse(entry.exists(), '恢复完成后应删除 service.d 入口')
+        self.assertFalse(self.data.exists(), '自动恢复全部完成后应清理模块数据目录')
 
 
 if __name__ == '__main__':

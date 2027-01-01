@@ -27,6 +27,14 @@ remove_entry() {
 [ -d "$DATA" ] && [ ! -L "$DATA" ] || exit 0
 if [ ! -f "$PLAN" ] || [ -L "$PLAN" ]; then remove_entry; exit 0; fi
 [ -d "$RESTORE/scripts" ] && [ ! -L "$RESTORE" ] || { log '卸载恢复脚本副本缺失；保留计划待人工处理。'; exit 1; }
+# 开机入口由 service.d 启动；service.d 执行时可能还没到 boot_completed，先在后台等到框架就绪。
+if [ "${ADB_UNINSTALL_BOOT_WAIT:-0}" = 1 ]; then
+  _bw=0
+  while [ "$(getprop sys.boot_completed 2>/dev/null)" != 1 ] && [ "$_bw" -lt 600 ]; do
+    sleep 1
+    _bw=$((_bw + 1))
+  done
+fi
 [ "$(getprop sys.boot_completed 2>/dev/null)" = 1 ] || exit 0
 # 同一时刻只允许一个恢复实例。
 mkdir "$DATA/restore.lock" 2>/dev/null || exit 0
@@ -63,5 +71,10 @@ else
   rm -rf "$RESTORE" 2>/dev/null
   remove_entry
   log '卸载恢复全部完成。'
+  # 自动开机恢复完成且没有遗留项时清理模块数据目录；手动调用不带该标记，保留现场便于核查。
+  if [ "${ADB_UNINSTALL_BOOT_WAIT:-0}" = 1 ] && [ "${ADB_UNINSTALL_PURGE:-0}" = 1 ]; then
+    cd / 2>/dev/null || :
+    rm -rf -- "$DATA" 2>/dev/null || :
+  fi
 fi
 exit 0

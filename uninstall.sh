@@ -103,10 +103,13 @@ fi
 if [ "$plan" != " " ]; then
   printf '%s\n' "$plan" | tr ' ' '\n' | sed '/^$/d' > "$PLAN" 2>/dev/null || { log '无法写入恢复计划；保留数据。'; failed=1; }
   if [ -d "$SERVICE_D" ] && [ ! -L "$SERVICE_D" ]; then
-    # 先写临时文件再改名，并保留可执行权限：KSU/Magisk/FinaSU 只执行带 x 的脚本。
-    (umask 022; set -C; printf '%s\n' \
+    # 先写临时文件、补可执行权限再改名：KSU/Magisk/FinaSU 只执行带 x 的脚本。
+    # service.d 阶段可能还没到 boot_completed，入口用 spawn.sh 在后台等待 boot_completed
+    # 后再执行恢复；全部完成后清理数据目录。
+    (umask 077; set -C; printf '%s\n' \
       '# ksu_adblock-uninstall-restore' \
-      "sh '$RESTORE/scripts/uninstall_restore.sh' >/dev/null 2>&1" > "$ENTRY.new") 2>/dev/null &&
+      "sh '$RESTORE/scripts/spawn.sh' /dev/null sh -c 'ADB_UNINSTALL_BOOT_WAIT=1 ADB_UNINSTALL_PURGE=1 sh \"\$1/scripts/uninstall_restore.sh\"' _ '$RESTORE'" > "$ENTRY.new") 2>/dev/null &&
+      chmod 0755 "$ENTRY.new" 2>/dev/null &&
       mv -f "$ENTRY.new" "$ENTRY" 2>/dev/null || {
       rm -f "$ENTRY.new" 2>/dev/null; log '无法创建开机恢复入口；保留数据。'; failed=1; }
     [ -f "$ENTRY" ] || :
