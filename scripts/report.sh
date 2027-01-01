@@ -104,6 +104,47 @@ _boot_safety_summary() {
   printf '%s\n' "$_bs_now" | grep -Eq '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' || { echo 未知; return; }
   if [ "$_bs_now" = "$_bs_boot" ]; then echo "本次启动有效|计数=$_bs_count"; else echo 上一启动周期; fi
 }
+_buildrev_summary() {
+  _want=; _cur=
+  if [ -f "$MODDIR/scripts/adblock.sh" ] && [ ! -L "$MODDIR/scripts/adblock.sh" ] && [ -r "$MODDIR/scripts/adblock.sh" ]; then
+    _want=$(awk '/^BUILDREV=[0-9]+$/ {n++;v=substr($0,10)} END{if(n==1 && length(v)<=10) print v}' "$MODDIR/scripts/adblock.sh" 2>/dev/null) || _want=
+  fi
+  if [ -f "$DATA/build.rev" ] && [ ! -L "$DATA/build.rev" ] && [ -r "$DATA/build.rev" ]; then
+    _cur=$(awk 'NR==1 && /^[0-9]+$/ && length($0)<=10 {print;next} {exit 1} END{if(NR!=1)exit 1}' "$DATA/build.rev" 2>/dev/null) || _cur=
+  fi
+  case "$_want:$_cur" in
+    :*) echo 未知 ;;
+    *:) echo "期望 $_want，当前未知" ;;
+    *) if [ "$_want" = "$_cur" ]; then echo "一致（$_cur）"; else echo "不一致（当前 $_cur，期望 $_want）"; fi ;;
+  esac
+}
+# 只输出固定的失败类别，不输出日志原文、来源名或网址。
+_failure_category() {
+  _f=$1
+  if [ ! -e "$_f" ] && [ ! -L "$_f" ]; then echo 无日志; return; fi
+  [ -f "$_f" ] && [ ! -L "$_f" ] && [ -r "$_f" ] || { echo 未知; return; }
+  _bytes=$(stat -c %s "$_f" 2>/dev/null) || _bytes=
+  case "$_bytes" in ''|*[!0-9]*|?????????*) echo 未知; return ;; esac
+  [ "$_bytes" -le 33554432 ] || { echo 未知; return; }
+  _cat=$(awk '
+    BEGIN{rank=0; cat="未发现已知失败"}
+    function hit(r,c){ if(r>rank){rank=r; cat=c} }
+    /build-lock-timeout|重建锁被占用|重建锁.*遗留/ {hit(10,"重建锁被占用或遗留")}
+    /白名单事务未完成/ {hit(10,"白名单事务未完成")}
+    /升级离线来源缺失/ {hit(10,"升级时缺少已启用来源缓存")}
+    /guard_blocked=1|已拒绝覆盖/ {hit(9,"规则骤降护栏阻止")}
+    /规则源配置异常|规则源配置不可确认/ {hit(9,"规则源配置异常")}
+    /规则目标状态未知|规则源历史状态未知|规则临时目录不可信|规则临时目录含未知残留/ {hit(8,"规则状态或临时目录异常")}
+    /规则来源读取失败|规则来源读取或规范化失败|规则源例外读取失败|规则来源文件不可确认|规则来源状态未知/ {hit(8,"规则来源读取或规范化失败")}
+    /挂载归属未知|挂载源状态未知|旧挂载卸载未确认|挂载失败|mount-failed|mount failed|failed [(]mount[)]/ {hit(8,"挂载失败或归属未知")}
+    /UPDATE_FAILED: 下载失败|下载失败|下载超时/ {hit(7,"下载失败")}
+    /UPDATE_FAILED: 规则生成失败|rebuild-failed|规则生成失败|重建失败|rebuild: failed|failed [(]rebuild[)]/ {hit(6,"规则生成或重建失败")}
+    /UPDATE_FAILED/ {hit(4,"其他更新失败")}
+    /失败|failed|error|错误/ {hit(2,"其他失败（未识别）")}
+    END{print cat}
+  ' "$_f" 2>/dev/null) || _cat=未知
+  echo "$_cat"
+}
 _guard_summary() {
   [ -f "$DATA/guard.log" ] && [ ! -L "$DATA/guard.log" ] && [ -r "$DATA/guard.log" ] || { echo 未知; return; }
   _size=$(stat -c %s "$DATA/guard.log" 2>/dev/null) || _size=
@@ -523,6 +564,17 @@ echo "【后台自动更新日志】（不包含页面更新）"
  else
    echo "  未知（无日志、不可读取、过大、日志过多或时间相同）"
  fi
+ echo "【规则生成诊断】"
+ echo "  规则版本 = $(_buildrev_summary)"
+ echo "  重建锁 = $(_presence "$DATA/build.lock")"
+ echo "  白名单事务 = $(_presence "$DATA/.whitelist.pending")"
+ echo "  后台重建失败类别 = $(_failure_category "$DATA/rebuild.log")"
+ if [ "$_ui_bad" = 0 ] && [ -n "$_ui_latest" ]; then
+   echo "  最近页面更新失败类别 = $(_failure_category "$_ui_latest")"
+ else
+   echo "  最近页面更新失败类别 = 未知（无日志、不可读取、过大、日志过多或时间相同）"
+ fi
+ echo "  （失败类别仅按已知标记归类，不输出日志原文）"
  echo "【界面操作记录】"
  _ui_diagnostic
  echo "【有限历史与缓存摘要】"

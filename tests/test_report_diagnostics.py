@@ -50,6 +50,24 @@ class ReportDiagnosticsTest(unittest.TestCase):
         for sensitive in (self.secret, 'alice', 'password', 'token=', 'example.org', str(child.pid)):
             self.assertNotIn(sensitive, text)
 
+    def test_rule_generation_failure_category_and_locks(self):
+        (self.root / 'module/scripts/adblock.sh').write_text('#!/bin/sh\nBUILDREV=136\n')
+        (self.data / 'build.rev').write_text('131\n')
+        (self.data / 'build.lock').mkdir()
+        (self.data / '.whitelist.pending').mkdir()
+        (self.data / 'rebuild.log').write_text('build-lock-timeout: 重建锁被占用或异常退出后遗留\n')
+        text = self.report('a.txt')
+        self.assertIn('规则版本 = 不一致（当前 131，期望 136）', text)
+        self.assertIn('重建锁 = 存在', text)
+        self.assertIn('白名单事务 = 存在', text)
+        self.assertIn('后台重建失败类别 = 重建锁被占用或遗留', text)
+        (self.data / 'rebuild.log').write_text('白名单事务未完成，拒绝生成规则\n')
+        self.assertIn('后台重建失败类别 = 白名单事务未完成', self.report('b.txt'))
+        (self.data / 'rebuild.log').write_text('build-lock-timeout ' + self.secret + '\n')
+        text = self.report('c.txt')
+        self.assertIn('后台重建失败类别 = 重建锁被占用或遗留', text)
+        self.assertNotIn(self.secret, text)
+
     def test_suspend_deadline_states_are_reported(self):
         text = self.report('a.txt')
         self.assertIn('暂停是否到期 = 无（到期不代表已恢复）', text)
