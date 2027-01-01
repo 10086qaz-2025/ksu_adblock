@@ -167,11 +167,14 @@ build_target_state() {
   _bt_mode=$(stat -c '%a' "$_bt_path" 2>/dev/null) || return 1
   case "$_bt_mode" in
     [0-7][0145][0145]) : ;;
-    666)
-      # A known older generation could publish a writable full copy. Only
-      # accept it as a target to replace; never chmod or reuse it as input.
-      [ "$_bt_path" = "$DATA/hosts.full" ] && [ "${BUILD_LEGACY_FULL_ALLOWED:-0}" = 1 ] || return 1
-      [ "$(head -c 14 "$_bt_path" 2>/dev/null)" = '# ksu_adblock' ] || return 1 ;;
+    # HyperOS/旧版本默认 umask 002 可能留下组可写文件（常见 664/660/666，无执行位）。
+    # build.rev、.srcs.prev 允许作为待替换的历史目标；hosts.full 只在旧规则版本
+    # 且内容确认为本模块产物时允许，仍走原子重建，不原地 chmod。
+    [0-7][0246][0246])
+      if [ "$_bt_path" = "$DATA/build.rev" ] || [ "$_bt_path" = "$DATA/.srcs.prev" ]; then :
+      elif [ "$_bt_path" = "$DATA/hosts.full" ] && [ "${BUILD_LEGACY_FULL_ALLOWED:-0}" = 1 ] &&
+           [ "$(head -c 14 "$_bt_path" 2>/dev/null)" = '# ksu_adblock' ]; then :
+      else return 1; fi ;;
     *) return 1 ;;
   esac
   _bt_stat=$(stat -c '%u:%h:%d:%i:%s:%Y:%Z' "$_bt_path" 2>/dev/null) || return 1
@@ -834,11 +837,22 @@ mount_fallback_overlay() {
 hosts_source_valid() {
   [ -f "$1" ] && [ ! -L "$1" ] && [ -r "$1" ] || return 1
   _hmeta=$(stat -c '%u:%a:%h:%s' "$1" 2>/dev/null) || return 1
-  case "$_hmeta" in 0:[0-7][0145][0145]:1:*) ;; *) return 1 ;; esac
+  _hlegacy=0
+  case "$_hmeta" in
+    0:[0-7][0145][0145]:1:*) : ;;
+    0:[0-7][0246][0246]:1:*) _hlegacy=1 ;;
+    *) return 1 ;;
+  esac
   _hsize=${_hmeta##*:}
   case "$_hsize" in ''|*[!0-9]*|?????????*) return 1 ;; esac
   [ "$_hsize" -gt 0 ] && [ "$_hsize" -le 67108864 ] &&
-    [ "$(head -n 1 "$1" 2>/dev/null)" = '# ksu_adblock' ]
+    [ "$(head -n 1 "$1" 2>/dev/null)" = '# ksu_adblock' ] || return 1
+  if [ "$_hlegacy" = 1 ]; then
+    # 仅允许旧规则版本遗留下来的组/其他可写副本；新规则文件必须是严格权限。
+    _hrev=$(cat "$DATA/build.rev" 2>/dev/null) || return 1
+    case "$_hrev" in 131|132|133) : ;; *) return 1 ;; esac
+  fi
+  return 0
 }
 
 # 挂载 hosts：仅在目标没有任何现有挂载时创建 bind。

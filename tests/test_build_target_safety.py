@@ -199,6 +199,21 @@ class BuildTargetSafety(unittest.TestCase):
         self.assertEqual(full.stat().st_mode & 0o777, 0o644)
         self.assertIn('0.0.0.0 ads.example.test', full.read_text())
 
+    def test_legacy_umask_002_targets_are_regenerated(self):
+        full = self.data / 'hosts.full'
+        full.write_text('# ksu_adblock\n0.0.0.0 old.example.test\n')
+        full.chmod(0o664)
+        rev = self.data / 'build.rev'
+        rev.write_text('131\n')
+        rev.chmod(0o664)
+        expected = next(s.split('=', 1)[1] for s in self.script.read_text().splitlines()
+                        if s.startswith('BUILDREV='))
+        result = self.run_build()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(full.stat().st_mode & 0o777, 0o644)
+        self.assertEqual(rev.read_text(), expected + '\n')
+        self.assertIn('0.0.0.0 ads.example.test', full.read_text())
+
     def test_writable_unknown_copy_is_not_recognized_as_legacy(self):
         full = self.data / 'hosts.full'
         for rev, text, mode in [('131', '# unknown\n0.0.0.0 old.example.test\n', 0o666),

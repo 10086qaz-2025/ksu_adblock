@@ -67,6 +67,19 @@ class ReportDiagnosticsTest(unittest.TestCase):
         text = self.report('c.txt')
         self.assertIn('后台重建失败类别 = 重建锁被占用或遗留', text)
         self.assertNotIn(self.secret, text)
+        # 旧日志里先有挂载失败、本次是目标状态失败时，应输出最近的具体失败类别。
+        (self.data / 'rebuild.log').write_text(
+            'autoheal: failed (mount)\n'
+            '规则目标状态未知，未生成，请人工核查\n'
+            'rebuild: failed, pending retained\n')
+        text = self.report('d.txt')
+        self.assertIn('后台重建失败类别 = 规则目标状态未知', text)
+        self.assertNotIn('挂载失败或归属未知', text)
+        full = self.data / 'hosts.full'
+        full.write_text('# ksu_adblock\n0.0.0.0 ads.example.test\n')
+        full.chmod(0o664)
+        text = self.report('e.txt')
+        self.assertIn('hosts.full 权限|硬链接 = 664|1', text)
 
     def test_suspend_deadline_states_are_reported(self):
         text = self.report('a.txt')

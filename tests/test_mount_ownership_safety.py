@@ -160,6 +160,15 @@ build_unlock() { BUILD_LOCKED=0; }
         self.assertEqual(self.hosts.read_text(), old)
         self.assertEqual(self.live.read_text(), old)
 
+    def test_legacy_group_writable_full_mounts_when_revision_is_legacy(self):
+        full = self.data / 'hosts.full'
+        full.write_text(FULL)
+        full.chmod(0o664)
+        (self.data / 'build.rev').write_text('131\n')
+        result = self.run_function()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.calls(), self.bind)
+
     def test_only_validated_full_is_published_and_bind_uses_module_path(self):
         full = self.data / 'hosts.full'
         full.write_text('0.0.0.0 unvalidated.example\n')

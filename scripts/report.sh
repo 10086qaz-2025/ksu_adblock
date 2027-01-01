@@ -128,10 +128,14 @@ _failure_category() {
   [ "$_bytes" -le 33554432 ] || { echo 未知; return; }
   _cat=$(awk '
     BEGIN{rank=0; cat="未发现已知失败"}
-    function hit(r,c){ if(r>rank){rank=r; cat=c} }
+    function hit(r,c){ if(r>=rank){rank=r; cat=c} }
     /build-lock-timeout|重建锁被占用|重建锁.*遗留/ {hit(10,"重建锁被占用或遗留")}
     /白名单事务未完成/ {hit(10,"白名单事务未完成")}
     /升级离线来源缺失/ {hit(10,"升级时缺少已启用来源缓存")}
+    /规则目标状态未知/ {hit(10,"规则目标状态未知")}
+    /规则源历史状态未知/ {hit(10,"规则源历史状态未知")}
+    /规则临时目录不可信/ {hit(10,"规则临时目录不可信")}
+    /规则临时目录含未知残留/ {hit(10,"规则临时目录含未知残留")}
     /guard_blocked=1|已拒绝覆盖/ {hit(9,"规则骤降护栏阻止")}
     /规则源配置异常|规则源配置不可确认/ {hit(9,"规则源配置异常")}
     /规则目标状态未知|规则源历史状态未知|规则临时目录不可信|规则临时目录含未知残留/ {hit(8,"规则状态或临时目录异常")}
@@ -568,6 +572,8 @@ echo "【后台自动更新日志】（不包含页面更新）"
  echo "  规则版本 = $(_buildrev_summary)"
  echo "  重建锁 = $(_presence "$DATA/build.lock")"
  echo "  白名单事务 = $(_presence "$DATA/.whitelist.pending")"
+ echo "  hosts.full 权限|硬链接 = $(stat -c '%a|%h' "$DATA/hosts.full" 2>/dev/null || echo 未知)"
+ echo "  build.rev 权限|硬链接 = $(stat -c '%a|%h' "$DATA/build.rev" 2>/dev/null || echo 未知)"
  echo "  后台重建失败类别 = $(_failure_category "$DATA/rebuild.log")"
  if [ "$_ui_bad" = 0 ] && [ -n "$_ui_latest" ]; then
    echo "  最近页面更新失败类别 = $(_failure_category "$_ui_latest")"

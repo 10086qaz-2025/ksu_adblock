@@ -385,18 +385,18 @@ footer a{color:var(--muted);text-decoration:underline}
   <h1 class="rise d1">规则拦截，谨慎共存</h1>
   <p class="sub rise d2">以 hosts 域名拦截为主的去广告模块，不接管 53 端口；还提供可选的开屏跳过、缓存锁定和后台监测。</p>
   <div class="badges rise d2">
-    <span class="badge">v3.9.179 测试版</span>
+    <span class="badge">v3.9.180 测试版</span>
     <span class="badge">可选后台功能</span>
     <span class="badge">离线可用</span>
     <span class="badge">3 MB</span>
     <span class="badge">76,758 条内置基线</span>
   </div>
   <div class="cta2 rise d3">
-    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.179-test.zip">下载安装包</a>
-    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.179-test/ksu_adblock-v3.9.179-test.zip">GitHub 备用线路</a>
+    <a class="btn primary" href="https://cdn.jsdelivr.net/gh/10086qaz-2025/ksu_adblock@main/docs/ksu_adblock-v3.9.180-test.zip">下载安装包</a>
+    <a class="btn ghost" href="https://github.com/10086qaz-2025/ksu_adblock/releases/download/v3.9.180-test/ksu_adblock-v3.9.180-test.zip">GitHub 备用线路</a>
     <a class="btn ghost" href="#changes">版本更新</a>
   </div>
-  <p class="note">当前下载为 v3.9.179 测试版，不走正式版自动更新。反馈报告新增「规则生成诊断」：规则版本是否一致、重建锁、白名单事务、后台重建失败类别、最近页面更新失败类别，一次报告即可看到失败原因类别。其余同 178。未做 Android 真机验证。</p>
+  <p class="note">当前下载为 v3.9.180 测试版，不走正式版自动更新。修复旧版本升级后 build.rev/hosts.full 因 664 等权限被拒绝重建或挂载的问题；反馈报告细分失败类别并输出相关文件权限。其余同 179。未做 Android 真机验证。</p>
   <details class="note"><summary>KernelSU 提示 Installation Blocked，无法安装？</summary>
     <p>若提示“自定义安装器元模块已禁用”（Current state: Disabled），通常是当前运行的元模块已被标记为禁用。请先在 KernelSU 模块列表确认它的名称；若是你原本使用且信任的元模块，可重新启用并重启后再试。</p>
     <p>若提示 Pending changes，请先重启。新版本 KernelSU 可能需要独立的元模块；没有安装时请查阅 <a href="https://kernelsu.org/guide/metamodule.html" target="_blank" rel="noopener">KernelSU 元模块官方说明</a>，确认适合设备的方案。元模块影响所有模块，不要随意卸载或同时安装多个。</p>
@@ -553,7 +553,7 @@ footer a{color:var(--muted);text-decoration:underline}
   <p class="lead">展示最近 5 个版本（含当前版）的更新记录和下载；更早版本仍保留在发布记录中。</p>
   <div id="verlist"></div>
   <p class="note" style="margin-top:20px">
-    最新版提供 <a href="./ksu_adblock-v3.9.179-test.zip.sha256">校验</a> 值，下载后建议核对。
+    最新版提供 <a href="./ksu_adblock-v3.9.180-test.zip.sha256">校验</a> 值，下载后建议核对。
     主下载按钮走 jsDelivr CDN，域名不含 github.com，不会被「GitHub 加速」类插件改写。
     更早的完整历史见 <a href="https://github.com/10086qaz-2025/ksu_adblock/releases" target="_blank" rel="noopener">GitHub Releases</a>。
   </p>
@@ -630,6 +630,7 @@ footer a{color:var(--muted);text-decoration:underline}
 
 <script>
 const VERSIONS=[
+{v:`v3.9.180-test`,h:`<h4>修复旧版本权限导致规则不生效</h4><p>兼容旧规则版本遗留的无执行位组/其他可写 build.rev 与 hosts.full；重建仍原子替换为新权限，挂载前确认旧版本与文件头。报告同步细分失败类别并显示文件权限。</p><p>未做 Android 真机验证。</p>`},
 {v:`v3.9.179-test`,h:`<h4>反馈报告补充规则生成诊断</h4><p>报告新增规则版本是否一致、重建锁、白名单事务、后台重建失败类别、最近页面更新失败类别，均只输出固定状态/类别，不输出日志原文或网址。</p><p>未做 Android 真机验证。</p>`},
 {v:`v3.9.178-test`,h:`<h4>修复规则已下载但不生效</h4><p>开机发现规则版本落后且后台重建未完成时，不再跳过挂载，先用现有有效规则；旧版本遗留超过 30 分钟且进程已退出的重建锁会被回收；后台重建输出保留到日志。</p><p>未做 Android 真机验证。</p>`},
 {v:`v3.9.177-test`,h:`<h4>修复卸载恢复未执行</h4><p>卸载入口补齐可执行权限；后台等待系统开机完成后再恢复 XSOF/系统广告、防火墙和开屏组件；恢复计划全部完成后清理模块数据目录，未完成时保留计划下次重试。</p><p>未做 Android 真机验证。</p>`},
